@@ -1,3 +1,5 @@
+<!-- AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-04 -->
+
 # 声控打卡游戏 · Voice Check-in Game
 
 基于地图、地理位置和语音识别的多用户打卡游戏，对应课程题目 2「声控打卡游戏」。

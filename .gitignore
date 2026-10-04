@@ -1,8 +1,36 @@
-# macOS / editors
+# AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-04
+
+# macOS
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+.DocumentRevisions-V100/
+.fseventsd/
+.Spotlight-V100/
+.TemporaryItems/
+.Trashes/
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+Network Trash Folder/
+Temporary Items/
+.apdisk
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.stackdump
+
+# Editors
 .idea/
 .vscode/
 *.swp
+*.swo
+*~
 
 # Local credentials and configuration
 .env
