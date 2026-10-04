@@ -36,6 +36,9 @@ $RECYCLE.BIN/
 .env
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
 *.pem
 *.key
 

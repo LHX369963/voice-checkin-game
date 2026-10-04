@@ -1,0 +1,35 @@
+// AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-04
+{
+	"name": "voice-checkin-progress",
+	"main": "worker.js",
+	"compatibility_date": "2026-10-04",
+	"account_id": "444ac17d88e67d5ac0f3d9d711bd5c88",
+	"workers_dev": false,
+	"preview_urls": false,
+	"routes": [
+		{
+			"pattern": "progress.aihelpme.dev",
+			"custom_domain": true
+		}
+	],
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS",
+		"run_worker_first": true
+	},
+	"vars": {
+		"REPOSITORY": "LHX369963/voice-checkin-game"
+	},
+	"triggers": {
+		"crons": [
+			"0 * * * *"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "voice-checkin-progress",
+			"database_id": "64664f3f-62c3-49fd-9b69-0ae9e694a1d5"
+		}
+	]
+}
