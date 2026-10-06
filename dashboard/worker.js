@@ -8,6 +8,33 @@ const securityHeaders = {
   "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 
+const STATUS_DAYS = 90;
+const CHECK_INTERVAL_MINUTES = 5;
+
+export const MONITORED_SERVICES = [
+  {
+    id: "v2-api",
+    name: "游戏主服务 API (V2)",
+    description: "小程序与 Web 端核心业务与打卡接口",
+    url: "https://direct-v2.haarry.top:28443/api/health",
+    expectJsonOk: true,
+  },
+  {
+    id: "web-app",
+    name: "Web 应用前端",
+    description: "多端网页入口与静态资源服务",
+    url: "https://direct-v2.haarry.top:28443/",
+    expectJsonOk: false,
+  },
+  {
+    id: "v2-tasks",
+    name: "任务数据与存储接口",
+    description: "任务查询与 SQLite 数据库读写链路",
+    url: "https://direct-v2.haarry.top:28443/api/tasks",
+    expectJsonOk: false,
+  },
+];
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -15,6 +42,14 @@ export default {
       return json({ error: "此接口支持读取。" }, 405, { Allow: "GET, HEAD" });
     }
     if (url.pathname === "/api/health") return json({ status: "ok" });
+    if (url.pathname === "/api/status") {
+      try {
+        const status = await buildStatusPayload(env);
+        return json(status, 200, { "Cache-Control": "public, max-age=30" });
+      } catch {
+        return json({ error: "服务状态数据暂时加载失败，请稍后刷新。" }, 503);
+      }
+    }
     if (url.pathname === "/api/dashboard") {
       try {
         const row = await env.DB.prepare("SELECT payload, synced_at FROM dashboard_snapshot WHERE repository = ?")
@@ -32,7 +67,11 @@ export default {
     for (const [name, value] of Object.entries(securityHeaders)) response.headers.set(name, value);
     return response;
   },
-  async scheduled(_event, env) {
+  async scheduled(event, env) {
+    if (event.cron === "*/5 * * * *") {
+      await runServiceChecks(env);
+      return;
+    }
     if (!env.GITHUB_APP_CONFIG) return;
     await syncRepository(env);
   },
@@ -193,4 +232,218 @@ export async function syncRepository(env) {
   const snapshot = await collectSnapshot(env.REPOSITORY, token);
   snapshot.aiSummary = await attachSummary(env, snapshot);
   await saveSnapshot(env, snapshot);
+}
+
+function shanghaiDay(date) {
+  return new Date(date.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function recentDayKeys(count, now = new Date()) {
+  const days = [];
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    const point = new Date(now.getTime() - offset * 86400 * 1000);
+    days.push(shanghaiDay(point));
+  }
+  return days;
+}
+
+async function probeOnce(service) {
+  const started = Date.now();
+  try {
+    const response = await fetch(service.url, {
+      method: "GET",
+      redirect: "follow",
+      signal: AbortSignal.timeout(12000),
+      headers: { "User-Agent": "voice-checkin-progress-monitor" },
+    });
+    const latencyMs = Math.max(1, Date.now() - started);
+    if (!response.ok) {
+      return { ok: false, statusCode: response.status, latencyMs, error: `HTTP ${response.status}` };
+    }
+    if (service.expectJsonOk) {
+      let body = null;
+      try {
+        body = await response.json();
+      } catch {
+        return { ok: false, statusCode: response.status, latencyMs, error: "响应非有效 JSON" };
+      }
+      if (!body || body.ok !== true) {
+        return { ok: false, statusCode: response.status, latencyMs, error: "健康状态字段异常" };
+      }
+    } else {
+      await response.arrayBuffer();
+    }
+    return { ok: true, statusCode: response.status, latencyMs, error: "" };
+  } catch (error) {
+    const latencyMs = Math.max(1, Date.now() - started);
+    const reason = error?.name === "TimeoutError" ? "请求超时 (>12s)" : "连接失败";
+    return { ok: false, statusCode: 0, latencyMs, error: reason };
+  }
+}
+
+async function checkOneService(service) {
+  const first = await probeOnce(service);
+  if (first.ok || first.statusCode > 0) return first;
+  return probeOnce(service);
+}
+
+async function recordServiceCheck(env, service, result, now) {
+  const nowIso = now.toISOString();
+  const nowMs = now.getTime();
+  const day = shanghaiDay(now);
+  const okInt = result.ok ? 1 : 0;
+  const statusText = result.ok ? "operational" : "outage";
+
+  const prev = await env.DB.prepare("SELECT * FROM service_state WHERE service_id = ?").bind(service.id).first();
+  if (!prev) {
+    let openIncidentId = null;
+    if (!result.ok) {
+      const inserted = await env.DB.prepare(
+        "INSERT INTO service_incidents (service_id, started_at, resolved_at, duration_ms, reason) VALUES (?, ?, NULL, 0, ?)"
+      ).bind(service.id, nowIso, result.error || "服务不可达").run();
+      openIncidentId = inserted.meta?.last_row_id ?? null;
+    }
+    await env.DB.prepare(
+      `INSERT INTO service_state (
+        service_id, status, first_checked_at, last_checked_at, last_ok, last_status_code,
+        last_latency_ms, last_error, total_checks, ok_checks, total_up_ms, total_down_ms,
+        failure_count, recovered_count, open_incident_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, 0, ?, 0, ?)`
+    ).bind(
+      service.id, statusText, nowIso, nowIso, okInt, result.statusCode,
+      result.latencyMs, result.error, okInt, result.ok ? 0 : 1, openIncidentId
+    ).run();
+  } else {
+    const deltaMs = Math.max(0, nowMs - Date.parse(prev.last_checked_at));
+    let totalUpMs = Number(prev.total_up_ms || 0);
+    let totalDownMs = Number(prev.total_down_ms || 0);
+    let failureCount = Number(prev.failure_count || 0);
+    let recoveredCount = Number(prev.recovered_count || 0);
+    let openIncidentId = prev.open_incident_id ?? null;
+
+    if (prev.last_ok === 1 && result.ok) {
+      totalUpMs += deltaMs;
+    } else if (prev.last_ok === 1 && !result.ok) {
+      totalUpMs += deltaMs;
+      failureCount += 1;
+      const inserted = await env.DB.prepare(
+        "INSERT INTO service_incidents (service_id, started_at, resolved_at, duration_ms, reason) VALUES (?, ?, NULL, 0, ?)"
+      ).bind(service.id, nowIso, result.error || "服务不可达").run();
+      openIncidentId = inserted.meta?.last_row_id ?? null;
+    } else if (prev.last_ok === 0 && !result.ok) {
+      totalDownMs += deltaMs;
+      if (openIncidentId) {
+        await env.DB.prepare(
+          "UPDATE service_incidents SET duration_ms = duration_ms + ?, reason = ? WHERE id = ?"
+        ).bind(deltaMs, result.error || "服务不可达", openIncidentId).run();
+      }
+    } else if (prev.last_ok === 0 && result.ok) {
+      totalDownMs += deltaMs;
+      recoveredCount += 1;
+      if (openIncidentId) {
+        await env.DB.prepare(
+          "UPDATE service_incidents SET resolved_at = ?, duration_ms = duration_ms + ? WHERE id = ?"
+        ).bind(nowIso, deltaMs, openIncidentId).run();
+        openIncidentId = null;
+      }
+    }
+
+    await env.DB.prepare(
+      `UPDATE service_state SET
+        status = ?, last_checked_at = ?, last_ok = ?, last_status_code = ?,
+        last_latency_ms = ?, last_error = ?, total_checks = total_checks + 1,
+        ok_checks = ok_checks + ?, total_up_ms = ?, total_down_ms = ?,
+        failure_count = ?, recovered_count = ?, open_incident_id = ?
+      WHERE service_id = ?`
+    ).bind(
+      statusText, nowIso, okInt, result.statusCode,
+      result.latencyMs, result.error, okInt, totalUpMs, totalDownMs,
+      failureCount, recoveredCount, openIncidentId, service.id
+    ).run();
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO service_daily (service_id, day, total_checks, ok_checks, total_latency_ms)
+     VALUES (?, ?, 1, ?, ?)
+     ON CONFLICT(service_id, day) DO UPDATE SET
+       total_checks = service_daily.total_checks + 1,
+       ok_checks = service_daily.ok_checks + excluded.ok_checks,
+       total_latency_ms = service_daily.total_latency_ms + excluded.total_latency_ms`
+  ).bind(service.id, day, okInt, result.latencyMs).run();
+}
+
+export async function runServiceChecks(env) {
+  const now = new Date();
+  for (const service of MONITORED_SERVICES) {
+    const result = await checkOneService(service);
+    await recordServiceCheck(env, service, result, now);
+  }
+}
+
+export async function buildStatusPayload(env) {
+  let stateResult = await env.DB.prepare("SELECT * FROM service_state").all();
+  if (!stateResult.results || stateResult.results.length === 0) {
+    await runServiceChecks(env);
+    stateResult = await env.DB.prepare("SELECT * FROM service_state").all();
+  }
+
+  const dayKeys = recentDayKeys(STATUS_DAYS);
+  const firstDay = dayKeys[0];
+  const dailyResult = await env.DB.prepare(
+    "SELECT service_id, day, total_checks, ok_checks, total_latency_ms FROM service_daily WHERE day >= ?"
+  ).bind(firstDay).all();
+
+  const stateById = new Map((stateResult.results || []).map(row => [row.service_id, row]));
+  const dailyByKey = new Map((dailyResult.results || []).map(row => [`${row.service_id}:${row.day}`, row]));
+  let lastCheckedAt = null;
+
+  const services = MONITORED_SERVICES.map(service => {
+    const state = stateById.get(service.id);
+    const totalChecks = Number(state?.total_checks || 0);
+    const okChecks = Number(state?.ok_checks || 0);
+    if (state?.last_checked_at && (!lastCheckedAt || state.last_checked_at > lastCheckedAt)) {
+      lastCheckedAt = state.last_checked_at;
+    }
+
+    const days = dayKeys.map(day => {
+      const entry = dailyByKey.get(`${service.id}:${day}`);
+      if (!entry || entry.total_checks === 0) {
+        return { day, totalChecks: 0, okChecks: 0, uptime: null, avgLatencyMs: null };
+      }
+      return {
+        day,
+        totalChecks: entry.total_checks,
+        okChecks: entry.ok_checks,
+        uptime: entry.ok_checks / entry.total_checks,
+        avgLatencyMs: Math.round(entry.total_latency_ms / entry.total_checks),
+      };
+    });
+
+    return {
+      id: service.id,
+      name: service.name,
+      description: service.description,
+      status: state?.status || "unknown",
+      lastCheckedAt: state?.last_checked_at || null,
+      lastStatusCode: state?.last_status_code ?? null,
+      lastLatencyMs: state?.last_latency_ms ?? null,
+      totalChecks,
+      okChecks,
+      uptime: totalChecks > 0 ? okChecks / totalChecks : 1,
+      days,
+    };
+  });
+
+  const downCount = services.filter(service => service.status === "outage").length;
+  const overallStatus = downCount === 0
+    ? "operational"
+    : (downCount === services.length ? "major_outage" : "partial_outage");
+
+  return {
+    overallStatus,
+    intervalMinutes: CHECK_INTERVAL_MINUTES,
+    windowDays: STATUS_DAYS,
+    lastCheckedAt,
+    services,
+  };
 }

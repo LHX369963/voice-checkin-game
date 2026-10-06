@@ -14,14 +14,19 @@
     .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-bottom:22px}.stat,.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 4px #17202c02}.stat{padding:20px 23px}.stat-top{display:flex;justify-content:space-between;align-items:center;color:#687586;font-size:13px}.stat-icon{width:30px;height:30px;display:grid;place-items:center;background:#f3f6fb;border-radius:8px;color:var(--blue)}.stat-value{font-size:32px;line-height:1.4;font-weight:650;letter-spacing:-1px;margin:12px 0 4px}.stat-note{font-size:12px;color:var(--muted)}.green{color:var(--green)}.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);gap:22px;margin-bottom:22px}.panel{padding:23px 25px;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:20px}.panel h2{font-size:15px;margin:0;font-weight:650}.panel-sub{font-size:12px;color:var(--muted);margin-top:3px}.tag{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:3px 9px;color:var(--muted);white-space:nowrap}.badge{font-size:11px;padding:3px 8px;border-radius:5px;background:#edf7f3;color:var(--green);white-space:nowrap}.badge.blue{background:#eef3ff;color:var(--blue)}.badge.gray{background:#f0f2f5;color:#7a8594}
     .chart{height:150px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:16px;align-items:end;padding:5px 10px 0}.chart-column{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px}.bar-space{height:110px;width:100%;display:flex;justify-content:center;align-items:flex-end;border-bottom:1px solid var(--line)}.bar{background:#dfe8ff;width:min(100%,38px);min-height:3px;border-radius:5px 5px 0 0}.chart-column:last-child .bar{background:var(--blue)}.chart-count,.chart-label{font-size:11px;color:var(--muted)}.chart-count{color:#49566a}.chart-footer{display:flex;align-items:center;gap:7px;border-top:1px solid var(--line);padding-top:14px;margin-top:19px;font-size:12px;color:var(--muted)}.legend{width:7px;height:7px;background:var(--blue);border-radius:2px}
     .empty{padding:25px 12px;text-align:center;color:var(--muted);font-size:13px}.empty-icon{height:40px;width:40px;display:grid;place-items:center;border:1px solid var(--line);background:#f8fafc;border-radius:12px;margin:0 auto 12px;color:#91a1b4;font-size:20px}.empty strong{display:block;color:#657285;font-weight:500;margin:0 0 5px}.ai-panel{background:linear-gradient(125deg,#fff,#f8faff)}.ai-label{display:inline-flex;align-items:center;gap:7px;color:var(--blue);font-size:12px;font-weight:600}.ai-panel p{color:var(--muted);font-size:13px;margin:12px 0 20px}.ai-placeholder{border:1px dashed #d9e3f4;border-radius:8px;padding:13px 15px;color:#8392aa;font-size:12px}.list{display:flex;flex-direction:column}.list-item{display:flex;gap:13px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}.list-item:last-child{border-bottom:0}.activity-mark{width:27px;height:27px;display:grid;place-items:center;border:1px solid var(--line);background:#f9fafc;border-radius:50%;font-size:12px;color:#7a89a0;flex-shrink:0;margin-top:1px}.item-main{flex:1;min-width:0}.item-title{font-size:13px;font-weight:500;overflow-wrap:anywhere}.item-title:hover{color:var(--blue)}.item-meta{font-size:11px;color:var(--muted);margin-top:4px}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.update{padding:15px 0;border-bottom:1px solid var(--line)}.update:last-child{border-bottom:0}.update p{margin:8px 0;color:#6b7787;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto}.task-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);font-size:13px}.task-row:last-child{border-bottom:0}.task-row a{flex:1;overflow-wrap:anywhere}.task-status{height:16px;width:16px;border-radius:50%;border:1.5px solid #70a38e;flex-shrink:0}.task-status.closed{background:#e4f4ec;color:var(--green);border-color:#c4e6d5;display:grid;place-items:center;font-size:10px}.milestone{padding:10px 0}.milestone-title{display:flex;justify-content:space-between;gap:12px;font-size:13px;margin-bottom:9px}.track{height:6px;background:#eef1f6;border-radius:10px;overflow:hidden}.fill{height:100%;background:var(--blue);border-radius:10px}.milestone-note{font-size:11px;color:var(--muted);margin-top:7px}.notice{padding:14px 18px;border:1px solid #f0d6a3;background:#fff9ec;color:#8b6b34;border-radius:9px;margin-bottom:22px}.footer{display:flex;justify-content:space-between;gap:16px;margin-top:27px;font-size:11px;color:#94a0ae}svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-    @media(max-width:1100px){.sidebar{width:185px}.workspace{margin-left:185px}main{padding:28px 24px}.topbar{padding:0 24px}.stats{gap:12px}.stat{padding:18px}.grid{grid-template-columns:minmax(0,1.35fr) minmax(260px,1fr);gap:16px}.panel{padding:20px}}@media(max-width:800px){.sidebar{display:none}.workspace{margin-left:0}.topbar{height:62px}.heading{align-items:flex-start}.heading h1{font-size:24px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.actions{flex-direction:column}.panel{padding:21px}.footer{flex-direction:column;gap:5px}}@media(max-width:440px){main{padding:22px 16px}.topbar{padding:0 16px}.status{font-size:10px}.heading{gap:10px}.heading h1{font-size:21px}.heading p{font-size:12px}.button{padding:8px 10px;font-size:12px}.chart{gap:10px}.stat-value{font-size:28px}}
+    .status-panel{margin-bottom:22px}.status-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 18px;border-radius:10px;background:#edf7f3;border:1px solid #cbead9;color:#116b51;margin-bottom:18px}.status-banner.partial{background:#fff8eb;border-color:#f3d8a3;color:#925b10}.status-banner.major{background:#fef2f2;border-color:#fecaca;color:#b91c1c}.status-banner-main{display:flex;align-items:center;gap:11px;font-size:15px;font-weight:650}.status-check{width:24px;height:24px;border-radius:50%;background:#10a37f;color:#fff;display:grid;place-items:center;font-size:13px;flex-shrink:0}.status-banner.partial .status-check{background:#f59e0b}.status-banner.major .status-check{background:#ef4444}.status-banner-meta{font-size:12px;color:var(--muted);text-align:right}
+    .svc-list{display:flex;flex-direction:column;gap:14px}.svc-card{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:#fff}.svc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}.svc-name{font-size:14px;font-weight:650;color:var(--text)}.svc-desc{font-size:12px;color:var(--muted);margin-top:2px}.svc-right{display:flex;align-items:center;gap:10px;flex-shrink:0;font-size:12px}.svc-state{font-weight:600;color:#10a37f}.svc-state.outage{color:#ef4444}.svc-latency{color:var(--muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+    .uptime-bars{display:grid;grid-template-columns:repeat(90,minmax(0,1fr));gap:2px;height:34px;align-items:stretch}.uptime-bar{border-radius:2px;background:#e6eaf0;transition:transform .12s ease,opacity .12s ease;cursor:default}.uptime-bar.up{background:#10a37f}.uptime-bar.degraded{background:#f59e0b}.uptime-bar.down{background:#ef4444}.uptime-bar:hover{transform:scaleY(1.12);opacity:.88}.svc-foot{display:flex;align-items:center;gap:10px;margin-top:9px;font-size:11px;color:var(--muted)}.svc-foot-line{flex:1;height:1px;background:var(--line)}.svc-metrics{white-space:nowrap}
+    .status-tooltip{position:fixed;z-index:40;pointer-events:none;background:#17202c;color:#fff;padding:8px 11px;border-radius:8px;font-size:11px;line-height:1.5;box-shadow:0 8px 20px rgba(23,32,44,.22);min-width:150px}.status-tooltip strong{display:block;font-size:12px;margin-bottom:2px}
+    @media(max-width:1100px){.sidebar{width:185px}.workspace{margin-left:185px}main{padding:28px 24px}.topbar{padding:0 24px}.stats{gap:12px}.stat{padding:18px}.grid{grid-template-columns:minmax(0,1.35fr) minmax(260px,1fr);gap:16px}.panel{padding:20px}}@media(max-width:800px){.sidebar{display:none}.workspace{margin-left:0}.topbar{height:62px}.heading{align-items:flex-start}.heading h1{font-size:24px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.actions{flex-direction:column}.panel{padding:21px}.footer{flex-direction:column;gap:5px}.status-banner{flex-direction:column;align-items:flex-start}.status-banner-meta{text-align:left}.uptime-bars{gap:1px;height:28px}.svc-foot{flex-wrap:wrap}.svc-foot-line{display:none}}@media(max-width:440px){main{padding:22px 16px}.topbar{padding:0 16px}.status{font-size:10px}.heading{gap:10px}.heading h1{font-size:21px}.heading p{font-size:12px}.button{padding:8px 10px;font-size:12px}.chart{gap:10px}.stat-value{font-size:28px}}
   </style>
 </head>
 <body>
   <aside class="sidebar">
-    <a class="brand" href="/"><span class="logo">↗</span>Progress<span style="font-size:10px;color:#a1acba;align-self:flex-end;margin-bottom:4px">DEV</span></a>
+    <a class="brand" href="/"><img class="logo" src="/favicon.svg" width="35" height="35" alt="">Progress<span style="font-size:10px;color:#a1acba;align-self:flex-end;margin-bottom:4px">DEV</span></a>
     <nav class="nav" aria-label="看板导航"><div class="nav-label">WORKSPACE</div>
       <a class="active" href="#overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>项目概览</a>
+      <a href="#status"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>服务状态</a>
       <a href="#tasks"><svg viewBox="0 0 24 24"><path d="m4 6 2 2 4-4M13 6h7M4 14l2 2 4-4M13 14h7M13 20h7"/></svg>任务与里程碑</a>
       <a href="#updates"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4zM8 8h8M8 12h5"/></svg>进度更新</a>
     </nav>
@@ -38,6 +43,14 @@
         <article class="stat"><div class="stat-top">近 7 天提交<span class="stat-icon">↗</span></div><div class="stat-value" id="stat-commits">—</div><div class="stat-note">默认分支最近的开发活动</div></article>
         <article class="stat"><div class="stat-top">进度更新<span class="stat-icon">▤</span></div><div class="stat-value" id="stat-updates">—</div><div class="stat-note">团队主动发布的项目进展</div></article>
       </div>
+      <section class="panel status-panel" id="status">
+        <div class="panel-head"><div><h2>线上服务可用性监测</h2><div class="panel-sub">基于 Cloudflare Workers 定时实测的运行状态与可靠性指标</div></div><span class="tag" id="status-window">近 90 天</span></div>
+        <div class="status-banner" id="status-banner">
+          <div class="status-banner-main"><span class="status-check" id="status-banner-icon">✓</span><span id="status-banner-text">正在检测服务运行状态</span></div>
+          <div class="status-banner-meta" id="status-banner-meta">每 5 分钟自动检测</div>
+        </div>
+        <div class="svc-list" id="service-list"></div>
+      </section>
       <div class="grid">
         <section class="panel"><div class="panel-head"><div><h2>开发活动</h2><div class="panel-sub">默认分支的提交趋势</div></div><span class="tag">最近 7 天</span></div><div class="chart" id="chart" aria-label="最近七天的每日提交数"></div><div class="chart-footer"><span class="legend"></span>代码提交<span style="margin-left:auto" id="branch-label">—</span></div></section>
         <section class="panel ai-panel"><div class="panel-head"><h2>AI 项目摘要</h2><span class="badge gray" id="ai-status">等待摘要</span></div><span class="ai-label">✧ 项目进展一览</span><p id="ai-summary" style="white-space:pre-wrap">正在加载项目摘要。</p><div class="ai-placeholder" id="ai-note">根据项目活动与团队进度自动汇总。</div></section>
@@ -53,6 +66,7 @@
       <footer class="footer"><span>Progress · 用进展连接每一次开发</span><span>仓库活动定时同步 · 项目源码由私有仓库管理</span></footer>
     </main>
   </div>
+  <div class="status-tooltip" id="status-tooltip" hidden></div>
   <script>
     // AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-04
     const $ = id => document.getElementById(id);
@@ -62,6 +76,64 @@
     function link(value, url, className) { const node=text('a',value,className); node.href=url; node.target='_blank'; node.rel='noopener noreferrer'; return node; }
     function empty(container, title, description) { const node=text('div','', 'empty'); node.append(text('div','◇','empty-icon'),text('strong',title),text('div',description)); $(container).replaceChildren(node); }
     function timestamp(value) { return dateFormat.format(new Date(value)); }
+    function formatPercent(ratio) { return `${(Number(ratio || 0) * 100).toFixed(2)}%`; }
+    function showTooltip(event, day) {
+      const tip = $('status-tooltip');
+      const title = text('strong', day.day);
+      const line1 = text('div', day.totalChecks > 0 ? `可用率：${formatPercent(day.uptime)} (${day.okChecks}/${day.totalChecks})` : '当日暂无监测数据');
+      const line2 = day.totalChecks > 0 ? text('div', `平均耗时：${day.avgLatencyMs} ms`) : null;
+      tip.replaceChildren(...(line2 ? [title, line1, line2] : [title, line1]));
+      tip.hidden = false;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const left = Math.min(window.innerWidth - tip.offsetWidth - 12, Math.max(12, rect.left + rect.width / 2 - tip.offsetWidth / 2));
+      const top = Math.max(12, rect.top - tip.offsetHeight - 10);
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+    }
+    function hideTooltip() { $('status-tooltip').hidden = true; }
+    function renderStatus(data) {
+      const banner = $('status-banner');
+      banner.className = 'status-banner' + (data.overallStatus === 'partial_outage' ? ' partial' : data.overallStatus === 'major_outage' ? ' major' : '');
+      $('status-banner-icon').textContent = data.overallStatus === 'operational' ? '✓' : '!';
+      $('status-banner-text').textContent = data.overallStatus === 'operational' ? '所有系统运行正常' : data.overallStatus === 'partial_outage' ? '部分服务出现异常' : '核心服务中断';
+      $('status-banner-meta').textContent = `每 ${data.intervalMinutes} 分钟自动检测` + (data.lastCheckedAt ? ` · 最近检测 ${timestamp(data.lastCheckedAt)}` : '');
+      $('status-window').textContent = `近 ${data.windowDays} 天`;
+
+      $('service-list').replaceChildren(...(data.services || []).map(service => {
+        const card = text('article', '', 'svc-card');
+        const head = text('div', '', 'svc-head');
+        const info = text('div', '');
+        info.append(text('div', service.name, 'svc-name'), text('div', service.description, 'svc-desc'));
+        const right = text('div', '', 'svc-right');
+        const latency = text('span', service.lastLatencyMs ? `${service.lastLatencyMs} ms` : '—', 'svc-latency');
+        const stateLabel = service.status === 'operational' ? '运行正常' : service.status === 'outage' ? '服务异常' : '待检测';
+        const state = text('span', stateLabel, service.status === 'outage' ? 'svc-state outage' : 'svc-state');
+        right.append(latency, state);
+        head.append(info, right);
+
+        const bars = text('div', '', 'uptime-bars');
+        bars.setAttribute('aria-label', `${service.name} 近 ${data.windowDays} 天每日可用性`);
+        bars.append(...(service.days || []).map(day => {
+          let cls = 'uptime-bar';
+          if (day.totalChecks > 0) cls += day.uptime >= 1 ? ' up' : day.uptime >= 0.95 ? ' degraded' : ' down';
+          const bar = text('div', '', cls);
+          bar.addEventListener('mouseenter', event => showTooltip(event, day));
+          bar.addEventListener('mouseleave', hideTooltip);
+          return bar;
+        }));
+
+        const foot = text("div", "", "svc-foot");
+        foot.append(
+          text("span", `${data.windowDays} 天前`),
+          text("span", "", "svc-foot-line"),
+          text("span", `可用率 ${formatPercent(service.uptime)}`, "svc-metrics"),
+          text("span", "", "svc-foot-line"),
+          text("span", "今天")
+        );
+        card.append(head, bars, foot);
+        return card;
+      }));
+    }
     function render(data) {
       $('project-title').textContent=data.repository.name;
       $('project-description').textContent=data.repository.description || '查看开发活动、任务进度与团队更新。';
@@ -89,14 +161,24 @@
       if(!data.updates.length)empty('updates-list','暂无团队进度','团队发布的阶段成果和计划会在这里展示。');
       $('task-count').textContent=`${data.tasks.length} 项任务`;
       const sortedTasks=[...data.tasks].sort((a,b)=>(a.state==='closed')-(b.state==='closed'));
-      $('tasks-list').replaceChildren(...sortedTasks.slice(0,8).map(task=>{const item=text('div','', 'task-row');item.append(text('span',task.state==='closed'?'✓':'',task.state==='closed'?'task-status closed':'task-status'),link(task.title,task.url),text('span',task.state==='closed'?'已完成':'进行中',task.state==='closed'?'badge':'badge blue'));return item;}));
+      $('tasks-list').replaceChildren(...sortedTasks.slice(0,8).map(task=>{const item=text('div','', 'task-row');item.append(text('span',task.state==='closed'?'✓':'',task.state==='closed'?'task-status closed':'task-status'),link(task.title,task.url),text('span',task.state==='closed'?'已完成':'待完成',task.state==='closed'?'badge':'badge blue'));return item;}));
       if(!data.tasks.length)empty('tasks-list','暂无任务记录','项目任务及其完成状态会在这里展示。');
       $('milestones').replaceChildren(...data.milestones.map(milestone=>{const total=milestone.open+milestone.closed;const percent=total?Math.round(milestone.closed/total*100):0;const node=text('div','', 'milestone');const title=text('div','', 'milestone-title');title.append(link(milestone.title,milestone.url),text('span',`${percent}%`));const track=text('div','', 'track');const fill=text('div','', 'fill');fill.style.width=percent+'%';track.append(fill);node.append(title,track,text('div',`已完成 ${milestone.closed} / ${total} 项任务`,'milestone-note'));return node;}));
       if(!data.milestones.length)empty('milestones','暂无里程碑','项目的阶段目标和完成情况会在这里展示。');
     }
     async function load() {
       $('refresh').disabled=true;$('notice').hidden=true;
-      try {const response=await fetch('/api/dashboard',{cache:'no-store'});const data=await response.json();if(!response.ok)throw new Error(data.error || '数据加载失败，请稍后刷新。');render(data);$('status-dot').style.background='var(--green)';}
+      try {
+        const [dashRes, statusRes] = await Promise.all([
+          fetch('/api/dashboard',{cache:'no-store'}),
+          fetch('/api/status',{cache:'no-store'})
+        ]);
+        const data = await dashRes.json();
+        if(!dashRes.ok)throw new Error(data.error || '数据加载失败，请稍后刷新。');
+        render(data);
+        if(statusRes.ok){renderStatus(await statusRes.json());}
+        $('status-dot').style.background='var(--green)';
+      }
       catch(error){$('notice').textContent=error.message;$('notice').hidden=false;$('sync-status').textContent='等待项目数据';$('status-dot').style.background='#d4a449';}
       finally{$('refresh').disabled=false;}
     }
