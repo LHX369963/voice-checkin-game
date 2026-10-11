@@ -4,8 +4,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="项目进度、开发活动与团队更新。">
+  <meta name="description" content="BIT声控打卡项目的开发进度、任务里程碑与团队更新。">
   <title>Progress · 项目看板</title>
+  <meta name="theme-color" content="#376df6">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
+  <link rel="canonical" href="https://progress.aihelpme.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Progress · 项目看板">
+  <meta property="og:description" content="BIT声控打卡项目的开发进度、任务里程碑与团队更新。">
+  <meta property="og:url" content="https://progress.aihelpme.dev/">
+  <meta property="og:site_name" content="Progress">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:image" content="https://progress.aihelpme.dev/social-card.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Progress 蓝底白色右上箭头标识，BIT声控打卡项目看板。">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Progress · 项目看板">
+  <meta name="twitter:description" content="BIT声控打卡项目的开发进度、任务里程碑与团队更新。">
+  <meta name="twitter:image" content="https://progress.aihelpme.dev/social-card.png">
+  <meta name="twitter:image:alt" content="Progress 蓝底白色右上箭头标识，BIT声控打卡项目看板。">
   <style>
     :root{color-scheme:light;--bg:#f7f8fa;--card:#fff;--text:#17202c;--muted:#788391;--line:#e8ecf1;--blue:#376df6;--green:#219b76;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}button:disabled{cursor:wait;opacity:.6}button,a,input{outline-offset:4px}[hidden]{display:none!important}
@@ -19,7 +38,7 @@
 </head>
 <body>
   <aside class="sidebar">
-    <a class="brand" href="/"><span class="logo">↗</span>Progress<span style="font-size:10px;color:#a1acba;align-self:flex-end;margin-bottom:4px">DEV</span></a>
+    <a class="brand" href="/"><img class="logo" src="/favicon.svg" width="35" height="35" alt="">Progress<span style="font-size:10px;color:#a1acba;align-self:flex-end;margin-bottom:4px">DEV</span></a>
     <nav class="nav" aria-label="看板导航"><div class="nav-label">WORKSPACE</div>
       <a class="active" href="#overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>项目概览</a>
       <a href="#tasks"><svg viewBox="0 0 24 24"><path d="m4 6 2 2 4-4M13 6h7M4 14l2 2 4-4M13 14h7M13 20h7"/></svg>任务与里程碑</a>
@@ -89,7 +108,7 @@
       if(!data.updates.length)empty('updates-list','暂无团队进度','团队发布的阶段成果和计划会在这里展示。');
       $('task-count').textContent=`${data.tasks.length} 项任务`;
       const sortedTasks=[...data.tasks].sort((a,b)=>(a.state==='closed')-(b.state==='closed'));
-      $('tasks-list').replaceChildren(...sortedTasks.slice(0,8).map(task=>{const item=text('div','', 'task-row');item.append(text('span',task.state==='closed'?'✓':'',task.state==='closed'?'task-status closed':'task-status'),link(task.title,task.url),text('span',task.state==='closed'?'已完成':'进行中',task.state==='closed'?'badge':'badge blue'));return item;}));
+      $('tasks-list').replaceChildren(...sortedTasks.slice(0,8).map(task=>{const item=text('div','', 'task-row');item.append(text('span',task.state==='closed'?'✓':'',task.state==='closed'?'task-status closed':'task-status'),link(task.title,task.url),text('span',task.state==='closed'?'已完成':'待完成',task.state==='closed'?'badge':'badge blue'));return item;}));
       if(!data.tasks.length)empty('tasks-list','暂无任务记录','项目任务及其完成状态会在这里展示。');
       $('milestones').replaceChildren(...data.milestones.map(milestone=>{const total=milestone.open+milestone.closed;const percent=total?Math.round(milestone.closed/total*100):0;const node=text('div','', 'milestone');const title=text('div','', 'milestone-title');title.append(link(milestone.title,milestone.url),text('span',`${percent}%`));const track=text('div','', 'track');const fill=text('div','', 'fill');fill.style.width=percent+'%';track.append(fill);node.append(title,track,text('div',`已完成 ${milestone.closed} / ${total} 项任务`,'milestone-note'));return node;}));
       if(!data.milestones.length)empty('milestones','暂无里程碑','项目的阶段目标和完成情况会在这里展示。');
