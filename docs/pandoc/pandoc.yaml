@@ -1,0 +1,51 @@
+# AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-11
+
+from: markdown-blank_before_header
+standalone: true
+pdf-engine: tectonic
+toc: true
+toc-depth: 2
+
+input-files:
+  - ${.}/../第1次文档-项目开发计划/01-团队组织.md
+  - ${.}/../第1次文档-项目开发计划/02-选题与开发目标.md
+  - ${.}/../第1次文档-项目开发计划/03-开发方式.md
+  - ${.}/../第1次文档-项目开发计划/04-开发环境与工具.md
+  - ${.}/../第1次文档-项目开发计划/05-AI使用计划.md
+  - ${.}/../第1次文档-项目开发计划/06-初步进度计划.md
+output-file: ${.}/../../output/pdf/项目开发计划.pdf
+filters:
+  - ${.}/pandoc.lua
+resource-path:
+  - ${.}/../第1次文档-项目开发计划
+  - ${.}/../..
+
+metadata:
+  title: 项目开发计划
+  subtitle: BIT声控打卡 · 冰汾小组
+  date: ''
+  toc-title: 目录
+
+variables:
+  documentclass: ctexart
+  classoption: fontset=none
+  papersize: a4
+  geometry: margin=25mm
+  CJKmainfont: Songti SC
+  CJKsansfont: Hiragino Sans GB
+  CJKmonofont: Hiragino Sans GB
+  monofont: Menlo
+  colorlinks: true
+  linkcolor: black
+  urlcolor: blue
+  header-includes: |
+    \usepackage{fvextra}
+    \usepackage{needspace}
+    \usepackage{fancyhdr}
+    \AtBeginEnvironment{longtable}{\small}
+    \RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines=true,breakanywhere=true,fontsize=\small}
+    \DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},breaklines=true,breakanywhere=true,fontsize=\small}
+    \pagestyle{fancy}
+    \fancyhf{}
+    \fancyhead[L]{\small\nouppercase{\leftmark}}
+    \fancyhead[R]{\small\thepage}
