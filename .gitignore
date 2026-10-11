@@ -43,6 +43,9 @@ $RECYCLE.BIN/
 *.key
 
 # Dependencies and build outputs
+*.pdf
+!/docs/课程大纲&要求/*.pdf
+!/docs/课程讲义/*.pdf
 node_modules/
 dist/
 build/
