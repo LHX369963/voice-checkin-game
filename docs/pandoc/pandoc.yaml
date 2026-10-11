@@ -1,0 +1,68 @@
+# AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-11
+
+from: markdown-blank_before_header
+standalone: true
+pdf-engine: tectonic
+toc: true
+toc-depth: 2
+
+input-files:
+  - ${.}/../第1次文档-项目开发计划/01-团队组织.md
+  - ${.}/../第1次文档-项目开发计划/02-选题与开发目标.md
+  - ${.}/../第1次文档-项目开发计划/03-开发方式.md
+  - ${.}/../第1次文档-项目开发计划/04-开发环境与工具.md
+  - ${.}/../第1次文档-项目开发计划/05-AI使用计划.md
+  - ${.}/../第1次文档-项目开发计划/06-初步进度计划.md
+  - ${.}/../../AGENTS.md
+output-file: ${.}/../../output/pdf/项目开发计划.pdf
+filters:
+  - ${.}/pandoc.lua
+resource-path:
+  - ${.}/../第1次文档-项目开发计划
+  - ${.}/../..
+
+metadata:
+  title: 项目开发计划
+  subtitle: BIT声控打卡 · 冰汾小组
+  date: ''
+  toc-title: 目录
+
+variables:
+  documentclass: ctexart
+  classoption:
+    - fontset=none
+    - zihao=-4
+  papersize: a4
+  geometry: margin=25mm
+  CJKmainfont: Songti SC
+  CJKsansfont: Hiragino Sans GB
+  CJKmonofont: Hiragino Sans GB
+  CJKoptions:
+    - Scale=1
+  monofont: Menlo
+  monofontoptions:
+    - Scale=1
+  indent: true
+  colorlinks: true
+  linkcolor: black
+  urlcolor: blue
+  header-includes: |
+    \usepackage{fvextra}
+    \usepackage{needspace}
+    \usepackage{fancyhdr}
+    \usepackage{tikz}
+    \usetikzlibrary{arrows.meta}
+    \setlength{\parindent}{2\ccwd}
+    \AddToHook{cmd/tableofcontents/before}{\begingroup\footnotesize}
+    \AddToHook{cmd/tableofcontents/after}{\endgroup}
+    \tikzset{
+      flowstep/.style={draw=black!55,fill=black!3,rounded corners,align=center,font=\small,text width=0.26\linewidth,minimum height=4em,inner sep=0.6em},
+      flowarrow/.style={-{Stealth},draw=black!65}
+    }
+    \AtBeginEnvironment{longtable}{\small}
+    \RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines=true,breakanywhere=true,fontsize=\small,frame=single,framesep=0.6em}
+    \DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},breaklines=true,breakanywhere=true,fontsize=\small,frame=single,framesep=0.6em}
+    \pagestyle{fancy}
+    \fancyhf{}
+    \fancyhead[L]{\small\nouppercase{\leftmark}}
+    \fancyhead[R]{\small\thepage}
