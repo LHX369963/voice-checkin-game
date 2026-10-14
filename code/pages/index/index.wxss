@@ -1,62 +1,67 @@
-/**index.wxss**/
-page {
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-.scrollarea {
-  flex: 1;
-  overflow-y: hidden;
+/** index.wxss **/
+.page {
+  padding: 24rpx;
+  padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
 }
 
-.userinfo {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  color: #aaa;
-  width: 80%;
+.card {
+  margin-bottom: 24rpx;
+  padding: 24rpx;
+  background: #fff;
+  border-radius: 16rpx;
 }
 
-.userinfo-avatar {
-  overflow: hidden;
-  width: 128rpx;
-  height: 128rpx;
-  margin: 20rpx;
-  border-radius: 50%;
+.title {
+  margin-bottom: 16rpx;
+  font-size: 36rpx;
+  font-weight: 600;
 }
 
-.usermotto {
-  margin-top: 200px;
+.hint, .status, .error, .notice, .detail {
+  margin: 16rpx 0;
+  line-height: 1.6;
+  overflow-wrap: break-word;
 }
 
-.avatar-wrapper {
-  padding: 0;
-  width: 56px !important;
-  border-radius: 8px;
-  margin-top: 40px;
-  margin-bottom: 40px;
+.hint {
+  color: #666;
+  font-size: 28rpx;
 }
 
-.avatar {
-  display: block;
-  width: 56px;
-  height: 56px;
+.error {
+  color: #b3261e;
 }
 
-.nickname-wrapper {
-  display: flex;
+.notice {
+  padding: 16rpx;
+  background: #f7f7f7;
+  font-size: 28rpx;
+}
+
+.map {
   width: 100%;
-  padding: 16px;
-  box-sizing: border-box;
-  border-top: .5px solid rgba(0, 0, 0, 0.1);
-  border-bottom: .5px solid rgba(0, 0, 0, 0.1);
-  color: black;
+  height: 480rpx;
 }
 
-.nickname-label {
-  width: 105px;
+.actions {
+  display: flex;
+  gap: 16rpx;
+  margin: 16rpx 0;
 }
 
-.nickname-input {
+.block-button {
+  width: 100%;
+}
+
+.action-button {
   flex: 1;
+  margin: 0;
+  font-size: 30rpx;
+}
+
+.phrase {
+  width: 100%;
+  margin: 16rpx 0;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #ddd;
 }
