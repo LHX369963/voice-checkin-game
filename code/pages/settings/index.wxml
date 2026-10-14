@@ -1,0 +1,12 @@
+<!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
+<view class="page">
+  <view class="card">
+    <view class="title">设置</view>
+    <button bindtap="openPermissions">微信权限设置</button>
+    <view class="hint">管理定位与麦克风权限。</view>
+  </view>
+  <view class="card">
+    <button bindtap="openInfrastructure">基础验证</button>
+    <view class="hint">地图、定位、录音回放、转写与咒语核对。</view>
+  </view>
+</view>

@@ -1,0 +1,22 @@
+<!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
+<view class="page">
+  <view class="toolbar"><view class="title">任务</view><button class="toolbar-button" size="mini" type="primary" bindtap="createTask">发布任务</button></view>
+  <view class="toolbar filters">
+    <button class="toolbar-button" size="mini" type="{{mode === 'public' ? 'primary' : 'default'}}" data-mode="public" bindtap="setMode">公开任务</button>
+    <button class="toolbar-button" size="mini" type="{{mode === 'mine' ? 'primary' : 'default'}}" data-mode="mine" bindtap="setMode">我发布的</button>
+  </view>
+  <view class="hint" wx:if="{{loading}}">正在加载…</view>
+  <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
+  <view class="card empty" wx:if="{{!loading && !tasks.length}}">
+    <view class="title">{{noPlayer ? '先创建玩家身份' : '暂无任务'}}</view>
+    <view class="hint">{{noPlayer ? '进入“我的”即可创建开发玩家身份。' : '发布一个地点和咒语，让大家来挑战。'}}</view>
+    <button wx:if="{{noPlayer}}" bindtap="openProfile">前往我的</button>
+    <button wx:else type="primary" bindtap="createTask">发布任务</button>
+  </view>
+  <view class="card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask">
+    <view class="row"><view class="title">{{item.place_name}}</view><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.status === 'open' ? '待打卡' : '已结束'}}</text></view>
+    <view class="hint">{{item.address}}</view><view>咒语：{{item.spell}}</view>
+    <view class="hint">{{item.creator_name}} 发布 · {{item.timeText}}</view>
+    <view class="success" wx:if="{{item.winner_name}}">{{item.winner_name}} 已完成</view>
+  </view>
+</view>

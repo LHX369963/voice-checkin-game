@@ -1,0 +1,10 @@
+# AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
+tunnel: 9eb4e42c-f67c-4d60-a8ba-0709a0a12c44
+credentials-file: /home/harrybit/.cloudflared/9eb4e42c-f67c-4d60-a8ba-0709a0a12c44.json
+ingress:
+  - hostname: spell.haarry.top
+    path: ^/api/.*$
+    service: http://127.0.0.1:18182
+  - hostname: spell.haarry.top
+    service: http://127.0.0.1:18181
+  - service: http_status:404
