@@ -1,27 +1,25 @@
-<!--index.wxml-->
-<scroll-view class="scrollarea" scroll-y type="list">
-  <view class="container">
-    <view class="userinfo">
-      <block wx:if="{{canIUseNicknameComp && !hasUserInfo}}">
-        <button class="avatar-wrapper" open-type="chooseAvatar" bind:chooseavatar="onChooseAvatar">
-          <image class="avatar" src="{{userInfo.avatarUrl}}"></image>
-        </button>
-        <view class="nickname-wrapper">
-          <text class="nickname-label">昵称</text>
-          <input type="nickname" class="nickname-input" placeholder="请输入昵称" bind:change="onInputChange" />
-        </view>
-      </block>
-      <block wx:elif="{{!hasUserInfo}}">
-        <button wx:if="{{canIUseGetUserProfile}}" bindtap="getUserProfile"> 获取头像昵称 </button>
-        <view wx:else> 请使用2.10.4及以上版本基础库 </view>
-      </block>
-      <block wx:else>
-        <image bindtap="bindViewTap" class="userinfo-avatar" src="{{userInfo.avatarUrl}}" mode="cover"></image>
-        <text class="userinfo-nickname">{{userInfo.nickName}}</text>
-      </block>
-    </view>
-    <view class="usermotto">
-      <text class="user-motto">{{motto}}</text>
-    </view>
+<!-- index.wxml -->
+<view class="page map-page">
+  <view class="toolbar">
+    <view><view class="title">到达地点，念咒打卡</view><view class="hint">公开任务 · 首位成功者完成挑战</view></view>
+    <button class="toolbar-button" size="mini" type="primary" bindtap="createTask">发布</button>
   </view>
-</scroll-view>
+  <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
+  <view class="hint" wx:if="{{loading}}">正在加载任务…</view>
+  <map wx:if="{{hasCenter}}" class="world-map" latitude="{{latitude}}" longitude="{{longitude}}"
+    scale="16" markers="{{markers}}" show-location="{{hasLocation}}" bindmarkertap="selectTask" bindcallouttap="selectTask" />
+  <view class="card empty" wx:if="{{!loading && !tasks.length}}">
+    <view class="title">这里还没有任务</view><view class="hint">选一个地点，留下一句咒语，邀请大家来挑战。</view>
+    <button type="primary" bindtap="createTask">发布第一个任务</button>
+  </view>
+  <view class="toolbar map-tools">
+    <button class="toolbar-button" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}">定位到我</button>
+    <button class="toolbar-button" size="mini" bindtap="showTasks">任务列表 · {{tasks.length}}</button>
+  </view>
+  <view class="card selected-task" wx:if="{{selected}}">
+    <view class="row"><view class="title">{{selected.place_name}}</view><text class="badge {{selected.status === 'open' ? 'active' : ''}}">{{selected.status === 'open' ? '待打卡' : '已结束'}}</text></view>
+    <view class="hint">{{selected.creator_name}} 发布<text wx:if="{{distance}}"> · 距你 {{distance}}</text></view>
+    <view wx:if="{{selected.status === 'completed'}}" class="hint">{{selected.winner_name}} 已完成这项任务</view>
+    <button type="primary" bindtap="openTask">{{selected.status === 'open' ? '查看并打卡' : '查看地点记录'}}</button>
+  </view>
+</view>

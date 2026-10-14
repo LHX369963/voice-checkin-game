@@ -1,0 +1,17 @@
+<!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
+<view class="page">
+  <view class="toolbar"><view class="title">我的</view><button class="toolbar-button" size="mini" bindtap="openSettings">设置</button></view>
+  <view class="hint" wx:if="{{loading}}">正在读取玩家信息…</view>
+  <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadProfile">重试</button></view>
+  <view class="card" wx:if="{{player}}">
+    <view class="hint">玩家编号 #{{player.id}}</view>
+    <input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading}}" placeholder="给自己起个昵称" />
+    <button size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || !nickname}}">保存昵称</button>
+    <view class="row profile-counts"><view>已发布 {{player.published_count}}</view><view>已打卡 {{player.completed_count}}</view></view>
+    <view class="hint">开发玩家身份保存在本机，清除小程序数据后会生成新玩家。</view>
+  </view>
+  <view class="card"><view class="title">我的打卡记录</view>
+    <view class="hint" wx:if="{{!records.length}}">到达任务地点，念出咒语，留下第一条记录。</view>
+    <view class="record" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask"><view>{{item.place_name}}</view><view class="hint">{{item.timeText}} · {{item.spell}}</view></view>
+  </view>
+</view>
