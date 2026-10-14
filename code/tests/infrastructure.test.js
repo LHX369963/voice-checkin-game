@@ -10,7 +10,7 @@ const path = require('node:path')
 const { createRequire } = require('node:module')
 const { isCoordinate, distanceMeters, assessLocation } = require('../utils/location')
 
-const pageFile = path.join(__dirname, '../pages/index/index.js')
+const pageFile = path.join(__dirname, '../pages/infrastructure/index.js')
 const pageSource = fs.readFileSync(pageFile, 'utf8')
 const origin = { latitude: 0, longitude: 0 }
 const north = meters => ({ latitude: meters / 6371008.8 * 180 / Math.PI, longitude: 0 })
@@ -89,9 +89,12 @@ function fixture(t, overrides = {}) {
     ...overrides.wx
   }
   let definition
+  const apiModule = { exports: {} }
+  const apiFile = path.join(__dirname, '../utils/api.js')
+  vm.runInNewContext(fs.readFileSync(apiFile, 'utf8'), { wx, module: apiModule, exports: apiModule.exports }, { filename: apiFile })
   vm.runInNewContext(pageSource, {
     wx,
-    require: createRequire(pageFile),
+    require: name => name === '../../utils/api' ? apiModule.exports : createRequire(pageFile)(name),
     Page: value => { definition = value },
     setInterval: callback => { timers.add(callback); return callback },
     clearInterval: timer => timers.delete(timer)

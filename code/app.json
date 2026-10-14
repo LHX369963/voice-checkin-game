@@ -1,11 +1,27 @@
 {
   "pages": [
-    "pages/index/index"
+    "pages/index/index",
+    "pages/tasks/index",
+    "pages/profile/index",
+    "pages/create/index",
+    "pages/task/index",
+    "pages/settings/index",
+    "pages/infrastructure/index"
   ],
   "window": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "BIT声控打卡 · 基础验证",
+    "navigationBarTitleText": "BIT声控打卡",
     "navigationBarBackgroundColor": "#ffffff"
+  },
+  "tabBar": {
+    "color": "#666666",
+    "selectedColor": "#07c160",
+    "backgroundColor": "#ffffff",
+    "list": [
+      { "pagePath": "pages/index/index", "text": "地图" },
+      { "pagePath": "pages/tasks/index", "text": "任务" },
+      { "pagePath": "pages/profile/index", "text": "我的" }
+    ]
   },
   "permission": {
     "scope.userLocation": {

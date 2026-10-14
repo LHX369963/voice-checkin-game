@@ -1,0 +1,104 @@
+<!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
+<!-- index.wxml -->
+<view class="page">
+  <view class="card">
+    <view class="title">基础能力验证</view>
+    <view class="hint">{{environment}}</view>
+    <view class="notice" wx:if="{{isDevtools}}">开发者工具中的位置为模拟数据。选点地图、真实定位精度、麦克风和扬声器需要真机复测。</view>
+    <view class="hint">地点保存在本机，录音使用临时文件。点击上传后，录音与咒语会发送到页面显示的服务器。</view>
+  </view>
+
+  <view class="card">
+    <view class="title">1. 地点选择</view>
+    <view class="hint">在微信地图中搜索或拖动选点，确认后返回。</view>
+    <map wx:if="{{target || hasLocation}}" id="checkin-map" class="map"
+      latitude="{{latitude}}" longitude="{{longitude}}" scale="17"
+      markers="{{markers}}" circles="{{circles}}" show-location="{{hasLocation}}"
+      bindtap="chooseTarget" />
+    <view class="hint" wx:if="{{target}}">点击地图可更换地点。绿色圆圈表示本次判定半径。</view>
+    <view wx:if="{{target}}" class="detail">
+      <view>验证地点：{{target.name}}</view>
+      <view class="hint" wx:if="{{target.address}}">{{target.address}}</view>
+      <view class="hint">GCJ-02：{{targetCoordinates}}</view>
+    </view>
+    <button class="block-button" type="primary" bindtap="chooseTarget" loading="{{choosing}}" disabled="{{choosing || locating}}">{{target ? '更换地点' : '选择地点'}}</button>
+    <view class="hint">{{storageStatus}}</view>
+  </view>
+
+  <view class="card">
+    <view class="title">2. 定位与距离</view>
+    <view class="hint">位置权限：{{locationPermission}}</view>
+    <button class="block-button" type="primary" bindtap="locate" loading="{{locating}}" disabled="{{locating || choosing}}">获取位置并检查范围</button>
+    <view class="detail" wx:if="{{hasLocation}}">
+      <view class="hint">本次坐标（GCJ-02）：{{locationCoordinates}}</view>
+      <view>报告的水平精度：{{accuracyText}}</view>
+      <view wx:if="{{distanceText}}">距验证地点：{{distanceText}}</view>
+      <view wx:if="{{toleranceText}}">本次允许距离：{{toleranceText}}</view>
+    </view>
+    <view class="status">{{locationStatus}}</view>
+    <view class="error" wx:if="{{locationError}}">{{locationError}}</view>
+    <view class="hint">每次点击都重新定位，按“距离 ≤ 报告精度 + 10 米”作宽松判定。精度越差，允许范围越大；该结果不能保证实际到达，也不代表打卡成功。</view>
+  </view>
+
+  <view class="card">
+    <view class="title">3. 录音与回放</view>
+    <view class="hint">麦克风权限：{{recordPermission}}</view>
+    <input class="phrase" maxlength="20" value="{{phrase}}" bindinput="onPhraseInput" disabled="{{aiBusy}}" placeholder="输入测试咒语（20 字以内）" />
+    <view class="hint" wx:if="{{phrase}}">请朗读：{{phrase}}</view>
+    <view class="hint">点击开始后录音，最长 60 秒，真机按 MP3 配置采集。切到后台或遇到中断会停止并丢弃本次录音。</view>
+    <view class="hint" wx:if="{{isDevtools}}">开发者工具生成的音频格式与手机不同，适用于工具内回放调试。工具内跳过不支持的扬声器路由设置；MP3 编码、采样率及声音输出需要真机确认。</view>
+    <view class="actions">
+      <button class="action-button" type="primary" bindtap="startRecording" disabled="{{recordState !== 'idle' || aiBusy}}"
+        loading="{{recordState === 'authorizing' || recordState === 'starting'}}">开始录音</button>
+      <button class="action-button" bindtap="stopRecording" disabled="{{recordState !== 'recording'}}" loading="{{recordState === 'stopping' || recordState === 'checking'}}">结束录音</button>
+    </view>
+    <view class="status">{{recordStatus}}<text wx:if="{{recordState === 'recording'}}"> · {{recordSeconds}} 秒</text></view>
+    <view class="error" wx:if="{{recordError}}">{{recordError}}</view>
+    <view class="detail" wx:if="{{hasRecording}}">{{recordingInfo}}</view>
+    <view class="hint">录制文件检查：{{fileStatus}}</view>
+    <view class="actions">
+      <button class="action-button" bindtap="playRecording" disabled="{{!hasRecording || recordState !== 'idle' || playState !== 'idle'}}">回放录音</button>
+      <button class="action-button" bindtap="stopPlayback" disabled="{{playState === 'idle'}}">停止回放</button>
+    </view>
+    <view class="status">{{playStatus}}</view>
+    <view class="hint">播放器：{{audioStatus}} · 进度 {{playSeconds}} 秒</view>
+    <view class="error" wx:if="{{playError}}">{{playError}}</view>
+    <view class="hint" wx:if="{{!isDevtools}}">回放使用扬声器，并设置为不受 iPhone 静音开关限制。进度正常但听不到声音时，请调高媒体音量、检查蓝牙输出，并靠近手机重新录制一句话。</view>
+    <view class="hint">上传前请先回放，确认声音清晰。</view>
+  </view>
+
+  <view class="card">
+    <view class="title">4. 转写与咒语核对</view>
+    <view class="hint">HTTPS 服务根地址</view>
+    <input class="phrase" value="{{serviceUrl}}" bindinput="onServiceUrlInput" disabled="{{aiBusy}}" maxlength="200" placeholder="https://spell.haarry.top" />
+    <button class="block-button" bindtap="checkAiService" disabled="{{aiBusy || recordState !== 'idle'}}">检查语音服务</button>
+    <view class="hint" wx:if="{{aiModels}}">{{aiModels}}</view>
+    <view class="notice" wx:if="{{isDevtools}}">录音上传需使用手机测试。开发者工具中可检查服务、输入文本独立验证咒语核对。</view>
+    <view class="hint">服务接受 2 MB 以内的请求，最多处理录音前 60 秒。</view>
+    <button class="block-button" type="primary" bindtap="transcribeRecording" loading="{{aiBusy}}"
+      disabled="{{aiBusy || recordState !== 'idle' || !hasRecording || isDevtools}}">上传录音并核对</button>
+    <view class="detail" wx:if="{{rawTranscript}}">STT 原始转写：{{rawTranscript}}</view>
+    <view class="hint">待核对文本：可编辑以模拟同音字、漏字及错误咒语；编辑不会改变上方原始转写。点击核对会将此文本和目标咒语发送到上述服务器。</view>
+    <textarea class="phrase" value="{{transcriptText}}" bindinput="onTranscriptInput" disabled="{{aiBusy}}" maxlength="500" auto-height placeholder="输入或修改待核对文本" />
+    <button class="block-button" bindtap="judgeTranscript" disabled="{{aiBusy || recordState !== 'idle' || !transcriptText || !phrase}}">核对文本</button>
+    <view class="status" wx:if="{{aiStatus}}">{{aiStatus}}</view>
+    <view class="error" wx:if="{{aiError}}">{{aiError}}</view>
+    <view class="detail" wx:if="{{judgeResult}}">
+      <view>判定：{{judgeResult.match ? '匹配' : '不匹配'}} · 来源：{{judgeResult.sourceLabel}}</view>
+      <view>服务自报分数：{{judgeResult.scoreText}}（不代表准确率）</view>
+      <view>判定说明：{{judgeResult.reason}}</view>
+      <view class="hint" wx:if="{{judgeResult.phoneticSpell}}">发音提示：{{judgeResult.phoneticSpell}} / {{judgeResult.phoneticTranscript}}</view>
+    </view>
+    <view class="notice">模型核对用于评估转写容错，可能误判，无法恢复录音中缺失的信息。本页结果不代表打卡成功；遇到不确定结果请重新录制。</view>
+  </view>
+
+  <view class="card">
+    <view class="title">权限与隐私</view>
+    <view class="hint">首次调用会请求相应授权。拒绝后可从设置重新开启；系统级定位或麦克风关闭时，也需要在手机系统设置中开启。</view>
+    <view class="actions">
+      <button class="action-button" bindtap="openSettings">权限设置</button>
+      <button class="action-button" bindtap="openPrivacyContract">查看隐私指引</button>
+    </view>
+    <view class="hint">真机使用前，需要在小程序后台核对位置、录音及上传处理的隐私声明，并将服务域名配置到 request 与 uploadFile 合法域名。</view>
+  </view>
+</view>
