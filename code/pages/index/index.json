@@ -1,4 +1,5 @@
 {
-  "usingComponents": {
-  }
+  "navigationBarTitleText": "BIT声控打卡",
+  "enablePullDownRefresh": true,
+  "usingComponents": {}
 }

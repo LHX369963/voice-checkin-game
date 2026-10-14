@@ -1,0 +1,33 @@
+<!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
+<view class="page">
+  <view class="hint" wx:if="{{loading}}">正在加载…</view>
+  <view wx:if="{{task}}">
+    <view class="card">
+      <view class="row"><view class="title">{{task.place_name}}</view><text class="badge {{task.status === 'open' ? 'active' : ''}}">{{task.status === 'open' ? '待打卡' : '已结束'}}</text></view>
+      <view class="hint">{{task.creator_name}} 发布 · 公开任务</view>
+      <map class="map" latitude="{{task.latitude}}" longitude="{{task.longitude}}" scale="17" markers="{{markers}}" />
+      <view class="hint">{{task.address}}</view><button size="mini" bindtap="openLocation">查看地点</button>
+    </view>
+    <view class="card" wx:if="{{task.status === 'open'}}">
+      <view class="hint">到达地点后，念出这句咒语</view><view class="spell">{{task.spell}}</view>
+      <view class="hint" wx:if="{{distanceText}}">{{distanceText}}</view>
+      <view class="hint" wx:if="{{isDevtools}}">语音打卡需要手机测试。</view>
+      <view class="status" wx:if="{{statusText}}">{{statusText}}<text wx:if="{{phase === 'recording'}}"> · {{seconds}} 秒</text></view>
+      <button type="primary" bindtap="action" loading="{{phase === 'preparing' || phase === 'submitting'}}"
+        disabled="{{phase === 'preparing' || phase === 'submitting'}}">{{phase === 'recording' ? '结束并打卡' : phase === 'submitting' ? '正在验证' : phase === 'preparing' ? '正在准备' : '开始念咒打卡'}}</button>
+      <view class="hint">第一位成功打卡的玩家完成任务。</view>
+    </view>
+    <view class="card" wx:else>
+      <view class="title success">{{success ? '打卡成功！' : '任务已结束'}}</view>
+      <view>{{task.winner_name}} 完成了这项挑战</view><view class="hint" wx:if="{{completedAt}}">{{completedAt}}</view>
+      <view class="hint">咒语：{{task.spell}}</view>
+    </view>
+    <view class="card">
+      <view class="title">这个地点的打卡记录</view>
+      <view class="hint" wx:if="{{!records.length}}">还没有成功记录，来留下第一条吧。</view>
+      <view class="record" wx:for="{{records}}" wx:key="id"><view>{{item.nickname}}</view><view class="hint">{{item.timeText}} · {{item.spell}}</view></view>
+    </view>
+  </view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <button wx:if="{{!task && !loading}}" bindtap="loadTask">重新加载</button>
+</view>

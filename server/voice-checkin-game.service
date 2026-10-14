@@ -1,0 +1,16 @@
+# AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
+[Unit]
+Description=BIT voice check-in game API
+After=network-online.target spell-ai.service
+Wants=network-online.target
+
+[Service]
+User=harrybit
+UMask=0077
+WorkingDirectory=/opt/voice-checkin-game
+EnvironmentFile=/opt/voice-checkin-game/.env
+ExecStart=/home/harrybit/miniconda3/bin/python -B -m uvicorn game:app --host 127.0.0.1 --port 18182
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
