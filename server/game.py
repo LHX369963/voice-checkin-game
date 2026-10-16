@@ -8,6 +8,7 @@ import sqlite3
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from time import perf_counter
 from uuid import uuid4
 
@@ -21,6 +22,9 @@ SPEECH_URL = os.getenv("SPEECH_URL", "http://127.0.0.1:18181").rstrip("/")
 WECHAT_APP_ID = os.getenv("WECHAT_APP_ID", "")
 WECHAT_APP_SECRET = os.getenv("WECHAT_APP_SECRET", "")
 MAX_AUDIO_BYTES = 2 * 1024 * 1024
+_wechat_access_token = ""
+_wechat_token_expires_at = 0
+_wechat_token_lock = Lock()
 # 微信服务端接口的请求地址包含凭证，禁止输出 HTTP 客户端请求日志。
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
@@ -212,6 +216,65 @@ def exchange_wechat_code(code):
     return openid
 
 
+def wechat_content_post(client, path, **options):
+    global _wechat_token_expires_at
+    try:
+        response = client.post("https://api.weixin.qq.com" + path, **options)
+        response.raise_for_status()
+        result = response.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, "微信内容安全检测超时，请稍后重试") from None
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "微信内容安全检测暂不可用，请稍后重试") from None
+    if not isinstance(result, dict):
+        raise HTTPException(502, "微信内容安全检测返回异常，请稍后重试")
+    error_code = result.get("errcode", 0)
+    if error_code in (40001, 40014, 42001):
+        _wechat_token_expires_at = 0
+    if error_code == 61010:
+        raise HTTPException(401, "请重新通过微信登录后再发布咒语")
+    if error_code == 40164:
+        raise HTTPException(503, "微信内容安全接口需要配置服务器 IP 白名单")
+    if error_code in (44991, 45009, 45011):
+        raise HTTPException(503, "微信内容安全检测额度受限，请稍后重试")
+    if error_code != 0:
+        raise HTTPException(503, "微信内容安全检测暂不可用，请稍后重试")
+    return result
+
+
+def wechat_access_token(client):
+    global _wechat_access_token, _wechat_token_expires_at
+    if not WECHAT_APP_ID or not WECHAT_APP_SECRET:
+        raise HTTPException(503, "服务器尚未配置微信登录凭证")
+    with _wechat_token_lock:
+        started = perf_counter()
+        if _wechat_access_token and started < _wechat_token_expires_at:
+            return _wechat_access_token
+        result = wechat_content_post(client, "/cgi-bin/stable_token", json={
+            "grant_type": "client_credential", "appid": WECHAT_APP_ID, "secret": WECHAT_APP_SECRET})
+        token, expires = result.get("access_token"), result.get("expires_in")
+        if not isinstance(token, str) or not token or type(expires) is not int or expires <= 0:
+            raise HTTPException(502, "微信内容安全调用凭证返回异常，请稍后重试")
+        _wechat_access_token = token
+        _wechat_token_expires_at = started + expires
+        return token
+
+
+def check_spell(spell, player_id):
+    with database() as db:
+        openid = db.execute("SELECT openid FROM players WHERE id = ?", (player_id,)).fetchone()["openid"]
+    with httpx.Client(timeout=10, trust_env=False) as client:
+        token = wechat_access_token(client)
+        result = wechat_content_post(client, "/wxa/msg_sec_check", params={"access_token": token},
+                                    json={"version": 2, "scene": 3, "openid": openid, "content": spell})
+    verdict = result.get("result")
+    suggest = verdict.get("suggest") if isinstance(verdict, dict) else None
+    if result.get("errcode") != 0 or suggest not in ("pass", "risky", "review"):
+        raise HTTPException(502, "微信内容安全检测返回异常，请稍后重试")
+    if suggest != "pass":
+        raise HTTPException(400, "咒语未通过微信内容安全检测，请修改后再试")
+
+
 @app.post("/api/login")
 def login(body: LoginInput):
     openid = exchange_wechat_code(body.code)
@@ -258,6 +321,7 @@ def list_tasks():
 
 @app.post("/api/tasks", status_code=201)
 def create_task(body: TaskInput, player=Depends(current_player)):
+    check_spell(body.spell, player["id"])
     with database() as db:
         task_id = db.execute("""
             INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at)
@@ -277,6 +341,9 @@ def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
     task = find_task(task_id)
     if task["creator_id"] != player["id"]:
         raise HTTPException(403, "当前玩家无法编辑这项任务")
+    if task["status"] != "open" or task["version"] != body.version:
+        raise HTTPException(409, "任务已更新或结束，请重新加载后再编辑")
+    check_spell(body.spell, player["id"])
     with database() as db:
         updated = db.execute("""
             UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?, version = version + 1

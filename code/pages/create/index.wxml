@@ -12,6 +12,7 @@
     <view class="title">留下一句咒语</view>
     <input class="input" value="{{spell}}" bindinput="onSpellInput" maxlength="20" disabled="{{publishing || !loaded}}" placeholder="例如：芝麻开门" />
     <view class="hint">{{spell.length}} / 20 字</view>
+    <view class="hint">咒语发布及修改时需通过微信内容安全检测。</view>
     <view class="hint">任务公开展示，任意玩家均可挑战。第一位玩家成功打卡后，任务结束。</view>
   </view>
   <view class="error" wx:if="{{error}}">{{error}}</view>

@@ -18,6 +18,9 @@ class GameTests(unittest.TestCase):
         self.exchange = patch.object(game, "exchange_wechat_code", side_effect=lambda code: "openid-" + code)
         self.exchange.start()
         self.addCleanup(self.exchange.stop)
+        self.moderation_patch = patch.object(game, "check_spell")
+        self.moderation = self.moderation_patch.start()
+        self.addCleanup(self.moderation_patch.stop)
         self.client = TestClient(game.app).__enter__()
         self.alice = self.client.post("/api/login", json={"code": "alice"}).json()
         self.bob = self.client.post("/api/login", json={"code": "bob"}).json()
@@ -66,6 +69,30 @@ class GameTests(unittest.TestCase):
                        {"longitude": 181}, {"spell": "!!!"}, {"assignee_id": 2}):
             with self.subTest(change=change):
                 self.assertEqual(self.client.post("/api/tasks", json={**self.body, **change}, headers=self.header).status_code, 422)
+
+    def test_create_checks_spell_with_authenticated_player(self):
+        self.moderation.assert_called_once_with("芝麻开门", self.alice["id"])
+        self.assertNotIn("openid", self.client.get("/api/me", headers=self.header).json())
+
+    def test_rejected_spell_or_unavailable_checker_never_creates_task(self):
+        for status in (400, 401, 502, 503, 504):
+            with self.subTest(status=status):
+                self.moderation.side_effect = HTTPException(status, "内容安全检测未通过")
+                response = self.client.post("/api/tasks", json=self.body, headers=self.header)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(len(self.client.get("/api/tasks").json()["tasks"]), 1)
+
+    def test_invalid_or_unauthorized_creation_does_not_spend_moderation_quota(self):
+        self.moderation.reset_mock()
+        self.assertEqual(self.client.post("/api/tasks", json=self.body).status_code, 401)
+        self.assertEqual(self.client.post("/api/tasks", json={**self.body, "spell": "!!!"}, headers=self.header).status_code, 422)
+        self.moderation.assert_not_called()
+
+    def test_checkin_does_not_repeat_spell_moderation(self):
+        self.moderation.reset_mock()
+        with patch.object(game, "verify_audio", return_value=("芝麻开门", "一致")):
+            self.assertEqual(self.checkin().status_code, 200)
+        self.moderation.assert_not_called()
 
     def test_missing_task(self):
         self.assertEqual(self.client.get("/api/tasks/999").status_code, 404)
@@ -162,6 +189,7 @@ class GameTests(unittest.TestCase):
                                  json={**self.body, "version": self.task["version"], **changes})
 
     def test_creator_edits_location_and_spell_in_place(self):
+        self.moderation.reset_mock()
         response = self.edit(place_name="新地点", latitude=1, longitude=2, address="新地址", spell="一路顺风")
         self.assertEqual(response.status_code, 200)
         changed = response.json()
@@ -172,6 +200,33 @@ class GameTests(unittest.TestCase):
         self.assertEqual((changed["latitude"], changed["longitude"]), (1, 2))
         self.assertEqual(changed["version"], 2)
         self.assertEqual(self.client.get("/api/me", headers=self.header).json()["published_count"], 1)
+        self.moderation.assert_called_once_with("一路顺风", self.alice["id"])
+
+    def test_rejected_edit_preserves_content_and_version(self):
+        original = game.find_task(self.task["id"])
+        for status in (400, 401, 502, 503, 504):
+            with self.subTest(status=status):
+                self.moderation.side_effect = HTTPException(status, "内容安全检测未通过")
+                self.assertEqual(self.edit(spell="另一句咒语", latitude=1).status_code, status)
+                self.assertEqual(game.find_task(self.task["id"]), original)
+
+    def test_invalid_edit_does_not_spend_moderation_quota(self):
+        self.moderation.reset_mock()
+        self.assertEqual(self.edit(self.bob_header).status_code, 403)
+        self.assertEqual(self.edit(version=2).status_code, 409)
+        game.complete_task(self.task, self.bob, "芝麻开门", "一致")
+        self.assertEqual(self.edit().status_code, 409)
+        self.moderation.assert_not_called()
+
+    def test_task_change_during_moderation_does_not_overwrite_content(self):
+        def change_version(spell, player_id):
+            with game.database() as db:
+                db.execute("UPDATE tasks SET version = version + 1 WHERE id = ?", (self.task["id"],))
+        self.moderation.side_effect = change_version
+        self.assertEqual(self.edit(spell="另一句咒语").status_code, 409)
+        task = game.find_task(self.task["id"])
+        self.assertEqual(task["spell"], "芝麻开门")
+        self.assertEqual(task["version"], 2)
 
     def test_edit_requires_creator_and_valid_session(self):
         self.assertEqual(self.client.patch("/api/tasks/1", json={**self.body, "version": 1}).status_code, 401)
@@ -321,6 +376,124 @@ class WechatExchangeTests(unittest.TestCase):
         with patch.object(game, "WECHAT_APP_SECRET", ""), self.assertRaises(HTTPException) as error:
             game.exchange_wechat_code("native-code")
         self.assertEqual(error.exception.status_code, 503)
+
+
+class ContentSecurityTests(unittest.TestCase):
+    def setUp(self):
+        for name, value in (("DATABASE", "file:content-security-test?mode=memory&cache=shared"),
+                            ("WECHAT_APP_ID", "test-app-id"), ("WECHAT_APP_SECRET", "test-secret"),
+                            ("_wechat_access_token", ""), ("_wechat_token_expires_at", 0)):
+            patcher = patch.object(game, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.anchor = sqlite3.connect(game.DATABASE, uri=True)
+        self.addCleanup(self.anchor.close)
+        game.init_database()
+        with game.database() as db:
+            db.execute("INSERT INTO players VALUES (1, '玩家', 'player-session', 'private-openid')")
+        patcher = patch.object(game.httpx, "Client")
+        self.factory = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.client = self.factory.return_value.__enter__.return_value
+        self.token = {"access_token": "private-access-token", "expires_in": 7200}
+        self.passed = {"errcode": 0, "result": {"suggest": "pass", "label": 100}}
+
+    def respond(self, *payloads):
+        self.client.post.side_effect = [httpx.Response(200, json=payload,
+                                                     request=httpx.Request("POST", "https://api.weixin.qq.com/test"))
+                                        for payload in payloads]
+
+    def test_official_request_uses_server_identity_and_spell(self):
+        self.respond(self.token, self.passed)
+        self.assertIsNone(game.check_spell("芝麻开门", 1))
+        token_call, check_call = self.client.post.call_args_list
+        self.assertEqual(token_call.args, ("https://api.weixin.qq.com/cgi-bin/stable_token",))
+        self.assertEqual(token_call.kwargs["json"], {
+            "grant_type": "client_credential", "appid": "test-app-id", "secret": "test-secret"})
+        self.assertEqual(check_call.args, ("https://api.weixin.qq.com/wxa/msg_sec_check",))
+        self.assertEqual(check_call.kwargs["params"], {"access_token": "private-access-token"})
+        self.assertEqual(check_call.kwargs["json"], {
+            "version": 2, "scene": 3, "openid": "private-openid", "content": "芝麻开门"})
+
+    def test_token_cache_reuse_and_expiration(self):
+        self.respond(self.token, self.passed, self.passed, self.token, self.passed)
+        game.check_spell("芝麻开门", 1)
+        game.check_spell("一路顺风", 1)
+        self.assertEqual(self.client.post.call_count, 3)
+        game._wechat_token_expires_at = 0
+        game.check_spell("天天开心", 1)
+        self.assertEqual(self.client.post.call_count, 5)
+
+    def test_invalid_token_clears_cache_for_next_request(self):
+        self.respond(self.token, {"errcode": 40001}, self.token, self.passed)
+        with self.assertRaises(HTTPException) as error:
+            game.check_spell("芝麻开门", 1)
+        self.assertEqual(error.exception.status_code, 503)
+        self.assertEqual(game._wechat_token_expires_at, 0)
+        game.check_spell("芝麻开门", 1)
+        self.assertEqual(self.client.post.call_count, 4)
+
+    def test_risky_and_review_require_spell_change(self):
+        for suggest in ("risky", "review"):
+            with self.subTest(suggest=suggest):
+                game._wechat_token_expires_at = 0
+                self.respond(self.token, {"errcode": 0, "result": {"suggest": suggest}})
+                with self.assertRaises(HTTPException) as error:
+                    game.check_spell("测试咒语", 1)
+                self.assertEqual(error.exception.status_code, 400)
+                self.assertIn("请修改", error.exception.detail)
+
+    def test_missing_or_invalid_verdict_never_passes(self):
+        for payload in ({}, [], {"errcode": 0}, {"errcode": 0, "result": []},
+                        {"errcode": 0, "result": {"suggest": "unknown"}},
+                        {"result": {"suggest": "pass"}}):
+            with self.subTest(payload=payload):
+                game._wechat_token_expires_at = 0
+                self.respond(self.token, payload)
+                with self.assertRaises(HTTPException) as error:
+                    game.check_spell("芝麻开门", 1)
+                self.assertEqual(error.exception.status_code, 502)
+
+    def test_provider_errors_are_sanitized_and_block_publication(self):
+        for code, status in ((61010, 401), (40164, 503), (44991, 503), (45009, 503),
+                             (45011, 503), (48001, 503), (-1, 503)):
+            with self.subTest(code=code):
+                game._wechat_token_expires_at = 0
+                self.respond(self.token, {"errcode": code, "errmsg": "private-openid private-access-token"})
+                with self.assertRaises(HTTPException) as error:
+                    game.check_spell("芝麻开门", 1)
+                self.assertEqual(error.exception.status_code, status)
+                self.assertNotIn("private", error.exception.detail)
+
+    def test_malformed_token_never_reaches_content_api(self):
+        for payload in ({}, {"access_token": "", "expires_in": 7200},
+                        {"access_token": 1, "expires_in": 7200},
+                        {"access_token": "private", "expires_in": 0},
+                        {"access_token": "private", "expires_in": True}):
+            with self.subTest(payload=payload):
+                self.client.post.reset_mock()
+                self.respond(payload)
+                with self.assertRaises(HTTPException) as error:
+                    game.check_spell("芝麻开门", 1)
+                self.assertEqual(error.exception.status_code, 502)
+                self.assertEqual(self.client.post.call_count, 1)
+
+    def test_transport_failures_hide_credentials(self):
+        for failure, status in ((httpx.ReadTimeout("private-access-token"), 504),
+                                (httpx.ConnectError("test-secret"), 502)):
+            with self.subTest(status=status):
+                self.client.post.side_effect = failure
+                with self.assertRaises(HTTPException) as error:
+                    game.check_spell("芝麻开门", 1)
+                self.assertEqual(error.exception.status_code, status)
+                self.assertNotIn("private", error.exception.detail)
+                self.assertNotIn("test-secret", error.exception.detail)
+
+    def test_missing_configuration_blocks_check(self):
+        with patch.object(game, "WECHAT_APP_SECRET", ""), self.assertRaises(HTTPException) as error:
+            game.check_spell("芝麻开门", 1)
+        self.assertEqual(error.exception.status_code, 503)
+        self.client.post.assert_not_called()
 
 
 if __name__ == "__main__":
