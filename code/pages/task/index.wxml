@@ -6,7 +6,12 @@
       <view class="row"><view class="title">{{task.place_name}}</view><text class="badge {{task.status === 'open' ? 'active' : ''}}">{{task.status === 'open' ? '待打卡' : '已结束'}}</text></view>
       <view class="hint">{{task.creator_name}} 发布 · 公开任务</view>
       <map class="map" latitude="{{task.latitude}}" longitude="{{task.longitude}}" scale="17" markers="{{markers}}" />
-      <view class="hint">{{task.address}}</view><button size="mini" bindtap="openLocation">查看地点</button>
+      <view class="hint">{{task.address}}</view>
+      <view class="toolbar">
+        <button class="toolbar-button" size="mini" bindtap="openLocation">查看地点</button>
+        <button wx:if="{{canEdit}}" class="toolbar-button" size="mini" bindtap="editTask"
+          disabled="{{phase !== 'idle' || loading}}">编辑任务</button>
+      </view>
     </view>
     <view class="card" wx:if="{{task.status === 'open'}}">
       <view class="hint">到达地点后，念出这句咒语</view><view class="spell">{{task.spell}}</view>
@@ -20,6 +25,7 @@
     <view class="card" wx:else>
       <view class="title success">{{success ? '打卡成功！' : '任务已结束'}}</view>
       <view>{{task.winner_name}} 完成了这项挑战</view><view class="hint" wx:if="{{completedAt}}">{{completedAt}}</view>
+      <view class="hint" wx:if="{{elapsedText}}">本次验证用时 {{elapsedText}}</view>
       <view class="hint">咒语：{{task.spell}}</view>
     </view>
     <view class="card">

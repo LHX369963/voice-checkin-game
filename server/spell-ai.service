@@ -9,12 +9,15 @@ User=harrybit
 WorkingDirectory=/opt/spell-ai
 Environment=HF_HOME=/home/harrybit/models/huggingface
 Environment=HF_HUB_DISABLE_TELEMETRY=1
+Environment=HF_HUB_OFFLINE=1
 Environment=PYTHONUNBUFFERED=1
 Environment=ALL_PROXY=socks5h://127.0.0.1:10808
 Environment=HTTP_PROXY=socks5h://127.0.0.1:10808
 Environment=HTTPS_PROXY=socks5h://127.0.0.1:10808
 Environment=HF_HUB_DOWNLOAD_TIMEOUT=120
-ExecStart=/usr/local/bin/python -m uvicorn service:app --host 127.0.0.1 --port 18181
+Environment=OMP_NUM_THREADS=4
+Environment=MKL_NUM_THREADS=4
+ExecStart=/home/harrybit/miniconda3/bin/python -B -m uvicorn service:app --host 127.0.0.1 --port 18181
 Restart=on-failure
 RestartSec=5
 

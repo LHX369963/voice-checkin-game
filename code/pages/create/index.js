@@ -2,14 +2,45 @@
 const api = require('../../utils/api')
 const { isCoordinate } = require('../../utils/location')
 Page({
-  data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '' },
-  onLoad() { this._visible = true; this._destroyed = false },
+  data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '',
+    editing: false, loading: false, loaded: true },
+  onLoad(options = {}) {
+    this._visible = true
+    this._destroyed = false
+    if (options.id) {
+      this._taskId = Number(options.id)
+      this.setData({ editing: true, loaded: false })
+      wx.setNavigationBarTitle({ title: '编辑任务' })
+      this._initialLoad = this.loadTask()
+    }
+  },
   onShow() { this._visible = true },
   onHide() { this._visible = false },
   onUnload() { this._visible = false; this._destroyed = true },
+  async loadTask() {
+    if (this.data.loading) return
+    this.setData({ loading: true, loaded: false, error: '' })
+    try {
+      await api.ensurePlayer()
+      if (this._destroyed) return
+      const { task } = await api.request('/tasks/' + this._taskId)
+      if (this._destroyed) return
+      const player = api.player()
+      if (!player || player.id !== task.creator_id) throw new Error('当前玩家无法编辑这项任务')
+      if (task.status !== 'open') throw new Error('这项任务已经结束')
+      this._version = task.version
+      this.setData({ place: { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address },
+        spell: task.spell, loaded: true,
+        markers: [{ id: 1, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45 }] })
+    } catch (error) {
+      if (!this._destroyed) this.setData({ error: api.errorText(error) })
+    } finally {
+      if (!this._destroyed) this.setData({ loading: false })
+    }
+  },
   onSpellInput(event) { this.setData({ spell: event.detail.value }) },
   async choosePlace() {
-    if (this.data.choosing || this.data.publishing) return
+    if (this.data.choosing || this.data.publishing || !this.data.loaded) return
     this.setData({ choosing: true, error: '' })
     try {
       const place = await api.chooseLocation()
@@ -25,7 +56,7 @@ Page({
     }
   },
   async publish() {
-    if (this.data.publishing || this.data.choosing) return
+    if (this.data.publishing || this.data.choosing || !this.data.loaded) return
     const place = this.data.place
     const spell = this.data.spell.trim()
     if (!place || !spell) { this.setData({ error: '请选择地点并填写咒语' }); return }
@@ -33,12 +64,18 @@ Page({
     try {
       await api.ensurePlayer()
       if (this._destroyed || !this._visible) return
-      const task = await api.request('/tasks', { method: 'POST',
+      const task = await api.request(this.data.editing ? '/tasks/' + this._taskId : '/tasks', {
+        method: this.data.editing ? 'PATCH' : 'POST',
         data: { place_name: place.name, address: place.address,
-          latitude: place.latitude, longitude: place.longitude, spell } })
-      if (!this._destroyed && this._visible) wx.redirectTo({ url: '/pages/task/index?id=' + task.id })
+          latitude: place.latitude, longitude: place.longitude, spell,
+          ...(this.data.editing ? { version: this._version } : {}) } })
+      if (!this._destroyed && this._visible) {
+        if (this.data.editing) { wx.navigateBack(); wx.showToast({ title: '已保存', icon: 'success' }) }
+        else wx.redirectTo({ url: '/pages/task/index?id=' + task.id })
+      }
     } catch (error) {
-      if (!this._destroyed && this._visible) this.setData({ error: api.errorText(error) })
+      if (!this._destroyed && this._visible) this.setData({ error: api.errorText(error),
+        loaded: !this.data.editing || (this.data.loaded && ![401, 403, 409].includes(error.statusCode)) })
     } finally {
       if (!this._destroyed) this.setData({ publishing: false })
     }

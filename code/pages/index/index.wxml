@@ -6,19 +6,25 @@
   </view>
   <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
   <view class="hint" wx:if="{{loading}}">正在加载任务…</view>
-  <map wx:if="{{hasCenter}}" class="world-map" latitude="{{latitude}}" longitude="{{longitude}}"
-    scale="16" markers="{{markers}}" show-location="{{hasLocation}}" bindmarkertap="selectTask" bindcallouttap="selectTask" />
+  <view class="map-container">
+    <map wx:if="{{hasCenter}}" id="game-map" class="world-map" latitude="{{latitude}}" longitude="{{longitude}}"
+      scale="16" markers="{{markers}}" show-location="{{hasLocation}}" bindmarkertap="selectTask" bindcallouttap="selectTask" />
+    <view wx:else class="map-placeholder hint">{{locating ? '正在获取位置…' : '点击定位按钮查看地图'}}</view>
+    <button class="locate-button" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}"
+      aria-label="{{locating ? '正在定位' : '定位到我'}}"><text wx:if="{{!locating}}" class="locate-symbol">⌖</text></button>
+  </view>
   <view class="card empty" wx:if="{{!loading && !tasks.length}}">
     <view class="title">这里还没有任务</view><view class="hint">选一个地点，留下一句咒语，邀请大家来挑战。</view>
     <button type="primary" bindtap="createTask">发布第一个任务</button>
   </view>
   <view class="toolbar map-tools">
-    <button class="toolbar-button" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}">定位到我</button>
     <button class="toolbar-button" size="mini" bindtap="showTasks">任务列表 · {{tasks.length}}</button>
   </view>
+  <view class="error" wx:if="{{locationError}}">{{locationError}}</view>
   <view class="card selected-task" wx:if="{{selected}}">
+    <view class="hint" wx:if="{{recommended}}">离你最近的待打卡任务 · 直线距离</view>
     <view class="row"><view class="title">{{selected.place_name}}</view><text class="badge {{selected.status === 'open' ? 'active' : ''}}">{{selected.status === 'open' ? '待打卡' : '已结束'}}</text></view>
-    <view class="hint">{{selected.creator_name}} 发布<text wx:if="{{distance}}"> · 距你 {{distance}}</text></view>
+    <view class="hint">{{selected.creator_name}} 发布<text wx:if="{{selected.distanceText}}"> · 距你 {{selected.distanceText}}</text></view>
     <view wx:if="{{selected.status === 'completed'}}" class="hint">{{selected.winner_name}} 已完成这项任务</view>
     <button type="primary" bindtap="openTask">{{selected.status === 'open' ? '查看并打卡' : '查看地点记录'}}</button>
   </view>

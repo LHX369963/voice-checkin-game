@@ -19,6 +19,16 @@ function distanceMeters(from, to) {
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.min(1, Math.max(0, haversine))))
 }
 
+function sortTasksByDistance(tasks, position) {
+  const located = isCoordinate(position)
+  const result = tasks.map(task => {
+    const distance = located ? distanceMeters(position, task) : null
+    return { ...task, distance, distanceText: distance === null ? '' : Math.round(distance) + ' 米' }
+  })
+  if (located) result.sort((a, b) => a.distance - b.distance || b.id - a.id)
+  return result
+}
+
 function assessLocation(position, target) {
   const distance = distanceMeters(position, target)
   const reportedAccuracy = [position.horizontalAccuracy, position.accuracy]
@@ -35,4 +45,4 @@ function assessLocation(position, target) {
   }
 }
 
-module.exports = { CHECKIN_RADIUS_METERS, isCoordinate, distanceMeters, assessLocation }
+module.exports = { CHECKIN_RADIUS_METERS, isCoordinate, distanceMeters, sortTasksByDistance, assessLocation }

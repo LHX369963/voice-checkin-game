@@ -8,7 +8,7 @@
     <input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading}}" placeholder="给自己起个昵称" />
     <button size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || !nickname}}">保存昵称</button>
     <view class="row profile-counts"><view>已发布 {{player.published_count}}</view><view>已打卡 {{player.completed_count}}</view></view>
-    <view class="hint">开发玩家身份保存在本机，清除小程序数据后会生成新玩家。</view>
+    <view class="hint">任务和打卡记录随微信账号保留。</view>
   </view>
   <view class="card"><view class="title">我的打卡记录</view>
     <view class="hint" wx:if="{{!records.length}}">到达任务地点，念出咒语，留下第一条记录。</view>
