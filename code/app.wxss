@@ -1,4 +1,5 @@
 /** app.wxss **/
+/* 页面、卡片、表单和状态色由全局规则统一，页面样式补充各自特有布局。 */
 page {
   background: #f7f7f7;
   color: #191919;
@@ -23,6 +24,7 @@ page {
 .record { padding: 20rpx 0; border-bottom: 1rpx solid #eee; }
 .record:last-child { border-bottom: 0; }
 .success { color: #07883e; }
+/* 任务发布者头像统一设置等宽高，aspectFill 负责按比例裁剪，避免图片拉伸。 */
 .publisher { display: flex; align-items: center; gap: 12rpx; }
 .publisher-avatar { width: 56rpx; height: 56rpx; border-radius: 50%; flex-shrink: 0; }
 .publisher-placeholder { display: flex; align-items: center; justify-content: center; background: #eee; font-size: 20rpx; }

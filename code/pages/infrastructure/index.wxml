@@ -1,5 +1,6 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <!-- index.wxml -->
+<!-- 各硬件和服务阶段分别展示状态；测试结果不会写成游戏任务的完成记录。 -->
 <view class="page">
   <view class="card">
     <view class="title">基础能力验证</view>

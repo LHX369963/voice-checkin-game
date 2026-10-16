@@ -2,9 +2,11 @@
 tunnel: 9eb4e42c-f67c-4d60-a8ba-0709a0a12c44
 credentials-file: /home/harrybit/.cloudflared/9eb4e42c-f67c-4d60-a8ba-0709a0a12c44.json
 ingress:
+  # 游戏 API 路由优先匹配；头像地址也位于 /api 下，复用同一公网入口。
   - hostname: spell.haarry.top
     path: ^/api/.*$
     service: http://127.0.0.1:18182
+  # 其余已定义的语音服务路径转给独立推理进程。
   - hostname: spell.haarry.top
     service: http://127.0.0.1:18181
   - service: http_status:404

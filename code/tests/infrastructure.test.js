@@ -1,6 +1,7 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-12
+// 基础验证自动化：位置边界、原生接口参数、录音归属、回放及服务响应检查。
+// 微信 API 由测试替身提供，测试结果不代表手机上的实际精度或扬声器听感。
 // 运行：node --test code/tests/infrastructure.test.js
-// 微信接口采用测试替身，硬件能力需要开发者工具与真机验证。
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')

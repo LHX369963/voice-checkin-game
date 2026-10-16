@@ -17,6 +17,7 @@
     <view class="hint">{{mode === 'mine' ? '你还没有发布任务。' : '发布一个地点和咒语，让大家来挑战。'}}</view>
     <button type="primary" bindtap="createTask">发布任务</button>
   </view>
+  <!-- tasks 是已排序、筛选及截取展示批次的数组，原生页面触底事件继续扩展它。 -->
   <view class="card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask">
     <view class="row"><view class="title">{{item.place_name}}</view><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.status === 'open' ? '待打卡' : '已结束'}}</text></view>
     <view class="hint">{{item.address}}</view><view>咒语：{{item.spell}}</view>

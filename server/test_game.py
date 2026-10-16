@@ -14,7 +14,9 @@ import game
 
 
 class GameTests(unittest.TestCase):
+    """真实 API 路由配合内存数据库，微信与语音边界由 mock 控制。"""
     def setUp(self):
+        # anchor 保持共享内存数据库存活，不会创建或修改服务运行中的数据库文件。
         game.DATABASE = "file:voice-checkin-test?mode=memory&cache=shared"
         self.anchor = sqlite3.connect(game.DATABASE, uri=True)
         self.exchange = patch.object(game, "exchange_wechat_code", side_effect=lambda code: "openid-" + code)
@@ -39,12 +41,14 @@ class GameTests(unittest.TestCase):
         self.anchor.close()
 
     def checkin(self, header=None, **position):
+        """按真实 multipart 协议提交测试音频、坐标、精度及录音版本。"""
         return self.client.post("/api/tasks/" + str(self.task["id"]) + "/checkins",
                                 headers=header or self.bob_header,
                                 data={"latitude": "0", "longitude": "0", "accuracy": "5", "version": self.task["version"], **position},
                                 files={"file": ("recording.mp3", b"audio", "audio/mpeg")})
 
     def avatar(self, color="red", header=None, raw=None, **data):
+        """在内存中生成图片，测试上传、转换和覆盖，不创建本地图片文件。"""
         if raw is None:
             output = BytesIO()
             Image.new("RGB", (12, 12), color).save(output, format="PNG")
@@ -457,6 +461,7 @@ class GameTests(unittest.TestCase):
 
 
 class WechatExchangeTests(unittest.TestCase):
+    """独立覆盖 code2Session 参数、错误映射与凭证脱敏，不调用真实微信。"""
     def setUp(self):
         for name, value in (("WECHAT_APP_ID", "test-app-id"), ("WECHAT_APP_SECRET", "test-secret")):
             patcher = patch.object(game, name, value)
@@ -508,6 +513,7 @@ class WechatExchangeTests(unittest.TestCase):
 
 
 class ContentSecurityTests(unittest.TestCase):
+    """验证官方请求协议、凭证缓存与失败阻止写入，不消耗真实检测额度。"""
     def setUp(self):
         for name, value in (("DATABASE", "file:content-security-test?mode=memory&cache=shared"),
                             ("WECHAT_APP_ID", "test-app-id"), ("WECHAT_APP_SECRET", "test-secret"),

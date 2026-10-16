@@ -1,9 +1,15 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 // index.js
+/**
+ * “我的 → 设置 → 基础验证”：分别观察原生选点、定位、录音、回放和语音服务。
+ * 此页不创建任务、不生成游戏打卡记录；核对文本可手工修改，供定位识别问题。
+ * 录音与游戏共用 RecorderManager，播放器属于本页，卸载时必须销毁。
+ */
 const { CHECKIN_RADIUS_METERS, isCoordinate, assessLocation } = require('../../utils/location')
 const { getRecorder, getRecorderOwner, startRecorder, releaseRecorder } = require('../../utils/api')
 
 const TARGET_STORAGE_KEY = 'infrastructure.target'
+// 基础验证保留较高码率用于听感检查；游戏打卡页面采用更小的上传码率。
 const RECORD_OPTIONS = {
   duration: 60000,
   sampleRate: 16000,
@@ -23,6 +29,7 @@ function errorText(error) {
 }
 
 function statRecording(filePath) {
+  // 原生录音 stop 回调返回临时路径，先检查文件已生成且非空。
   return new Promise((resolve, reject) => {
     wx.getFileSystemManager().stat({
       path: filePath,
@@ -36,6 +43,7 @@ function statRecording(filePath) {
 }
 
 function aiResponse(result) {
+  // 公共基础服务与游戏 API 的响应协议分开，避免将 HTTP 成功误当作识别完成。
   if (result.statusCode < 200 || result.statusCode >= 300) {
     throw new Error(`服务返回 HTTP ${result.statusCode}`)
   }
@@ -50,6 +58,7 @@ function aiResponse(result) {
 }
 
 Page({
+  // data 分开保存各阶段状态，便于区分定位、录制、播放器和服务端故障。
   data: {
     latitude: 0,
     longitude: 0,
@@ -97,6 +106,7 @@ Page({
   onLoad() {
     this._visible = true
     this._destroyed = false
+    // 三类异步操作各自编号，离开页面后迟到的回调不能重启录音、播放或刷新结果。
     this._recordRequest = 0
     this._playRequest = 0
     this._aiRequest = 0
@@ -108,6 +118,7 @@ Page({
     })
     this._recorder = getRecorder()
     this._audio = wx.createInnerAudioContext()
+    // 录音事件由 utils/api.js 按所属页面分发，避免重复注册全局监听。
     this._recorderHandlers = {
       Start: () => {
         if (this._destroyed) return
@@ -137,6 +148,7 @@ Page({
       InterruptionBegin: () => this.interruptRecording(),
       Pause: () => this.interruptRecording()
     }
+    // “加载成功”和“实际播放”分别呈现；能播放文件仍需用户确认扬声器有声音。
     this._audio.onCanplay(() => {
       if (!this._destroyed) this.setData({ audioStatus: '播放器已加载音频，声音内容需回放确认' })
     })
@@ -172,6 +184,7 @@ Page({
         playError: `${reason[error.errCode] || '未知播放错误'}（${error.errCode === undefined ? '无错误码' : error.errCode}）：${errorText(error)}`
       })
     })
+    // 验证地点属于本机设置，恢复前确认缓存坐标和名称格式有效。
     try {
       const target = wx.getStorageSync(TARGET_STORAGE_KEY)
       if (target) {
@@ -192,6 +205,7 @@ Page({
   },
 
   onHide() {
+    // 页面不可见时结束采集、播放与等待，不在后台继续验证硬件。
     this._visible = false
     this._recordRequest += 1
     this.interruptRecording()
@@ -203,11 +217,13 @@ Page({
     this.onHide()
     this._destroyed = true
     this.clearRecordTimer()
+    // InnerAudioContext 与页面同生命周期，释放原生播放器并清空本次临时录音引用。
     this._audio.destroy()
     this._recordingPath = ''
   },
 
   async refreshPermissions() {
+    // 查询授权状态不发起授权弹窗，用于帮助用户检查拒绝权限后的设置。
     try {
       const { authSetting } = await invoke('getSetting')
       const label = value => value === true ? '已授权' : value === false ? '已拒绝，可前往设置' : '尚未授权'
@@ -221,6 +237,7 @@ Page({
   },
 
   async authorize(scope) {
+    // 微信隐私指引同意在 scope 弹窗之前完成，使用平台官方隐私交互。
     await invoke('requirePrivacyAuthorize')
     const { authSetting } = await invoke('getSetting')
     if (authSetting[scope] === false) {
@@ -239,6 +256,7 @@ Page({
   },
 
   showTarget(target) {
+    // 绿圈初始表示基础半径；定位后由报告精度加基础半径重新计算。
     this.setData({
       target,
       latitude: target.latitude,
@@ -255,6 +273,7 @@ Page({
   },
 
   saveTarget(target) {
+    // 此缓存用于基础验证选点，与服务器任务地点相互独立。
     this.showTarget(target)
     try {
       wx.setStorageSync(TARGET_STORAGE_KEY, target)
@@ -265,6 +284,7 @@ Page({
   },
 
   async chooseTarget() {
+    // 原生地图选择器返回 GCJ-02 地点坐标；取消选择保持原来的验证地点。
     if (this.data.choosing || this.data.locating) return
     this.setData({ choosing: true, locationError: '' })
     try {
@@ -306,6 +326,7 @@ Page({
       const result = await invoke('getLocation', { type: 'gcj02', isHighAccuracy: true })
       if (this._destroyed) return
       if (!isCoordinate(result)) throw new Error('定位返回了无效的经纬度')
+      // 未选目标时先展示当前位置；已选目标时计算精度容差和直线距离。
       const check = assessLocation(result, this.data.target || result)
       let locationStatus = '定位已返回，请先选择验证地点'
       if (this.data.target) {
@@ -349,6 +370,7 @@ Page({
   },
 
   async startRecording() {
+    // 录音开始前授权麦克风，并确认其他页面的录音已经完全停止。
     if (this.data.recordState !== 'idle' || this.data.aiBusy) return
     const request = ++this._recordRequest
     this.setData({ recordState: 'authorizing', recordError: '', recordStatus: '正在确认隐私与麦克风授权' })
@@ -377,6 +399,7 @@ Page({
   },
 
   stopRecording() {
+    // stop 是异步操作，等原生 Stop 回调提供路径后再检查文件。
     if (!this._captureActive || this.data.recordState === 'stopping') return
     this.clearRecordTimer()
     this.setData({ recordState: 'stopping', recordStatus: '正在生成录音文件' })
@@ -384,6 +407,7 @@ Page({
   },
 
   interruptRecording() {
+    // 中断标记由 acceptRecording 读取；中断音频不会变成可回放的新录音。
     this.clearRecordTimer()
     if (this._captureActive) {
       this._discardRecording = true
@@ -401,6 +425,7 @@ Page({
   },
 
   async acceptRecording(result) {
+    // 分别确认回调路径、时长及实际文件，帮助区分录制故障和播放器故障。
     if (this._destroyed) return
     this._recordingPath = ''
     this.setData({ hasRecording: false, recordingInfo: '', recordSeconds: 0 })
@@ -438,6 +463,7 @@ Page({
       await statRecording(this._recordingPath)
       if (this._destroyed || !this._visible || request !== this._playRequest) return
       if (!this.data.isDevtools) {
+        // 手机回放走扬声器，并允许在 iPhone 静音开关开启时播放测试录音。
         stage = '扬声器设置'
         await invoke('setInnerAudioOption', { obeyMuteSwitch: false, speakerOn: true })
       }
@@ -455,6 +481,7 @@ Page({
   },
 
   stopPlayback() {
+    // 使尚在准备音频的异步操作失效，避免停止后又被迟到结果重新播放。
     this._playRequest += 1
     if (this.data.playState !== 'idle') {
       this._audio.stop()
@@ -486,6 +513,7 @@ Page({
   },
 
   callAi(api, options) {
+    // 保留原生 RequestTask / UploadTask，离开页面时可取消客户端等待。
     return new Promise((resolve, reject) => {
       this._aiTask = wx[api]({
         ...options,
@@ -498,11 +526,13 @@ Page({
   },
 
   async runAiTest(action) {
+    // health 检查模型状态；transcribe 上传录音再核对；judge 验证手工填写的文本。
     if (this.data.aiBusy || this.data.recordState !== 'idle' || !this._visible || this._destroyed) return
     const request = ++this._aiRequest
     const current = () => !this._destroyed && this._visible && request === this._aiRequest
     this.setData({ aiBusy: true, aiError: '', aiStatus: '正在准备语音服务测试', judgeResult: null })
     try {
+      // 验证入口接受 HTTPS 根域名，业务路径由下方固定路由追加。
       const base = this.data.serviceUrl.trim().replace(/\/+$/, '')
       if (!/^https:\/\/[a-zA-Z0-9.-]+(?::\d+)?$/.test(base)) {
         throw new Error('请填写 HTTPS 服务根地址，地址中不含账号、路径或查询参数')
@@ -550,6 +580,7 @@ Page({
         || !['model', 'fallback', 'exact', 'phonetic'].includes(result.source)) {
         throw new Error('核对接口返回格式无效，无法作为模型验证结果')
       }
+      // 展示结果来源，规则回退属于基础诊断结果，不能代表模型验证或游戏打卡成功。
       const sourceLabel = { model: '小模型', fallback: '编辑距离规则回退', exact: '规范化文本一致', phonetic: '普通话音节一致' }[result.source]
       this.setData({ aiStatus: result.source === 'fallback' ? '服务使用了规则回退，本次未完成小模型验证' : '咒语核对测试已完成',
         judgeResult: { match: result.match, sourceLabel, scoreText: result.score.toFixed(2), reason: result.reason,
@@ -570,6 +601,7 @@ Page({
   },
 
   cancelAiTest() {
+    // abort 取消的是客户端等待，服务器已经接收的推理可能仍在完成。
     this._aiRequest += 1
     const task = this._aiTask
     this._aiTask = null

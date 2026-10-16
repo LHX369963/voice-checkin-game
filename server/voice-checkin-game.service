@@ -5,10 +5,12 @@ After=network-online.target spell-ai.service
 Wants=network-online.target
 
 [Service]
+# 文件默认仅服务账号可读写，环境中的 AppSecret 不通过命令行参数传入。
 User=harrybit
 UMask=0077
 WorkingDirectory=/opt/voice-checkin-game
 EnvironmentFile=/opt/voice-checkin-game/.env
+# 游戏 API 绑定回环地址，公网访问由 Cloudflare Tunnel 路由。
 ExecStart=/home/harrybit/miniconda3/bin/python -B -m uvicorn game:app --host 127.0.0.1 --port 18182
 Restart=on-failure
 

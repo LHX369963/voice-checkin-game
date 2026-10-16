@@ -1,11 +1,21 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
+/**
+ * 小程序公共边界：微信登录、游戏 HTTP 请求、隐私授权及全局录音管理。
+ * 页面负责展示和交互；服务器负责身份校验、任务状态和打卡结果。
+ * AppSecret、微信 access_token 及模型配置均留在服务器，前端保存游戏会话。
+ */
 const SERVICE_URL = 'https://spell.haarry.top'
 const PLAYER_KEY = 'game.player'
+// 一个运行周期共用登录 Promise，避免多个页面同时用不同 code 重复创建登录请求。
 let pendingPlayer
 let loggedIn = false
 let recorderManager
 let recorderOwner
 
+/**
+ * RecorderManager 是小程序级单例，监听器也在此统一注册。
+ * 事件发给发起本次录音的页面，避免基础验证和游戏页收到彼此的录音。
+ */
 function getRecorder() {
   if (!recorderManager) {
     recorderManager = wx.getRecorderManager()
@@ -13,6 +23,7 @@ function getRecorder() {
     ;['Start', 'Stop', 'Error', 'InterruptionBegin', 'Pause'].forEach(event => {
       recorderManager['on' + event](result => {
         const owner = recorderOwner
+        // 先释放归属，再通知原页面，页面才能在停止回调后启动下一次录音。
         if (event === 'Stop' || event === 'Error') recorderOwner = null
         if (owner && !owner._destroyed) owner._recorderHandlers[event](result)
       })
@@ -21,6 +32,7 @@ function getRecorder() {
   return recorderManager
 }
 function getRecorderOwner() { return recorderOwner }
+// 页面启动失败时按归属释放，防止清掉另一个页面持有的录音。
 function releaseRecorder(owner) { if (recorderOwner === owner) recorderOwner = null }
 function startRecorder(owner, options) {
   if (recorderOwner) throw new Error('上一段录音正在停止，请稍后重试')
@@ -30,12 +42,18 @@ function startRecorder(owner, options) {
 }
 
 function errorText(error) { return error.errMsg || error.message || '操作失败，请重试' }
+/** 将微信 success/fail 回调包装成 Promise；options 中的参数原样传给对应接口。 */
 function invoke(name, options = {}) {
   return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }))
 }
 function player() { return wx.getStorageSync(PLAYER_KEY) || null }
 function savePlayer(value) { wx.setStorageSync(PLAYER_KEY, value) }
 
+/**
+ * wx.request 的 HTTP 非 2xx 也进入 success，因此在这里统一检查状态码。
+ * uploadFile 的 data 通常为 JSON 字符串；普通 request 通常已解析成对象。
+ * 401 清除缓存，下次 ensurePlayer 将重新调用微信登录。
+ */
 function response(result) {
   let body
   try { body = typeof result.data === 'string' ? JSON.parse(result.data) : result.data } catch (error) {
@@ -59,11 +77,16 @@ function call(name, options) {
     fail: reject
   }))
 }
+/** 游戏 API 统一挂在 /api 下；登录提交微信 code，其余身份请求携带游戏 Bearer 会话。 */
 function request(path, options = {}) {
   const current = path === '/login' ? null : player()
   return call('request', { url: SERVICE_URL + '/api' + path, ...options,
     header: { 'content-type': 'application/json', ...(current ? { Authorization: 'Bearer ' + current.token } : {}) } })
 }
+/**
+ * 缓存用于业务请求，首次进入当前运行周期仍向微信获取新的临时 code。
+ * OpenID 由服务器换取，客户端不能指定玩家身份；失败后清空 pending 供用户重试。
+ */
 async function ensurePlayer() {
   const current = player()
   if (current && loggedIn) return current
@@ -76,6 +99,11 @@ async function ensurePlayer() {
   }
   return pendingPlayer
 }
+/**
+ * 隐私指引同意与 scope 授权是两个步骤，前者由微信官方隐私弹窗处理。
+ * 用户明确拒绝过 scope 时提示前往设置，避免反复唤起无效授权弹窗。
+ * 后台所需声明和申请文案见 docs/微信后台配置清单.md。
+ */
 async function authorize(scope) {
   await invoke('requirePrivacyAuthorize')
   const { authSetting } = await invoke('getSetting')
@@ -84,6 +112,7 @@ async function authorize(scope) {
 }
 async function location() {
   await authorize('scope.userLocation')
+  // GCJ-02 与微信选点、地图及服务器距离计算一致；高精度定位可能增加等待时间。
   return invoke('getLocation', { type: 'gcj02', isHighAccuracy: true })
 }
 async function chooseLocation() {
@@ -92,6 +121,7 @@ async function chooseLocation() {
 }
 function upload(taskId, filePath, position, version) {
   const current = player()
+  // version 固定为开始录音时看到的任务版本；提交文字或本地判断不能代替音频验证。
   return call('uploadFile', { url: SERVICE_URL + '/api/tasks/' + taskId + '/checkins', filePath, name: 'file',
     header: { Authorization: 'Bearer ' + current.token },
     formData: { version: String(version), latitude: String(position.latitude), longitude: String(position.longitude),
@@ -102,10 +132,12 @@ function uploadAvatar(filePath) {
   return call('uploadFile', { url: SERVICE_URL + '/api/me/avatar', filePath, name: 'file',
     header: { Authorization: 'Bearer ' + current.token } })
 }
+/** 图片地址由服务器返回相对路径，统一拼接服务域名，保持各任务页面展示一致。 */
 function taskView(task) {
   return { ...task, creatorAvatarSrc: task.creator_avatar_url ? SERVICE_URL + task.creator_avatar_url : '' }
 }
 function formatTime(value) {
+  // 服务器保存带时区的 ISO 时间，Date 转为当前设备本地时间后展示。
   const date = new Date(value)
   return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
 }

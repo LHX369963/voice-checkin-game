@@ -1,10 +1,13 @@
 // index.js
+// 地图首页：并行获取公开任务与设备位置，推荐最近待打卡任务，保留手动选中的标记。
 const api = require('../../utils/api')
 const { sortTasksByDistance } = require('../../utils/location')
 
 Page({
+  // data 是可渲染状态；_position、_selectedId、请求代次等内部状态放在页面实例上。
   data: { loading: true, error: '', locationError: '', tasks: [], markers: [], selected: null, recommended: false,
     latitude: 0, longitude: 0, hasCenter: false, hasLocation: false, locating: false },
+  // 任务刷新和定位各用一个计数器，较早返回的请求不能覆盖新结果。
   onLoad() { this._visible = true; this._load = 0; this._locate = 0 },
   onShow() {
     this._visible = true
@@ -12,6 +15,7 @@ Page({
   },
   onHide() { this._visible = false; this._load += 1; this._locate += 1; this.setData({ locating: false }) },
   onUnload() { this.onHide() },
+  // 位置与任务互不等待；任一结果返回后都可基于已知数据更新画面。
   refresh() { return Promise.all([this.loadTasks(), this.locate()]) },
   onPullDownRefresh() { return this.refresh().finally(() => wx.stopPullDownRefresh()) },
   async loadTasks() {
@@ -31,8 +35,10 @@ Page({
   applyTasks() {
     const tasks = sortTasksByDistance(this._tasks || [], this._position)
     const nearest = tasks.find(task => task.status === 'open') || null
+    // 手选优先，其后为最近待打卡任务，最后允许查看已结束任务或空列表。
     const selected = tasks.find(task => task.id === this._selectedId) || nearest || tasks[0] || null
     this.setData({ tasks, selected, recommended: !!(this._position && selected && nearest && selected.id === nearest.id),
+      // 使用微信地图默认图钉；marker id 与任务 id 对应，点击后可定位到业务对象。
       markers: tasks.map(task => ({ id: task.id,
       latitude: task.latitude, longitude: task.longitude, width: 30, height: 45,
       callout: { content: task.place_name + ' · ' + (task.status === 'open' ? '待打卡' : '已结束'), display: 'BYCLICK' } })) })
@@ -50,9 +56,11 @@ Page({
       const position = await api.location()
       if (!this._visible || request !== this._locate) return
       this._position = position
+      // 主动更新定位后恢复就近推荐，单纯刷新任务时则保持用户的手选任务。
       this._selectedId = null
       this.setData({ latitude: position.latitude, longitude: position.longitude, hasCenter: true, hasLocation: true }, () => {
         if (this._visible && request === this._locate) wx.createMapContext('game-map', this)
+          // 原生重新居中；坐标与上次相同时，仍能将用户拖动后的地图移回当前位置。
           .moveToLocation()
       })
       this.applyTasks()

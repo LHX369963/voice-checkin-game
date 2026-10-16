@@ -1,4 +1,9 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
+/**
+ * 任务详情与声控打卡状态机：idle → preparing → recording → submitting → completed。
+ * 开始前确认玩家与位置；停止录音时获取新位置；服务器核对音频后决定任务是否完成。
+ * _operation 使离开页面前发起的授权、定位和上传结果失效，防止延迟回调继续操作。
+ */
 const api = require('../../utils/api')
 const { assessLocation } = require('../../utils/location')
 Page({
@@ -11,6 +16,7 @@ Page({
     this._load = 0
     this._operation = 0
     this._recorder = api.getRecorder()
+    // 监听入口由公共录音单例分发，当前页面提供自己的业务回调。
     this._recorderHandlers = {
       Start: () => this.onRecordStart(), Stop: result => this.onRecordStop(result),
       Error: error => this.onRecordError(error),
@@ -20,6 +26,7 @@ Page({
   },
   onShow() { this._visible = true; this.loadTask() },
   onHide() {
+    // 离开页面终止本次操作，录音停止回调可以到达，但该段录音会被丢弃。
     this._visible = false
     this._load += 1
     this._operation += 1
@@ -33,6 +40,7 @@ Page({
   },
   onUnload() { this.onHide(); this._destroyed = true },
   async loadTask() {
+    // 详情刷新也使用请求代次，返回编辑页后可以安全读取新版本任务。
     const request = ++this._load
     this.setData({ loading: true, error: '' })
     try {
@@ -53,6 +61,7 @@ Page({
     }
   },
   checkPosition(position) {
+    // 客户端先给出到达提示，服务器还会基于上传坐标与精度再次判定。
     const check = assessLocation(position, this.data.task)
     this.setData({ distanceText: '距任务地点 ' + Math.round(check.distance) + ' 米' })
     if (!check.withinRadius) throw new Error(check.accuracy === null
@@ -65,12 +74,15 @@ Page({
       this.clearTimer()
       this._stopping = true
       this.setData({ phase: 'submitting', statusText: '正在生成录音' })
+      // 最终定位与录音编码同时开始，减少端到端等待。
+      // 将失败包装成普通结果，避免录音 stop 回调到达前出现未处理的 Promise 拒绝。
       this._positionAtStop = api.location().then(position => ({ position }), error => ({ error }))
       this._recorder.stop()
       return
     }
     if (this.data.phase !== 'idle' || !this.data.task || this.data.task.status !== 'open') return
     if (this.data.isDevtools) { this.setData({ error: '语音打卡请在手机上测试，开发者工具可浏览和发布任务' }); return }
+    // 每次开始念咒分配一个操作代次，后续 await 均验证它仍属于可见页面。
     const operation = ++this._operation
     const current = () => this._visible && !this._destroyed && operation === this._operation
     this.setData({ phase: 'preparing', error: '', statusText: '正在定位' })
@@ -85,10 +97,12 @@ Page({
       if (api.getRecorderOwner()) throw new Error('上一段录音正在停止，请稍后重试')
       this._discard = false
       this._stopping = false
+      // 录音内容对应此版本咒语；上传途中任务被编辑时，服务器拒绝旧版本录音。
       this._recordingVersion = this.data.task.version
       this._positionAtStop = null
       this._submittedAt = null
       this.setData({ elapsedText: '' })
+      // 16 kHz 单声道匹配转写输入，24 kbps MP3 降低上传体积，单段上限为 60 秒。
       api.startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' })
     } catch (error) {
       api.releaseRecorder(this)
@@ -96,6 +110,7 @@ Page({
     }
   },
   onRecordStart() {
+    // 以原生 onStart 为真正录音起点，按钮点击和系统开始采集之间可能存在延迟。
     if (!this._visible || this._discard) { this._recorder.stop(); return }
     this.setData({ phase: 'recording', seconds: 0, statusText: '正在录音，请念出上方咒语' })
     this._started = Date.now()
@@ -108,6 +123,7 @@ Page({
     this.clearTimer()
     this._stopping = false
     if (this._discard || !this._visible) return
+    // 达到录音时长上限自动停止时，从 stop 回调起计时；手动停止使用点击时间。
     if (this._submittedAt === null) this._submittedAt = Date.now()
     this._submission = this.submitRecording(result)
   },
@@ -119,6 +135,7 @@ Page({
   onRecordInterruptionBegin() { this.interruptRecording() },
   onRecordPause() { this.interruptRecording() },
   interruptRecording() {
+    // 来电、系统打断或暂停使当前录音无效，不能把不完整录音自动用于打卡。
     this._discard = true
     this.clearTimer()
     if (api.getRecorderOwner() === this && !this._stopping) {
@@ -134,6 +151,7 @@ Page({
     this.setData({ phase: 'submitting', error: '', statusText: '正在检查录音和位置' })
     try {
       if (!result.tempFilePath || !Number.isFinite(result.duration) || result.duration <= 0) throw new Error('录音为空，请重新念咒')
+      // 文件存在性检查与最终定位并行；校验通过后才发起上传。
       const [location] = await Promise.all([
         this._positionAtStop || api.location().then(position => ({ position }), error => ({ error })),
         new Promise((resolve, reject) => wx.getFileSystemManager().stat({ path: result.tempFilePath,
@@ -144,8 +162,10 @@ Page({
       const position = location.position
       this.checkPosition(position)
       this.setData({ statusText: '正在识别咒语' })
+      // 上传音频和位置证据，匹配结果及首位完成者由服务器事务决定。
       const response = await api.upload(this._taskId, result.tempFilePath, position, this._recordingVersion)
       if (!current()) return
+      // 成功响应已含任务与地点记录，直接更新界面，避免再等待一次详情网络请求。
       this.setData({ task: api.taskView(response.task), phase: 'completed', success: true, statusText: '打卡成功', canEdit: false,
         completedAt: api.formatTime(response.record.created_at),
         elapsedText: ((Date.now() - this._submittedAt) / 1000).toFixed(1) + ' 秒',
@@ -153,6 +173,7 @@ Page({
       wx.showToast({ title: '打卡成功', icon: 'success' })
     } catch (error) {
       if (!current()) return
+      // 他人抢先完成或任务版本变化时，先刷新服务器状态再恢复按钮。
       if (error.statusCode === 409) await this.loadTask()
       if (current()) this.setData({ phase: this.data.task.status === 'completed' ? 'completed' : 'idle',
         statusText: '', error: api.errorText(error) })
@@ -164,6 +185,7 @@ Page({
     }
   },
   openLocation() {
+    // 查看任务地点使用微信内置地图，复用发布者选定的 GCJ-02 坐标。
     const task = this.data.task
     if (task) wx.openLocation({ latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address })
   }
