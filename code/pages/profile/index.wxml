@@ -5,6 +5,7 @@
   <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadProfile">重试</button></view>
   <view class="card" wx:if="{{player}}">
     <view class="profile-heading">
+      <!-- chooseAvatar 调用微信原生选择与检测流程，头像保存通过回调上传到游戏服务。 -->
       <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar"
         disabled="{{avatarSaving || saving || loading}}" aria-label="更换头像">
         <image wx:if="{{avatarSrc}}" class="avatar-image" src="{{avatarSrc}}" mode="aspectFill" />
@@ -12,6 +13,7 @@
       </button>
       <view><view class="hint">玩家编号 #{{player.id}}</view><view class="hint">{{avatarSaving ? '正在保存头像…' : '点击头像更换'}}</view></view>
     </view>
+    <!-- nickname 是用户主动填写能力；微信登录不会自动返回昵称和头像。 -->
     <input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading || avatarSaving}}" placeholder="给自己起个昵称" />
     <button size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || avatarSaving || !nickname}}">保存昵称</button>
     <view class="row profile-counts"><view>已发布 {{player.published_count}}</view><view>已打卡 {{player.completed_count}}</view></view>

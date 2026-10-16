@@ -1,5 +1,6 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page">
+  <!-- 创建与编辑共用选点及咒语表单，editing 决定提交方式和按钮文字。 -->
   <view class="hint" wx:if="{{loading}}">正在加载任务…</view>
   <view class="card">
     <view class="title">选一个地点</view>
@@ -17,5 +18,6 @@
   </view>
   <view class="error" wx:if="{{error}}">{{error}}</view>
   <button wx:if="{{editing && !loaded && !loading}}" bindtap="loadTask">重新加载任务</button>
+  <!-- 任务版本或身份冲突后 loaded 变为 false，重新读取完成前禁用保存。 -->
   <button type="primary" bindtap="publish" loading="{{publishing}}" disabled="{{publishing || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : '发布公开任务'}}</button>
 </view>

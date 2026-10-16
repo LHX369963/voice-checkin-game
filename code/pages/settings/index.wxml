@@ -1,5 +1,6 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page">
+  <!-- 平台权限设置与功能验证使用独立入口，复用微信原生设置界面。 -->
   <view class="card">
     <view class="title">设置</view>
     <button bindtap="openPermissions">微信权限设置</button>

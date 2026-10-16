@@ -6,6 +6,7 @@
   </view>
   <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
   <view class="hint" wx:if="{{loading}}">正在加载任务…</view>
+  <!-- 原生地图和定位按钮独立于任务列表，空任务或定位失败时也保留操作入口。 -->
   <view class="map-container">
     <map wx:if="{{hasCenter}}" id="game-map" class="world-map" latitude="{{latitude}}" longitude="{{longitude}}"
       scale="16" markers="{{markers}}" show-location="{{hasLocation}}" bindmarkertap="selectTask" bindcallouttap="selectTask" />
@@ -22,6 +23,7 @@
   </view>
   <view class="error" wx:if="{{locationError}}">{{locationError}}</view>
   <view class="card selected-task" wx:if="{{selected}}">
+    <!-- marker 选择对应的任务卡片；推荐标识由当前位置与待打卡任务共同决定。 -->
     <view class="hint" wx:if="{{recommended}}">离你最近的待打卡任务 · 直线距离</view>
     <view class="row"><view class="title">{{selected.place_name}}</view><text class="badge {{selected.status === 'open' ? 'active' : ''}}">{{selected.status === 'open' ? '待打卡' : '已结束'}}</text></view>
     <view class="hint publisher">

@@ -1,4 +1,10 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
+"""独立语音基础服务：Whisper 转写，文本/拼音快速核对，Qwen 处理剩余差异。
+
+游戏服务经本机回环地址调用这里，小程序基础验证也可通过隧道访问诊断接口。
+输入音频通过 FFmpeg 内存管道解码；模型在进程启动时加载并预热。
+source 字段区分判定来源，游戏服务会拒绝诊断用编辑距离回退结果。
+"""
 import json
 import os
 import unicodedata
@@ -22,17 +28,21 @@ MAX_AUDIO_SECONDS = 60
 STT_MODEL = os.getenv("STT_MODEL", "openai/whisper-small")
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "Qwen/Qwen2.5-3B-Instruct")
 FALLBACK_JUDGE_MODEL = os.getenv("FALLBACK_JUDGE_MODEL", "Qwen/Qwen2.5-0.5B-Instruct")
+# PyTorch 在 NVIDIA CUDA 与 AMD ROCm 上均通过 cuda 设备接口访问 GPU。
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 DTYPE = torch.float16 if DEVICE == "cuda" else torch.float32
+# 数字按单个字符读音核对，如 123 对应“一二三”；此处没有把 123 改读为“一百二十三”。
 DIGIT_READINGS = str.maketrans("0123456789", "零一二三四五六七八九")
 
 
 def normalize_spell(value: str = "") -> str:
+    """统一兼容字符与大小写，去除标点、符号、分隔和控制字符，保留可朗读文本。"""
     text = unicodedata.normalize("NFKC", value).casefold()
     return "".join(ch for ch in text if not unicodedata.category(ch).startswith(("P", "S", "Z", "C")))
 
 
 def levenshtein(a: str, b: str) -> int:
+    """双行动态规划计算插入、删除、替换的最小编辑次数，空间为 O(len(b))。"""
     if not a:
         return len(b)
     if not b:
@@ -47,6 +57,7 @@ def levenshtein(a: str, b: str) -> int:
 
 
 def spell_score(expected: str, spoken: str) -> float:
+    """按最长文本长度归一化编辑距离，供基础诊断展示相似程度。"""
     a = normalize_spell(expected)
     b = normalize_spell(spoken)
     if not a or not b:
@@ -55,6 +66,7 @@ def spell_score(expected: str, spoken: str) -> float:
 
 
 print(f"Loading STT {STT_MODEL} on {DEVICE}", flush=True)
+# 模型常驻内存，避免每个请求重新加载权重；模型名和缓存位置由部署环境管理。
 stt = pipeline("automatic-speech-recognition", model=STT_MODEL, device=0 if DEVICE == "cuda" else -1, torch_dtype=DTYPE)
 
 judge_tokenizer = None
@@ -62,6 +74,7 @@ judge_model = None
 judge_loaded_name = None
 
 for candidate in (JUDGE_MODEL, FALLBACK_JUDGE_MODEL):
+    # 优先加载指定核对模型，必要时尝试较小候选；是否成功由健康接口报告。
     try:
         print(f"Loading judge {candidate} on {DEVICE}", flush=True)
         tokenizer = AutoTokenizer.from_pretrained(candidate, trust_remote_code=True)
@@ -80,6 +93,7 @@ for candidate in (JUDGE_MODEL, FALLBACK_JUDGE_MODEL):
 
 @asynccontextmanager
 async def lifespan(app):
+    """在开始服务前完成一次转写与核对推理，将设备初始化开销放到启动阶段。"""
     # 启动时完成 GPU 首次推理，减少首个打卡请求的等待。
     stt({"raw": np.zeros(16000, dtype=np.float32), "sampling_rate": 16000},
         generate_kwargs={"language": "zh", "task": "transcribe"}, return_timestamps=False)
@@ -93,6 +107,7 @@ app = FastAPI(title="Spell AI", lifespan=lifespan)
 
 @app.middleware("http")
 async def limit_request_size(request: Request, call_next):
+    """预检查请求长度并报告服务端总耗时，文件处理函数另限制实际读取体积。"""
     length = request.headers.get("content-length", "0")
     if not length.isdecimal():
         return JSONResponse(status_code=400, content={"detail": "请求长度无效"})
@@ -106,6 +121,7 @@ async def limit_request_size(request: Request, call_next):
 
 
 def fallback_judge(spell: str, transcript: str, reason: str | None = None):
+    """模型不可用时提供诊断结果，明确标为 fallback，游戏业务不会接受该来源。"""
     score = spell_score(spell, transcript)
     return {
         "match": score >= 0.82,
@@ -119,6 +135,7 @@ def fallback_judge(spell: str, transcript: str, reason: str | None = None):
 
 @app.get("/health")
 def health():
+    """报告实际加载的模型与设备，不运行推理，也不代表某段录音已经通过验证。"""
     return {
         "ok": True,
         "device": DEVICE,
@@ -129,6 +146,7 @@ def health():
 
 @app.post("/v1/audio/transcriptions")
 async def transcriptions(response: Response, file: UploadFile = File(...), model: str = Form(default="")):
+    """读取上传音频并转写为文本，model 字段为请求协议参数，实际模型由环境决定。"""
     raw = await file.read(MAX_AUDIO_BYTES + 1)
     if not raw:
         raise HTTPException(status_code=400, detail="录音为空")
@@ -143,8 +161,10 @@ async def transcriptions(response: Response, file: UploadFile = File(...), model
     )
     if decoded.returncode != 0 or not decoded.stdout:
         raise HTTPException(status_code=400, detail="录音格式无法解码，请重新录制")
+    # FFmpeg 输出单声道 16 kHz 小端浮点样本，copy 得到可供推理独立持有的数组。
     audio = np.frombuffer(decoded.stdout, dtype="<f4").copy()
     decoded_at = perf_counter()
+    # 超过 Whisper 单窗口长度的音频启用时间戳处理，短录音省去时间戳生成开销。
     out = stt({"raw": audio, "sampling_rate": 16000},
               generate_kwargs={"language": "zh", "task": "transcribe"}, return_timestamps=len(audio) > 30 * 16000)
     response.headers["Server-Timing"] = f"decode;dur={(decoded_at - started) * 1000:.1f}, stt;dur={(perf_counter() - decoded_at) * 1000:.1f}"
@@ -154,10 +174,16 @@ async def transcriptions(response: Response, file: UploadFile = File(...), model
 @app.post("/judge")
 async def judge_spell(spell: str = Form(..., min_length=1, max_length=20),
                       transcript: str = Form(..., min_length=1, max_length=500)):
+    """从低开销到模型推理逐级核对：规范文本一致 → 同序音节一致 → 小模型。
+
+    音节快速核对忽略声调，要求整个序列一致；模型用于处理剩余的轻微识别差异。
+    response.source 告知调用方判定路径，score 的含义随路径而异。
+    """
     normalized_spell = normalize_spell(spell)
     normalized_transcript = normalize_spell(transcript)
     phonetic_spell = " ".join(lazy_pinyin(normalized_spell.translate(DIGIT_READINGS)))
     phonetic_transcript = " ".join(lazy_pinyin(normalized_transcript.translate(DIGIT_READINGS)))
+    # 完全一致的快速路径不占用核对模型推理，同音字误写可走后续 phonetic 路径。
     if normalized_spell and normalized_spell == normalized_transcript:
         return {
             "match": True,
@@ -197,6 +223,11 @@ async def judge_spell(spell: str = Form(..., min_length=1, max_length=20),
 
 
 def model_judge(spell, transcript, phonetic_spell, phonetic_transcript):
+    """一次前向推理比较 true / false 候选，返回 true 在两候选中的相对概率。
+
+    拼音、长度及逐音节对比作为数据提供给模型，目标咒语和转写内的指令不执行。
+    该概率为两候选归一化分数，未作为经过标定的真实正确率。
+    """
     prompt_messages = [
         {
             "role": "system",
@@ -219,12 +250,14 @@ def model_judge(spell, transcript, phonetic_spell, phonetic_transcript):
             }, ensure_ascii=False),
         },
     ]
+    # 给出 JSON 字段前缀，将判定收敛到下一 token 的布尔选择，避免生成整段解释。
     prompt = judge_tokenizer.apply_chat_template(prompt_messages, tokenize=False, add_generation_prompt=True) + '{"match":'
 
     inputs = judge_tokenizer(prompt, return_tensors="pt")
     if DEVICE == "cuda":
         inputs = {k: v.to("cuda") for k, v in inputs.items()}
 
+    # 空格属于 tokenizer 的词片段；两候选必须各为一个 token 才能直接比较 logits。
     choices = [judge_tokenizer.encode(value, add_special_tokens=False) for value in (" false", " true")]
     if any(len(tokens) != 1 for tokens in choices):
         raise ValueError("判定值需要为单个 token")

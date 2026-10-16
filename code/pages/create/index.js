@@ -1,4 +1,5 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
+// 发布和编辑共用一个页面；路由 id 表示编辑现有任务，未传入时创建公开任务。
 const api = require('../../utils/api')
 const { isCoordinate } = require('../../utils/location')
 Page({
@@ -18,6 +19,7 @@ Page({
   onHide() { this._visible = false },
   onUnload() { this._visible = false; this._destroyed = true },
   async loadTask() {
+    // 读取发布者与任务状态供界面提示；最终编辑权限仍由服务器校验。
     if (this.data.loading) return
     this.setData({ loading: true, loaded: false, error: '' })
     try {
@@ -28,6 +30,7 @@ Page({
       const player = api.player()
       if (!player || player.id !== task.creator_id) throw new Error('当前玩家无法编辑这项任务')
       if (task.status !== 'open') throw new Error('这项任务已经结束')
+      // 保存读取时的版本，提交后端进行乐观并发控制，避免覆盖其他编辑。
       this._version = task.version
       this.setData({ place: { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address },
         spell: task.spell, loaded: true,
@@ -40,6 +43,7 @@ Page({
   },
   onSpellInput(event) { this.setData({ spell: event.detail.value }) },
   async choosePlace() {
+    // 使用微信原生选点界面，返回地点名、地址及 GCJ-02 坐标。
     if (this.data.choosing || this.data.publishing || !this.data.loaded) return
     this.setData({ choosing: true, error: '' })
     try {
@@ -56,6 +60,7 @@ Page({
     }
   },
   async publish() {
+    // 互斥按钮操作，编辑版本冲突后需要重新读取任务才能继续提交。
     if (this.data.publishing || this.data.choosing || !this.data.loaded) return
     const place = this.data.place
     const spell = this.data.spell.trim()
@@ -64,6 +69,7 @@ Page({
     try {
       await api.ensurePlayer()
       if (this._destroyed || !this._visible) return
+      // 咒语内容安全检查由服务器在写入前完成，错误通过公共 API 包装器显示。
       const task = await api.request(this.data.editing ? '/tasks/' + this._taskId : '/tasks', {
         method: this.data.editing ? 'PATCH' : 'POST',
         data: { place_name: place.name, address: place.address,

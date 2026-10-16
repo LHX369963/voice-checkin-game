@@ -1,5 +1,11 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
-"""公开声控打卡任务；微信登录，首位成功者完成任务。"""
+"""公开声控打卡游戏 API。
+
+身份由微信 code2Session 的 OpenID 确定，玩家会话用于后续请求。
+发布阶段检查咒语内容安全；打卡阶段依次验证版本、位置、录音和咒语。
+SQLite 事务保证首位成功者完成任务，头像与业务记录共用现有数据库。
+微信凭证从服务器环境加载，接口响应与日志不得暴露这些凭证。
+"""
 
 import logging
 import math
@@ -21,12 +27,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 DATABASE = os.getenv("GAME_DATABASE", "/opt/voice-checkin-game/data/game.sqlite")
+# 游戏 API 与语音推理分进程运行，内部请求走本机回环地址。
 SPEECH_URL = os.getenv("SPEECH_URL", "http://127.0.0.1:18181").rstrip("/")
 WECHAT_APP_ID = os.getenv("WECHAT_APP_ID", "")
 WECHAT_APP_SECRET = os.getenv("WECHAT_APP_SECRET", "")
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 _wechat_access_token = ""
 _wechat_token_expires_at = 0
+# FastAPI 同步路由可由多线程执行，缓存刷新加锁以合并并发取凭证请求。
 _wechat_token_lock = Lock()
 # 微信服务端接口的请求地址包含凭证，禁止输出 HTTP 客户端请求日志。
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -35,6 +43,11 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 @contextmanager
 def database():
+    """为一次数据库操作提供独立连接，正常退出提交，异常退出回滚并关闭。
+
+    外键在每个 SQLite 连接上分别启用。file: URI 支持测试所用的共享内存数据库，
+    业务服务默认使用环境变量指定的固定数据库文件。
+    """
     connection = sqlite3.connect(DATABASE, uri=DATABASE.startswith("file:"))
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
@@ -46,9 +59,11 @@ def database():
 
 
 def init_database():
+    """按当前结构建立不存在的表；保留已存数据，不在启动时重置玩家或任务。"""
     if not DATABASE.startswith("file:"):
         Path(DATABASE).parent.mkdir(parents=True, exist_ok=True)
     with database() as db:
+        # OpenID 唯一；头像每人一条；任务版本用于并发控制；成功记录每个任务一条。
         db.executescript("""
             CREATE TABLE IF NOT EXISTS players (
                 id INTEGER PRIMARY KEY,
@@ -86,6 +101,7 @@ def init_database():
 
 @asynccontextmanager
 async def lifespan(app):
+    """启动接收请求前准备数据库，推理模型由独立语音服务管理。"""
     init_database()
     yield
 
@@ -95,6 +111,10 @@ app = FastAPI(title="BIT 声控打卡", lifespan=lifespan)
 
 @app.middleware("http")
 async def limit_body(request: Request, call_next):
+    """根据 Content-Length 预检查体积，并在响应头追加总处理耗时。
+
+    上传处理函数另行限制实际读取量；Server-Timing 不包含客户端定位与网络传输。
+    """
     length = request.headers.get("content-length", "0")
     if not length.isdecimal():
         return JSONResponse(status_code=400, content={"detail": "请求长度无效"})
@@ -108,10 +128,15 @@ async def limit_body(request: Request, call_next):
 
 
 def now():
+    """使用带 UTC 时区的 ISO 时间存储事件，客户端按设备本地时区展示。"""
     return datetime.now(timezone.utc).isoformat()
 
 
 def current_player(authorization: str | None = Header(default=None)):
+    """FastAPI 身份依赖：用游戏会话查询玩家，不接受客户端指定玩家 ID。
+
+    返回业务所需的编号和昵称，OpenID 与 token 不混入公开任务资料。
+    """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "请先通过微信登录")
     with database() as db:
@@ -122,16 +147,19 @@ def current_player(authorization: str | None = Header(default=None)):
 
 
 class Nickname(BaseModel):
+    """个人资料写入边界：去首尾空白，限制长度，并拒绝额外字段。"""
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     nickname: str = Field(default="", max_length=20)
 
 
 class LoginInput(BaseModel):
+    """登录客户端提交微信临时 code，真实 OpenID 由服务端交换。"""
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     code: str = Field(min_length=1, max_length=256)
 
 
 class TaskInput(BaseModel):
+    """创建与编辑共用的地点、坐标和咒语约束；任意客户端都需通过此校验。"""
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     place_name: str = Field(min_length=1, max_length=100)
     address: str = Field(default="", max_length=300)
@@ -142,15 +170,18 @@ class TaskInput(BaseModel):
     @field_validator("spell")
     @classmethod
     def spoken_text(cls, value):
+        """排除纯空白和纯标点咒语，内容合规性另交微信官方接口检测。"""
         if not any(character.isalnum() for character in value):
             raise ValueError("咒语需要包含可朗读的文字")
         return value
 
 
 class TaskUpdate(TaskInput):
+    """编辑必须提交读取任务时的版本，防止较早的编辑覆盖新内容。"""
     version: int = Field(ge=1)
 
 
+# 任务公共查询关联当前昵称与头像版本，避免复制资料快照或携带图片 BLOB。
 TASK_SELECT = """
     SELECT t.*, p.nickname AS creator_name, c.player_id AS winner_id,
            w.nickname AS winner_name, a.version AS creator_avatar_version
@@ -162,6 +193,7 @@ TASK_SELECT = """
 
 
 def task_value(row):
+    """生成公开任务对象，头像按当前版本取地址，不暴露账户凭证或图片原始内容。"""
     return {"id": row["id"], "creator_id": row["creator_id"], "creator_name": row["creator_name"],
             "creator_avatar_url": avatar_url(row["creator_id"], row["creator_avatar_version"]) if row["creator_avatar_version"] else "",
             "place_name": row["place_name"], "address": row["address"],
@@ -172,6 +204,7 @@ def task_value(row):
 
 
 def find_task(task_id):
+    """统一的任务读取入口，使详情、发布、编辑及打卡响应使用相同字段。"""
     with database() as db:
         row = db.execute(TASK_SELECT + " WHERE t.id = ?", (task_id,)).fetchone()
     if row is None:
@@ -180,6 +213,10 @@ def find_task(task_id):
 
 
 def place_records(task):
+    """同一地点按 GCJ-02 坐标保留六位小数归组，成功记录按 ID 倒序展示。
+
+    返回昵称、咒语和时间等公共字段，数据库中的实际语音转写不在此接口公开。
+    """
     with database() as db:
         rows = db.execute("""
             SELECT c.id, c.task_id, c.player_id, p.nickname, c.created_at, t.spell, t.place_name
@@ -192,10 +229,16 @@ def place_records(task):
 
 @app.get("/api/health")
 def health():
+    """轻量健康检查，便于区分游戏 API、微信身份模式及任务完成规则。"""
     return {"ok": True, "identity_mode": "wechat", "completion_rule": "first_success"}
 
 
 def exchange_wechat_code(code):
+    """用当前小程序 AppID / AppSecret 交换一次性 code，返回经过校验的 OpenID。
+
+    微信 session_key 不保存或下发。网络错误和平台错误转换成固定业务提示，
+    避免异常中包含请求地址、AppSecret 或微信原始响应。
+    """
     if not WECHAT_APP_ID or not WECHAT_APP_SECRET:
         raise HTTPException(503, "服务器尚未配置微信登录凭证")
     try:
@@ -227,6 +270,7 @@ def exchange_wechat_code(code):
 
 
 def wechat_content_post(client, path, **options):
+    """发送内容安全相关请求，统一处理网络、凭证、额度和访问记录过期错误。"""
     global _wechat_token_expires_at
     try:
         response = client.post("https://api.weixin.qq.com" + path, **options)
@@ -240,6 +284,7 @@ def wechat_content_post(client, path, **options):
         raise HTTPException(502, "微信内容安全检测返回异常，请稍后重试")
     error_code = result.get("errcode", 0)
     if error_code in (40001, 40014, 42001):
+        # 平台已判定凭证失效，下次操作重新取凭证，本次请求直接向用户报告失败。
         _wechat_token_expires_at = 0
     if error_code == 61010:
         raise HTTPException(401, "请重新通过微信登录后再发布咒语")
@@ -253,6 +298,10 @@ def wechat_content_post(client, path, **options):
 
 
 def wechat_access_token(client):
+    """按平台返回的有效期缓存稳定版 access_token，缓存属于当前服务进程。
+
+    使用单调计时器，避免系统校时影响过期判定；普通取凭证模式不主动强制刷新。
+    """
     global _wechat_access_token, _wechat_token_expires_at
     if not WECHAT_APP_ID or not WECHAT_APP_SECRET:
         raise HTTPException(503, "服务器尚未配置微信登录凭证")
@@ -271,6 +320,11 @@ def wechat_access_token(client):
 
 
 def check_spell(spell, player_id):
+    """在任务写入前调用 msgSecCheck 2.0，论坛发布场景为 scene=3。
+
+    OpenID 从已登录玩家的数据库记录读取。pass 允许保存，risky / review 提示修改，
+    检测失败也不写入任务。打卡链路不重复进行该检测。
+    """
     with database() as db:
         openid = db.execute("SELECT openid FROM players WHERE id = ?", (player_id,)).fetchone()["openid"]
     with httpx.Client(timeout=10, trust_env=False) as client:
@@ -287,8 +341,10 @@ def check_spell(spell, player_id):
 
 @app.post("/api/login")
 def login(body: LoginInput):
+    """同一微信用户复用同一玩家和游戏会话，清缓存或换设备后资料仍可恢复。"""
     openid = exchange_wechat_code(body.code)
     with database() as db:
+        # 读取身份与创建玩家处于同一写事务，防止并发首次登录竞争创建记录。
         db.execute("BEGIN IMMEDIATE")
         player = db.execute("SELECT id, nickname, token FROM players WHERE openid = ?", (openid,)).fetchone()
         if player is None:
@@ -302,6 +358,7 @@ def login(body: LoginInput):
 
 @app.get("/api/me")
 def me(player=Depends(current_player)):
+    """返回当前玩家资料、公开头像地址、统计及本人成功记录，不返回私有 OpenID。"""
     with database() as db:
         avatar = db.execute("SELECT version FROM avatars WHERE player_id = ?", (player["id"],)).fetchone()
         published = db.execute("SELECT COUNT(*) FROM tasks WHERE creator_id = ?", (player["id"],)).fetchone()[0]
@@ -316,10 +373,16 @@ def me(player=Depends(current_player)):
 
 
 def avatar_url(player_id, version):
+    """固定头像接口附带显示版本触发图片更新，数据库始终覆盖同一条头像记录。"""
     return f"/api/players/{player_id}/avatar?version={version}"
 
 
 def avatar_image(raw):
+    """解码真实图片、校正 EXIF 方向，再转为不携带原照片元信息的 JPEG。
+
+    接受 JPEG / PNG / WebP，拒绝无法解码内容和异常大像素图片。
+    微信原生选择器负责组件内置内容安全检测，此处负责服务端图片格式处理。
+    """
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -335,6 +398,7 @@ def avatar_image(raw):
 
 @app.post("/api/me/avatar")
 def upload_avatar(file: UploadFile = File(...), player=Depends(current_player)):
+    """从身份依赖确定头像所有者，限制输入和转换后体积，覆盖每名玩家的一条记录。"""
     raw = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "头像图片超过 2 MB 限制")
@@ -352,6 +416,7 @@ def upload_avatar(file: UploadFile = File(...), player=Depends(current_player)):
 
 @app.get("/api/players/{player_id}/avatar")
 def player_avatar(player_id: int):
+    """公开展示选定的头像图片，避免 MIME 嗅探与 HTTP 缓存导致错误格式或旧头像。"""
     with database() as db:
         avatar = db.execute("SELECT image FROM avatars WHERE player_id = ?", (player_id,)).fetchone()
     if avatar is None:
@@ -362,6 +427,7 @@ def player_avatar(player_id: int):
 
 @app.patch("/api/me")
 def rename(body: Nickname, player=Depends(current_player)):
+    """保存本人昵称，头像和会话保持不变；原生昵称填写组件在前端提供便捷输入。"""
     if not body.nickname:
         raise HTTPException(422, "昵称不能为空")
     with database() as db:
@@ -371,6 +437,7 @@ def rename(body: Nickname, player=Depends(current_player)):
 
 @app.get("/api/tasks")
 def list_tasks():
+    """公开返回完整任务列表，距离与状态排序、可见批次由客户端处理。"""
     with database() as db:
         rows = db.execute(TASK_SELECT + " ORDER BY t.id DESC").fetchall()
     return {"tasks": [task_value(row) for row in rows]}
@@ -378,6 +445,7 @@ def list_tasks():
 
 @app.post("/api/tasks", status_code=201)
 def create_task(body: TaskInput, player=Depends(current_player)):
+    """先检测咒语，再建立公开任务；未指定任务接收者，任何玩家都可挑战。"""
     check_spell(body.spell, player["id"])
     with database() as db:
         task_id = db.execute("""
@@ -389,12 +457,14 @@ def create_task(body: TaskInput, player=Depends(current_player)):
 
 @app.get("/api/tasks/{task_id}")
 def task_detail(task_id: int):
+    """任务详情与同地点成功记录在同一个响应中返回，减少页面额外网络请求。"""
     task = find_task(task_id)
     return {"task": task, "records": place_records(task)}
 
 
 @app.patch("/api/tasks/{task_id}")
 def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
+    """发布者编辑未结束任务；版本检查在内容检测前与数据库写入时各执行一次。"""
     task = find_task(task_id)
     if task["creator_id"] != player["id"]:
         raise HTTPException(403, "当前玩家无法编辑这项任务")
@@ -402,6 +472,7 @@ def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
         raise HTTPException(409, "任务已更新或结束，请重新加载后再编辑")
     check_spell(body.spell, player["id"])
     with database() as db:
+        # 内容检测期间他人可能完成或编辑任务，条件 UPDATE 再确认状态和版本。
         updated = db.execute("""
             UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?, version = version + 1
             WHERE id = ? AND creator_id = ? AND closed_at IS NULL AND version = ?
@@ -413,6 +484,10 @@ def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
 
 
 def assess_position(latitude, longitude, accuracy, task):
+    """与前端相同的 Haversine 判定：距离不超过报告精度加 10 米。
+
+    坐标与精度来自客户端，服务器重复计算业务边界，但未提供设备位置防伪。
+    """
     if not all(math.isfinite(number) for number in (latitude, longitude, accuracy)) or accuracy <= 0:
         raise HTTPException(422, "未提供有效定位精度，请重新定位")
     if abs(latitude) > 90 or abs(longitude) > 180:
@@ -427,6 +502,11 @@ def assess_position(latitude, longitude, accuracy, task):
 
 
 def verify_audio(raw, spell):
+    """把音频交给本机 STT，再用真实转写与目标咒语核对，返回转写和判定说明。
+
+    exact、phonetic、model 是可接受来源；诊断用 fallback 不能完成游戏打卡。
+    成功标志必须为布尔值，避免字符串等异常响应被当作匹配成功。
+    """
     try:
         with httpx.Client(base_url=SPEECH_URL, timeout=60, trust_env=False) as speech:
             response = speech.post("/v1/audio/transcriptions", files={"file": ("recording.mp3", raw, "audio/mpeg")})
@@ -449,6 +529,11 @@ def verify_audio(raw, spell):
 
 
 def complete_task(task, player, transcript, reason):
+    """原子地结束任务并记录首位成功玩家，任一写入失败均回滚整个事务。
+
+    语音推理在事务外完成，此处再次检查录音对应的版本与未结束状态。
+    两人同时通过推理时，条件 UPDATE 配合 checkins.task_id 唯一约束确定首位完成者。
+    """
     task_id = task["id"]
     completed_at = now()
     with database() as db:
@@ -467,6 +552,11 @@ def complete_task(task, player, transcript, reason):
 def checkin(task_id: int, response: Response, file: UploadFile = File(...), latitude: float = Form(...),
             longitude: float = Form(...), accuracy: float = Form(...), version: int = Form(..., ge=1),
             player=Depends(current_player)):
+    """打卡完整链路：身份 → 任务状态/版本 → 位置 → 音频 → 语音核对 → 原子完成。
+
+    最终响应携带新任务和地点记录；原始录音不建立持久档案，成功转写与说明保存在
+    checkins 中。阶段耗时放在 Server-Timing，供客户端外的性能诊断使用。
+    """
     task = find_task(task_id)
     if task["status"] == "completed":
         raise HTTPException(409, "这项任务已经结束")

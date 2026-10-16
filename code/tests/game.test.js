@@ -1,4 +1,6 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
+// 在 Node VM 中执行真实页面代码，以 wx 测试替身验证状态、参数和异步生命周期。
+// 测试不会访问真实微信账户、定位或麦克风；手机权限与原生听感需通过真机验证。
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -6,6 +8,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 
 function fixture(t, overrides = {}) {
+  // overrides 注入任务数据或延迟的微信回调，便于复现乱序响应、退出和中断场景。
   const calls = []
   const storage = new Map()
   const timers = new Set()
@@ -74,6 +77,7 @@ function fixture(t, overrides = {}) {
   }
   const cache = new Map()
   function loadModule(filename) {
+    // 同一 fixture 共享模块缓存，模拟小程序中 api.js 与录音管理器的单例行为。
     filename = path.resolve(__dirname, filename)
     if (cache.has(filename)) return cache.get(filename)
     const module = { exports: {} }
@@ -86,6 +90,7 @@ function fixture(t, overrides = {}) {
   const api = loadModule('../utils/api.js')
   const pages = []
   function loadPage(name, options = {}) {
+    // 接收 Page 定义并提供最小 setData，实现页面代码与微信运行时的隔离。
     const filename = path.resolve(__dirname, '../pages/' + name + '/index.js')
     let definition = cache.get(filename)
     if (!definition) {
@@ -107,6 +112,7 @@ function fixture(t, overrides = {}) {
     pages.push(page)
     return page
   }
+  // 每项测试结束调用页面卸载，及时释放计时器，避免影响后续测试。
   t.after(() => { for (const page of pages) if (page.onUnload && !page._destroyed) page.onUnload() })
   return { wx, calls, storage, api, loadPage, recorder, emit, timers, listeners }
 }
