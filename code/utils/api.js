@@ -2,6 +2,7 @@
 const SERVICE_URL = 'https://spell.haarry.top'
 const PLAYER_KEY = 'game.player'
 let pendingPlayer
+let loggedIn = false
 let recorderManager
 let recorderOwner
 
@@ -59,16 +60,19 @@ function call(name, options) {
   }))
 }
 function request(path, options = {}) {
-  const current = player()
+  const current = path === '/login' ? null : player()
   return call('request', { url: SERVICE_URL + '/api' + path, ...options,
     header: { 'content-type': 'application/json', ...(current ? { Authorization: 'Bearer ' + current.token } : {}) } })
 }
 async function ensurePlayer() {
   const current = player()
-  if (current) return current
+  if (current && loggedIn) return current
   if (!pendingPlayer) {
-    pendingPlayer = request('/players', { method: 'POST', data: { nickname: '' } })
-      .then(value => { savePlayer(value); return value }).finally(() => { pendingPlayer = null })
+    pendingPlayer = invoke('login').then(({ code }) => {
+      if (!code) throw new Error('未获取到微信登录凭证，请重试')
+      return request('/login', { method: 'POST', data: { code } })
+    }).then(value => { savePlayer(value); loggedIn = true; return value })
+      .finally(() => { pendingPlayer = null })
   }
   return pendingPlayer
 }
@@ -86,11 +90,11 @@ async function chooseLocation() {
   await authorize('scope.userLocation')
   return invoke('chooseLocation')
 }
-function upload(taskId, filePath, position) {
+function upload(taskId, filePath, position, version) {
   const current = player()
   return call('uploadFile', { url: SERVICE_URL + '/api/tasks/' + taskId + '/checkins', filePath, name: 'file',
     header: { Authorization: 'Bearer ' + current.token },
-    formData: { latitude: String(position.latitude), longitude: String(position.longitude),
+    formData: { version: String(version), latitude: String(position.latitude), longitude: String(position.longitude),
       accuracy: String(position.horizontalAccuracy > 0 ? position.horizontalAccuracy : position.accuracy) } })
 }
 function formatTime(value) {

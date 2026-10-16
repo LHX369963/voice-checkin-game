@@ -683,8 +683,8 @@ test('微信域名校验失败时给出后台配置提示并保留原始错误',
   assert.equal(page.data.aiStatus, '')
 })
 
-test('规则回退与文本一致结果分别标明来源', async t => {
-  for (const source of ['fallback', 'exact']) {
+test('规则回退、文本一致与音节一致结果分别标明来源', async t => {
+  for (const source of ['fallback', 'exact', 'phonetic']) {
     const { page } = fixture(t, { wx: { request: options => {
       options.success({ statusCode: 200, data: { match: true, score: 1, reason: '测试原因', source } })
       return { abort() {} }
@@ -692,7 +692,7 @@ test('规则回退与文本一致结果分别标明来源', async t => {
     page.onPhraseInput({ detail: { value: '芝麻开门' } })
     page.onTranscriptInput({ detail: { value: '芝麻开门' } })
     await page.judgeTranscript()
-    assert.match(page.data.judgeResult.sourceLabel, source === 'fallback' ? /规则回退/ : /文本一致/)
+    assert.match(page.data.judgeResult.sourceLabel, { fallback: /规则回退/, exact: /文本一致/, phonetic: /音节一致/ }[source])
     if (source === 'fallback') assert.match(page.data.aiStatus, /未完成小模型验证/)
   }
 })

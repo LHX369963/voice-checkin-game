@@ -1,22 +1,29 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
-"""公开声控打卡任务；开发玩家身份，首位成功者完成任务。"""
+"""公开声控打卡任务；微信登录，首位成功者完成任务。"""
 
+import logging
 import math
 import os
 import sqlite3
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from time import perf_counter
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI, Depends, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import FastAPI, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 DATABASE = os.getenv("GAME_DATABASE", "/opt/voice-checkin-game/data/game.sqlite")
 SPEECH_URL = os.getenv("SPEECH_URL", "http://127.0.0.1:18181").rstrip("/")
+WECHAT_APP_ID = os.getenv("WECHAT_APP_ID", "")
+WECHAT_APP_SECRET = os.getenv("WECHAT_APP_SECRET", "")
 MAX_AUDIO_BYTES = 2 * 1024 * 1024
+# 微信服务端接口的请求地址包含凭证，禁止输出 HTTP 客户端请求日志。
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 @contextmanager
@@ -39,7 +46,8 @@ def init_database():
             CREATE TABLE IF NOT EXISTS players (
                 id INTEGER PRIMARY KEY,
                 nickname TEXT NOT NULL,
-                token TEXT NOT NULL UNIQUE
+                token TEXT NOT NULL UNIQUE,
+                openid TEXT NOT NULL UNIQUE
             );
             CREATE TABLE IF NOT EXISTS tasks (
                 id INTEGER PRIMARY KEY,
@@ -50,7 +58,8 @@ def init_database():
                 longitude REAL NOT NULL,
                 spell TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                closed_at TEXT
+                closed_at TEXT,
+                version INTEGER NOT NULL DEFAULT 1
             );
             CREATE TABLE IF NOT EXISTS checkins (
                 id INTEGER PRIMARY KEY,
@@ -79,7 +88,11 @@ async def limit_body(request: Request, call_next):
         return JSONResponse(status_code=400, content={"detail": "请求长度无效"})
     if int(length) > MAX_AUDIO_BYTES:
         return JSONResponse(status_code=413, content={"detail": "请求超过 2 MB 限制"})
-    return await call_next(request)
+    started = perf_counter()
+    response = await call_next(request)
+    timing = response.headers.get("Server-Timing", "")
+    response.headers["Server-Timing"] = (timing + ", " if timing else "") + f"total;dur={(perf_counter() - started) * 1000:.1f}"
+    return response
 
 
 def now():
@@ -88,17 +101,22 @@ def now():
 
 def current_player(authorization: str | None = Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(401, "请先创建玩家身份")
+        raise HTTPException(401, "请先通过微信登录")
     with database() as db:
         row = db.execute("SELECT id, nickname FROM players WHERE token = ?", (authorization[7:],)).fetchone()
     if row is None:
-        raise HTTPException(401, "玩家身份已失效，请在“我的”重新创建身份")
+        raise HTTPException(401, "登录状态已失效，请重新登录")
     return dict(row)
 
 
 class Nickname(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     nickname: str = Field(default="", max_length=20)
+
+
+class LoginInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    code: str = Field(min_length=1, max_length=256)
 
 
 class TaskInput(BaseModel):
@@ -117,6 +135,10 @@ class TaskInput(BaseModel):
         return value
 
 
+class TaskUpdate(TaskInput):
+    version: int = Field(ge=1)
+
+
 TASK_SELECT = """
     SELECT t.*, p.nickname AS creator_name, c.player_id AS winner_id,
            w.nickname AS winner_name
@@ -130,7 +152,7 @@ def task_value(row):
     return {"id": row["id"], "creator_id": row["creator_id"], "creator_name": row["creator_name"],
             "place_name": row["place_name"], "address": row["address"],
             "latitude": row["latitude"], "longitude": row["longitude"], "spell": row["spell"],
-            "created_at": row["created_at"], "closed_at": row["closed_at"],
+            "created_at": row["created_at"], "closed_at": row["closed_at"], "version": row["version"],
             "status": "completed" if row["closed_at"] else "open",
             "winner_id": row["winner_id"], "winner_name": row["winner_name"]}
 
@@ -156,17 +178,53 @@ def place_records(task):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "identity_mode": "development", "completion_rule": "first_success"}
+    return {"ok": True, "identity_mode": "wechat", "completion_rule": "first_success"}
 
 
-@app.post("/api/players", status_code=201)
-def create_player(body: Nickname):
-    token = uuid4().hex
+def exchange_wechat_code(code):
+    if not WECHAT_APP_ID or not WECHAT_APP_SECRET:
+        raise HTTPException(503, "服务器尚未配置微信登录凭证")
+    try:
+        with httpx.Client(timeout=10, trust_env=False) as client:
+            response = client.get("https://api.weixin.qq.com/sns/jscode2session", params={
+                "appid": WECHAT_APP_ID, "secret": WECHAT_APP_SECRET,
+                "js_code": code, "grant_type": "authorization_code"})
+            response.raise_for_status()
+            result = response.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, "微信登录超时，请重试") from None
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "微信登录服务暂不可用，请稍后重试") from None
+    if not isinstance(result, dict):
+        raise HTTPException(502, "微信登录服务返回异常")
+    error_code = result.get("errcode", 0)
+    if error_code in (40029, 40163):
+        raise HTTPException(400, "微信登录凭证已失效，请重试")
+    if error_code in (40013, 40125):
+        raise HTTPException(503, "服务器微信登录凭证配置无效")
+    if error_code == 45011:
+        raise HTTPException(429, "微信登录请求过于频繁，请稍后重试")
+    if error_code != 0:
+        raise HTTPException(502, "微信登录失败，请稍后重试")
+    openid = result.get("openid")
+    if not isinstance(openid, str) or not openid:
+        raise HTTPException(502, "微信登录服务返回异常")
+    return openid
+
+
+@app.post("/api/login")
+def login(body: LoginInput):
+    openid = exchange_wechat_code(body.code)
     with database() as db:
-        player_id = db.execute("INSERT INTO players(nickname, token) VALUES (?, ?)", (body.nickname, token)).lastrowid
-        nickname = body.nickname or f"玩家{player_id}"
-        db.execute("UPDATE players SET nickname = ? WHERE id = ?", (nickname, player_id))
-    return {"id": player_id, "nickname": nickname, "token": token}
+        db.execute("BEGIN IMMEDIATE")
+        player = db.execute("SELECT id, nickname, token FROM players WHERE openid = ?", (openid,)).fetchone()
+        if player is None:
+            token = uuid4().hex
+            player_id = db.execute("INSERT INTO players(nickname, token, openid) VALUES (?, ?, ?)", ("", token, openid)).lastrowid
+            nickname = f"玩家{player_id}"
+            db.execute("UPDATE players SET nickname = ? WHERE id = ?", (nickname, player_id))
+            player = {"id": player_id, "nickname": nickname, "token": token}
+    return {**dict(player), "identity_mode": "wechat"}
 
 
 @app.get("/api/me")
@@ -214,6 +272,22 @@ def task_detail(task_id: int):
     return {"task": task, "records": place_records(task)}
 
 
+@app.patch("/api/tasks/{task_id}")
+def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
+    task = find_task(task_id)
+    if task["creator_id"] != player["id"]:
+        raise HTTPException(403, "当前玩家无法编辑这项任务")
+    with database() as db:
+        updated = db.execute("""
+            UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?, version = version + 1
+            WHERE id = ? AND creator_id = ? AND closed_at IS NULL AND version = ?
+        """, (body.place_name, body.address, body.latitude, body.longitude, body.spell,
+              task_id, player["id"], body.version))
+        if updated.rowcount != 1:
+            raise HTTPException(409, "任务已更新或结束，请重新加载后再编辑")
+    return find_task(task_id)
+
+
 def assess_position(latitude, longitude, accuracy, task):
     if not all(math.isfinite(number) for number in (latitude, longitude, accuracy)) or accuracy <= 0:
         raise HTTPException(422, "未提供有效定位精度，请重新定位")
@@ -239,7 +313,7 @@ def verify_audio(raw, spell):
             response = speech.post("/judge", data={"spell": spell, "transcript": transcript})
             response.raise_for_status()
             result = response.json()
-        if result.get("source") not in ("exact", "model") or type(result.get("match")) is not bool:
+        if result.get("source") not in ("exact", "phonetic", "model") or type(result.get("match")) is not bool:
             raise HTTPException(503, "语音核对模型暂不可用，请稍后重试")
         if not result["match"]:
             raise HTTPException(400, f"咒语未匹配：{result.get('reason', '请重新念咒')}")
@@ -250,12 +324,14 @@ def verify_audio(raw, spell):
         raise HTTPException(502, "语音服务返回异常，请在设置中检查基础验证") from None
 
 
-def complete_task(task_id, player, transcript, reason):
+def complete_task(task, player, transcript, reason):
+    task_id = task["id"]
     completed_at = now()
     with database() as db:
-        updated = db.execute("UPDATE tasks SET closed_at = ? WHERE id = ? AND closed_at IS NULL", (completed_at, task_id))
+        updated = db.execute("UPDATE tasks SET closed_at = ? WHERE id = ? AND closed_at IS NULL AND version = ?",
+                             (completed_at, task_id, task["version"]))
         if updated.rowcount != 1:
-            raise HTTPException(409, "这项任务已被其他玩家完成")
+            raise HTTPException(409, "任务已更新或结束，请刷新后再打卡")
         record_id = db.execute("""
             INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, ?, ?, ?)
         """, (task_id, player["id"], transcript, reason, completed_at)).lastrowid
@@ -264,15 +340,23 @@ def complete_task(task_id, player, transcript, reason):
 
 
 @app.post("/api/tasks/{task_id}/checkins")
-def checkin(task_id: int, file: UploadFile = File(...), latitude: float = Form(...),
-            longitude: float = Form(...), accuracy: float = Form(...), player=Depends(current_player)):
+def checkin(task_id: int, response: Response, file: UploadFile = File(...), latitude: float = Form(...),
+            longitude: float = Form(...), accuracy: float = Form(...), version: int = Form(..., ge=1),
+            player=Depends(current_player)):
     task = find_task(task_id)
     if task["status"] == "completed":
         raise HTTPException(409, "这项任务已经结束")
+    if task["version"] != version:
+        raise HTTPException(409, "任务已更新，请刷新后再打卡")
     assess_position(latitude, longitude, accuracy, task)
     raw = file.file.read(MAX_AUDIO_BYTES + 1)
     if not raw or len(raw) > MAX_AUDIO_BYTES:
         raise HTTPException(400, "录音为空或过大，请重新录制")
+    started = perf_counter()
     transcript, reason = verify_audio(raw, task["spell"])
-    record = complete_task(task_id, player, transcript, reason)
-    return {"record": record, "task": find_task(task_id)}
+    verified_at = perf_counter()
+    record = complete_task(task, player, transcript, reason)
+    completed_task = find_task(task_id)
+    records = place_records(completed_task)
+    response.headers["Server-Timing"] = f"verify;dur={(verified_at - started) * 1000:.1f}, database;dur={(perf_counter() - verified_at) * 1000:.1f}"
+    return {"record": record, "task": completed_task, "records": records}

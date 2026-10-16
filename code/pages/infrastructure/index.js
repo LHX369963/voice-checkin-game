@@ -547,10 +547,10 @@ Page({
       if (!current()) return
       if (typeof result.match !== 'boolean' || !Number.isFinite(result.score)
         || result.score < 0 || result.score > 1 || typeof result.reason !== 'string'
-        || !['model', 'fallback', 'exact'].includes(result.source)) {
+        || !['model', 'fallback', 'exact', 'phonetic'].includes(result.source)) {
         throw new Error('核对接口返回格式无效，无法作为模型验证结果')
       }
-      const sourceLabel = { model: '小模型', fallback: '编辑距离规则回退', exact: '规范化文本一致' }[result.source]
+      const sourceLabel = { model: '小模型', fallback: '编辑距离规则回退', exact: '规范化文本一致', phonetic: '普通话音节一致' }[result.source]
       this.setData({ aiStatus: result.source === 'fallback' ? '服务使用了规则回退，本次未完成小模型验证' : '咒语核对测试已完成',
         judgeResult: { match: result.match, sourceLabel, scoreText: result.score.toFixed(2), reason: result.reason,
           phoneticSpell: typeof result.phonetic_spell === 'string' ? result.phonetic_spell : '',

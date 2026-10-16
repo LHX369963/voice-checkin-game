@@ -1,18 +1,20 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page">
+  <view class="hint" wx:if="{{loading}}">正在加载任务…</view>
   <view class="card">
     <view class="title">选一个地点</view>
     <map wx:if="{{place}}" class="map" latitude="{{place.latitude}}" longitude="{{place.longitude}}"
       scale="17" markers="{{markers}}" bindtap="choosePlace" />
     <view class="detail" wx:if="{{place}}"><view>{{place.name}}</view><view class="hint">{{place.address}}</view></view>
-    <button bindtap="choosePlace" loading="{{choosing}}" disabled="{{choosing || publishing}}">{{place ? '更换地点' : '在微信地图中选点'}}</button>
+    <button bindtap="choosePlace" loading="{{choosing}}" disabled="{{choosing || publishing || !loaded}}">{{place ? '更换地点' : '在微信地图中选点'}}</button>
   </view>
   <view class="card">
     <view class="title">留下一句咒语</view>
-    <input class="input" value="{{spell}}" bindinput="onSpellInput" maxlength="20" disabled="{{publishing}}" placeholder="例如：芝麻开门" />
+    <input class="input" value="{{spell}}" bindinput="onSpellInput" maxlength="20" disabled="{{publishing || !loaded}}" placeholder="例如：芝麻开门" />
     <view class="hint">{{spell.length}} / 20 字</view>
     <view class="hint">任务公开展示，任意玩家均可挑战。第一位玩家成功打卡后，任务结束。</view>
   </view>
   <view class="error" wx:if="{{error}}">{{error}}</view>
-  <button type="primary" bindtap="publish" loading="{{publishing}}" disabled="{{publishing || choosing || !place || !spell}}">发布公开任务</button>
+  <button wx:if="{{editing && !loaded && !loading}}" bindtap="loadTask">重新加载任务</button>
+  <button type="primary" bindtap="publish" loading="{{publishing}}" disabled="{{publishing || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : '发布公开任务'}}</button>
 </view>

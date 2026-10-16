@@ -17,8 +17,9 @@ function fixture(t, overrides = {}) {
   }
   for (const name of listeners.keys()) recorder['on' + name] = callback => listeners.get(name).add(callback)
   let task = { id: 1, creator_id: 1, creator_name: '甲', place_name: '测试地点', address: '测试地址',
-    latitude: 0, longitude: 0, spell: '芝麻开门', status: 'open', winner_name: null, created_at: '2026-01-01T00:00:00Z', ...overrides.task }
-  const player = { id: 1, nickname: '甲', token: 'development-test-token' }
+    latitude: 0, longitude: 0, spell: '芝麻开门', status: 'open', version: 1,
+    winner_name: null, created_at: '2026-01-01T00:00:00Z', ...overrides.task }
+  const player = { id: 1, nickname: '甲', token: 'test-player-token', identity_mode: 'wechat' }
   const invoke = (name, data) => options => { calls.push({ name, options }); options.success(data) }
   const wx = {
     getDeviceInfo: () => ({ platform: 'ios' }),
@@ -29,30 +30,40 @@ function fixture(t, overrides = {}) {
     requirePrivacyAuthorize: invoke('privacy', {}),
     getSetting: invoke('getSetting', { authSetting: { 'scope.userLocation': true, 'scope.record': true } }),
     authorize: invoke('authorize', {}),
+    login: invoke('login', { code: 'wechat-test-code' }),
     getLocation: invoke('getLocation', { latitude: 0, longitude: 0, accuracy: 5 }),
+    createMapContext: (id, page) => ({ moveToLocation: options => calls.push({ name: 'moveToLocation', id, page, options }) }),
     chooseLocation: invoke('chooseLocation', { latitude: 0, longitude: 0, name: '测试地点', address: '测试地址' }),
     getFileSystemManager: () => ({ stat: invoke('stat', { stats: { isFile: () => true, size: 1000 } }) }),
     request(options) {
       calls.push({ name: 'request', options })
       const route = options.url.split('/api')[1]
-      const data = route === '/players' ? player : route === '/me'
+      if (route === '/tasks/' + task.id && options.method === 'PATCH') {
+        task = { ...task, ...options.data, version: task.version + 1 }
+        options.success({ statusCode: 200, data: task })
+        return
+      }
+      const data = route === '/login' ? player : route === '/me'
         ? (options.method === 'PATCH' ? { id: player.id, nickname: options.data.nickname }
           : { ...player, published_count: 1, completed_count: 0, records: [] })
-        : route === '/tasks' ? (options.method === 'POST' ? task : { tasks: [task] })
+        : route === '/tasks' ? (options.method === 'POST' ? task : { tasks: overrides.tasks || [task] })
           : { task, records: [] }
       options.success({ statusCode: 200, data })
     },
     uploadFile(options) {
       calls.push({ name: 'uploadFile', options })
       task = { ...task, status: 'completed', winner_name: '甲', winner_id: 1 }
-      options.success({ statusCode: 200, data: JSON.stringify({ task, record: { id: 1, created_at: '2026-01-01T00:00:00Z' } }) })
+      options.success({ statusCode: 200, data: JSON.stringify({ task, record: { id: 1, created_at: '2026-01-01T00:00:00Z' },
+        records: [{ id: 1, task_id: task.id, nickname: '甲', spell: task.spell, created_at: '2026-01-01T00:00:00Z' }] }) })
     },
     navigateTo: options => calls.push({ name: 'navigateTo', options }),
+    navigateBack: () => calls.push({ name: 'navigateBack' }),
+    setNavigationBarTitle: options => calls.push({ name: 'setNavigationBarTitle', options }),
     redirectTo: options => calls.push({ name: 'redirectTo', options }),
     switchTab: options => calls.push({ name: 'switchTab', options }),
     openLocation: options => calls.push({ name: 'openLocation', options }),
     showToast: options => calls.push({ name: 'showToast', options }),
-    stopPullDownRefresh() {},
+    stopPullDownRefresh() { calls.push({ name: 'stopPullDownRefresh' }) },
     ...overrides.wx
   }
   const cache = new Map()
@@ -81,7 +92,11 @@ function fixture(t, overrides = {}) {
       cache.set(filename, definition)
     }
     const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data || {})),
-      setData(value) { assert.ok(!this._destroyed, '卸载后不应更新页面'); Object.assign(this.data, value) } }
+      setData(value, callback) {
+        assert.ok(!this._destroyed, '卸载后不应更新页面')
+        Object.assign(this.data, value)
+        if (callback) callback()
+      } }
     if (page.onLoad) page.onLoad(options)
     pages.push(page)
     return page
@@ -103,12 +118,16 @@ test('原生页面路由、tabBar与基础验证设置入口完整', t => {
   assert.equal(calls.at(-1).options.url, '/pages/infrastructure/index')
 })
 
-test('开发身份首次创建并复用，无微信登录或重复创建', async t => {
+test('使用微信原生登录，同一运行周期并行请求复用登录结果', async t => {
   const { api, calls } = fixture(t)
   const [first, second] = await Promise.all([api.ensurePlayer(), api.ensurePlayer()])
   assert.equal(first.id, second.id)
   await api.ensurePlayer()
-  assert.equal(calls.filter(call => call.name === 'request' && call.options.url.endsWith('/players')).length, 1)
+  assert.equal(calls.filter(call => call.name === 'login').length, 1)
+  const logins = calls.filter(call => call.name === 'request' && call.options.url.endsWith('/login'))
+  assert.equal(logins.length, 1)
+  assert.equal(logins[0].options.data.code, 'wechat-test-code')
+  assert.equal(first.identity_mode, 'wechat')
 })
 
 test('会话失效保留具体错误并清除本机身份', async t => {
@@ -173,7 +192,7 @@ test('公开任务与我发布的使用同一真实任务列表', async t => {
   await page.loadTasks()
   assert.equal(page.data.tasks.length, 1)
   await api.ensurePlayer()
-  page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  await page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
   assert.equal(page.data.tasks.length, 0)
 })
 
@@ -206,9 +225,13 @@ test('完成位置与录音流程，上传音频并显示服务器成功结果',
   const upload = calls.find(call => call.name === 'uploadFile')
   assert.equal(upload.options.name, 'file')
   assert.equal(upload.options.formData.accuracy, '5')
+  assert.equal(upload.options.formData.version, '1')
   assert.equal(upload.options.formData.transcript, undefined)
   assert.equal(page.data.phase, 'completed')
   assert.equal(page.data.success, true)
+  assert.equal(page.data.records[0].nickname, '甲')
+  assert.equal(page.data.canEdit, false)
+  assert.equal(calls.filter(call => call.name === 'request' && call.options.url.endsWith('/tasks/1')).length, 1)
   assert.equal(calls.filter(call => call.name === 'getLocation').length, 2)
 })
 
@@ -298,4 +321,425 @@ test('我的页面修改昵称并更新本机玩家信息', async t => {
   page.onNicknameInput({ detail: { value: '新昵称' } })
   await page.saveNickname()
   assert.equal(api.player().nickname, '新昵称')
+})
+
+test('首页推荐最近的待打卡任务，距离更近的已结束任务不占推荐', async t => {
+  const tasks = [
+    { id: 3, latitude: 0.02, longitude: 0, status: 'open', place_name: '较远' },
+    { id: 2, latitude: 0.001, longitude: 0, status: 'open', place_name: '最近' },
+    { id: 1, latitude: 0, longitude: 0, status: 'completed', place_name: '已结束' }
+  ]
+  const { loadPage } = fixture(t, { tasks })
+  const page = loadPage('index')
+  await page.onShow()
+  assert.equal(page.data.selected.id, 2)
+  assert.equal(page.data.recommended, true)
+  assert.match(page.data.selected.distanceText, /111 米/)
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [1, 2, 3])
+  page.selectTask({ detail: { markerId: 3 } })
+  await page.loadTasks()
+  assert.equal(page.data.selected.id, 3)
+  assert.equal(page.data.recommended, false)
+})
+
+test('首页下拉同步更新定位、推荐任务与距离，返回首页重新定位', async t => {
+  let latitude = 0
+  const tasks = [
+    { id: 2, latitude: 1, longitude: 0, status: 'open', place_name: '北侧' },
+    { id: 1, latitude: 0, longitude: 0, status: 'open', place_name: '南侧' }
+  ]
+  const { loadPage, calls } = fixture(t, { tasks, wx: {
+    getLocation: options => { calls.push({ name: 'getLocation' }); options.success({ latitude, longitude: 0, accuracy: 5 }) }
+  } })
+  const page = loadPage('index')
+  await page.onShow()
+  assert.equal(page.data.selected.id, 1)
+  latitude = 1
+  await page.onPullDownRefresh()
+  assert.equal(page.data.selected.id, 2)
+  assert.equal(page.data.latitude, 1)
+  assert.equal(page.data.selected.distanceText, '0 米')
+  assert.equal(calls.at(-1).name, 'stopPullDownRefresh')
+  page.onHide()
+  latitude = 0
+  await page.onShow()
+  assert.equal(page.data.selected.id, 1)
+  assert.equal(calls.filter(call => call.name === 'getLocation').length, 3)
+})
+
+test('定位未返回时再次下拉，以新请求结果更新并等待新定位结束', async t => {
+  for (const name of ['index', 'tasks']) {
+    const pending = []
+    const { loadPage, calls } = fixture(t, { wx: { getLocation: options => pending.push(options) } })
+    const page = loadPage(name)
+    const first = page.locate()
+    await new Promise(resolve => setImmediate(resolve))
+    const refresh = page.onPullDownRefresh()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(pending.length, 2)
+    pending[0].success({ latitude: 1, longitude: 0, accuracy: 5 })
+    await first
+    assert.equal(page.data.locating, true)
+    assert.equal(calls.some(call => call.name === 'stopPullDownRefresh'), false)
+    pending[1].success({ latitude: 0, longitude: 0, accuracy: 5 })
+    await refresh
+    assert.equal(page.data.locating, false)
+    assert.equal(page.data.tasks[0].distanceText, '0 米')
+    assert.equal(calls.at(-1).name, 'stopPullDownRefresh')
+  }
+})
+
+test('首页在坐标未变化时仍通过原生地图接口重新居中', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('index')
+  await page.locate()
+  await page.locate()
+  const moves = calls.filter(call => call.name === 'moveToLocation')
+  assert.equal(moves.length, 2)
+  assert.equal(moves[1].id, 'game-map')
+  assert.equal(moves[1].page, page)
+  assert.equal(moves[1].options, undefined)
+})
+
+test('定位失败后公开任务仍可浏览，错误不会被任务加载覆盖', async t => {
+  const { loadPage } = fixture(t, { wx: {
+    getLocation: options => options.fail({ errMsg: '定位失败' })
+  } })
+  for (const name of ['index', 'tasks']) {
+    const page = loadPage(name)
+    await page.onShow()
+    assert.equal(page.data.tasks.length, 1)
+    assert.equal(page.data.locationError, '定位失败')
+    assert.equal(page.data.locating, false)
+    assert.equal(page.data.hasLocation, false)
+    assert.equal(page.data.tasks[0].distanceText, '')
+  }
+})
+
+test('任务列表和我发布的按未取整直线距离排序，更新定位会重排', async t => {
+  let latitude = 0
+  const tasks = [
+    { id: 4, creator_id: 2, latitude: 0, longitude: 0 },
+    { id: 3, creator_id: 1, latitude: 0.000002, longitude: 0 },
+    { id: 2, creator_id: 1, latitude: 0.000001, longitude: 0 },
+    { id: 1, creator_id: 1, latitude: 1, longitude: 0 }
+  ]
+  const { loadPage, api } = fixture(t, { tasks, wx: {
+    getLocation: options => options.success({ latitude, longitude: 0, accuracy: 5 })
+  } })
+  await api.ensurePlayer()
+  const page = loadPage('tasks')
+  await page.onShow()
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [4, 2, 3, 1])
+  await page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [2, 3, 1])
+  latitude = 1
+  await page.onPullDownRefresh()
+  assert.equal(page.data.tasks[0].id, 1)
+  assert.equal(page.data.tasks[0].distanceText, '0 米')
+})
+
+test('未结束任务向发布者显示编辑入口，录音中不能编辑', async t => {
+  const { loadPage, api, calls } = fixture(t)
+  await api.ensurePlayer()
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  assert.equal(page.data.canEdit, true)
+  page.editTask()
+  assert.equal(calls.at(-1).options.url, '/pages/create/index?id=1')
+  await page.action()
+  const count = calls.filter(call => call.name === 'navigateTo').length
+  page.editTask()
+  assert.equal(calls.filter(call => call.name === 'navigateTo').length, count)
+})
+
+test('其他玩家和已结束任务无法打开编辑入口或保存', async t => {
+  for (const task of [{ creator_id: 2 }, { status: 'completed' }]) {
+    const { loadPage, api, calls } = fixture(t, { task })
+    await api.ensurePlayer()
+    const detail = loadPage('task', { id: '1' })
+    await detail.loadTask()
+    assert.equal(detail.data.canEdit, false)
+    detail.editTask()
+    assert.equal(calls.some(call => call.name === 'navigateTo'), false)
+    const edit = loadPage('create', { id: '1' })
+    await edit._initialLoad
+    assert.equal(edit.data.loaded, false)
+    await edit.publish()
+    assert.equal(calls.some(call => call.options && call.options.method === 'PATCH'), false)
+  }
+})
+
+test('编辑复用发布表单并回填地点咒语，携带原版本保存后返回详情', async t => {
+  const { loadPage, api, calls } = fixture(t)
+  await api.ensurePlayer()
+  const page = loadPage('create', { id: '1' })
+  await page._initialLoad
+  assert.equal(page.data.place.name, '测试地点')
+  assert.equal(page.data.spell, '芝麻开门')
+  assert.equal(page.data.markers[0].iconPath, undefined)
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: ' 一路顺风 ' } })
+  await page.publish()
+  const edit = calls.find(call => call.name === 'request' && call.options.method === 'PATCH')
+  assert.equal(edit.options.url.endsWith('/tasks/1'), true)
+  assert.equal(edit.options.data.version, 1)
+  assert.equal(edit.options.data.spell, '一路顺风')
+  assert.equal(calls.some(call => call.name === 'navigateBack'), true)
+  assert.equal(calls.some(call => call.options && call.options.method === 'POST' && call.options.url.endsWith('/tasks')), false)
+})
+
+test('编辑冲突后暂停保存，重新加载任务后可继续编辑', async t => {
+  const { loadPage, api, calls, wx } = fixture(t)
+  await api.ensurePlayer()
+  const page = loadPage('create', { id: '1' })
+  await page._initialLoad
+  const request = wx.request
+  wx.request = options => options.method === 'PATCH'
+    ? options.success({ statusCode: 409, data: { detail: '任务已更新或结束' } }) : request(options)
+  await page.publish()
+  assert.equal(page.data.loaded, false)
+  assert.match(page.data.error, /任务已更新/)
+  assert.equal(calls.some(call => call.name === 'navigateBack'), false)
+  await page.loadTask()
+  assert.equal(page.data.loaded, true)
+  assert.equal(page.data.error, '')
+})
+
+test('打卡遇到任务版本变化时重新加载，保留错误且可按新任务重录', async t => {
+  const { loadPage, wx } = fixture(t, { wx: {
+    uploadFile: options => options.success({ statusCode: 409, data: JSON.stringify({ detail: '任务已更新' }) })
+  } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  const request = wx.request
+  wx.request = options => options.url.endsWith('/tasks/1')
+    ? options.success({ statusCode: 200, data: { task: { ...page.data.task, version: 2, spell: '一路顺风' }, records: [] } })
+    : request(options)
+  await page.action()
+  await page._submission
+  assert.equal(page.data.task.version, 2)
+  assert.equal(page.data.task.spell, '一路顺风')
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(page.data.success, false)
+  assert.equal(page.data.error, '任务已更新')
+})
+
+test('首页使用地图右下角原生圆形定位按钮，保留无地图时的定位入口', () => {
+  const markup = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
+  const style = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
+  assert.match(markup, /<view class="map-container">/)
+  assert.match(markup, /<button class="locate-button" size="mini" bindtap="locate"/)
+  assert.match(markup, /aria-label="\{\{locating \? '正在定位' : '定位到我'\}\}"/)
+  assert.equal((markup.match(/bindtap="locate"/g) || []).length, 1)
+  assert.match(style, /\.locate-button\s*\{[^}]*position: absolute;[^}]*right: 24rpx;[^}]*bottom: 24rpx;[^}]*border-radius: 50%/)
+})
+
+function manyTasks(count) {
+  return Array.from({ length: count }, (_, index) => ({ id: index + 1, creator_id: index % 2 + 1,
+    place_name: '地点' + (index + 1), latitude: index / 1000, longitude: 0,
+    status: 'open', spell: '芝麻开门', created_at: '2026-01-01T00:00:00Z' })).reverse()
+}
+
+test('任务列表按全量距离排序后分批展示，连续触底直到全部显示', async t => {
+  const { loadPage, calls } = fixture(t, { tasks: manyTasks(55) })
+  const page = loadPage('tasks')
+  await page.onShow()
+  assert.equal(page.data.totalCount, 55)
+  assert.equal(page.data.tasks.length, 20)
+  assert.equal(page.data.tasks[0].id, 1)
+  assert.equal(page.data.tasks.at(-1).id, 20)
+  assert.equal(page.data.hasMore, true)
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 40)
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 55)
+  assert.equal(page.data.hasMore, false)
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 55)
+  assert.equal(new Set(page.data.tasks.map(task => task.id)).size, 55)
+  assert.equal(calls.filter(call => call.name === 'request' && call.options.url.endsWith('/tasks')).length, 1)
+})
+
+test('我发布的先筛选再分批展示，切换列表从首批开始', async t => {
+  const { loadPage, api } = fixture(t, { tasks: manyTasks(55) })
+  await api.ensurePlayer()
+  const page = loadPage('tasks')
+  await page.onShow()
+  page.onReachBottom()
+  await page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  assert.equal(page.data.tasks.length, 20)
+  assert.equal(page.data.totalCount, 28)
+  assert.equal(page.data.hasMore, true)
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 28)
+  assert.equal(page.data.tasks.every(task => task.creator_id === 1), true)
+  assert.equal(page.data.hasMore, false)
+  page.setMode({ currentTarget: { dataset: { mode: 'public' } } })
+  assert.equal(page.data.tasks.length, 20)
+  assert.equal(page.data.totalCount, 55)
+})
+
+test('分批列表更新定位保留已展示项数，下拉刷新从首批开始', async t => {
+  let latitude = 0
+  const { loadPage, calls } = fixture(t, { tasks: manyTasks(55), wx: {
+    getLocation: options => options.success({ latitude, longitude: 0, accuracy: 5 })
+  } })
+  const page = loadPage('tasks')
+  await page.onShow()
+  page.onReachBottom()
+  latitude = 1
+  await page.locate()
+  assert.equal(page.data.tasks.length, 40)
+  assert.equal(page.data.tasks[0].id, 55)
+  await page.onPullDownRefresh()
+  assert.equal(page.data.tasks.length, 20)
+  assert.equal(page.data.tasks[0].id, 55)
+  assert.equal(calls.at(-1).name, 'stopPullDownRefresh')
+})
+
+test('任务刷新或页面隐藏期间触底不会追加旧列表', async t => {
+  const { loadPage, wx } = fixture(t, { tasks: manyTasks(55) })
+  const page = loadPage('tasks')
+  await page.onShow()
+  const request = wx.request
+  let pending
+  wx.request = options => { pending = options }
+  const loading = page.loadTasks()
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 20)
+  request(pending)
+  await loading
+  page.onHide()
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 20)
+})
+
+test('待打卡按距离置顶，已结束按完成时间倒序，更新定位不改变结束任务顺序', async t => {
+  let latitude = 0
+  const tasks = [
+    { id: 4, creator_id: 1, status: 'completed', latitude: 0, longitude: 0,
+      closed_at: '2026-01-02T08:00:00+08:00', created_at: '2026-01-02T00:00:00Z' },
+    { id: 3, creator_id: 1, status: 'open', latitude: 1, longitude: 0 },
+    { id: 2, creator_id: 1, status: 'completed', latitude: 2, longitude: 0,
+      closed_at: '2026-01-02T01:00:00Z', created_at: '2026-01-01T00:00:00Z' },
+    { id: 1, creator_id: 1, status: 'open', latitude: 0.01, longitude: 0 }
+  ]
+  const { loadPage, api } = fixture(t, { tasks, wx: {
+    getLocation: options => options.success({ latitude, longitude: 0, accuracy: 5 })
+  } })
+  await api.ensurePlayer()
+  const page = loadPage('tasks')
+  await page.onShow()
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [1, 3, 2, 4])
+  assert.equal(page.data.tasks[2].completedTimeText, api.formatTime(tasks[2].closed_at))
+  latitude = 1
+  await page.locate()
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [3, 1, 2, 4])
+  await page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [3, 1, 2, 4])
+})
+
+test('定位失败时仍将待打卡放在前面，已结束按完成时间排序', async t => {
+  const tasks = [
+    { id: 3, status: 'completed', latitude: 0, longitude: 0, closed_at: '2026-01-01T00:00:00Z' },
+    { id: 2, status: 'completed', latitude: 0, longitude: 0, closed_at: '2026-01-02T00:00:00Z' },
+    { id: 1, status: 'open', latitude: 1, longitude: 0 }
+  ]
+  const { loadPage } = fixture(t, { tasks, wx: { getLocation: options => options.fail({ errMsg: '定位失败' }) } })
+  const page = loadPage('tasks')
+  await page.onShow()
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [1, 2, 3])
+  assert.equal(page.data.hasLocation, false)
+})
+
+test('分批展示先排完待打卡，再显示按完成时间倒序的已结束任务', async t => {
+  const tasks = manyTasks(21).concat([
+    { id: 22, status: 'completed', latitude: 0, longitude: 0, closed_at: '2026-01-01T00:00:00Z' },
+    { id: 23, status: 'completed', latitude: 0, longitude: 0, closed_at: '2026-01-03T00:00:00Z' },
+    { id: 24, status: 'completed', latitude: 0, longitude: 0, closed_at: '2026-01-02T00:00:00Z' }
+  ])
+  const { loadPage } = fixture(t, { tasks })
+  const page = loadPage('tasks')
+  await page.onShow()
+  assert.equal(page.data.tasks.length, 20)
+  assert.equal(page.data.tasks.every(task => task.status === 'open'), true)
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 24)
+  assert.deepEqual(Array.from(page.data.tasks.slice(20), task => task.id), [21, 23, 24, 22])
+  assert.equal(page.data.hasMore, false)
+})
+
+test('微信登录请求提交临时凭证，不携带本机缓存会话', async t => {
+  const { api, calls } = fixture(t)
+  api.savePlayer({ id: 2, nickname: '缓存昵称', token: 'cached-token', identity_mode: 'wechat' })
+  const player = await api.ensurePlayer()
+  const login = calls.find(call => call.name === 'request' && call.options.url.endsWith('/login'))
+  assert.equal(login.options.header.Authorization, undefined)
+  assert.equal(player.identity_mode, 'wechat')
+  assert.equal(api.player().id, 1)
+})
+
+test('微信登录失败后重试使用新的原生登录凭证', async t => {
+  const { api, calls, wx } = fixture(t, { wx: { login: options => options.fail({ errMsg: 'login:fail' }) } })
+  api.savePlayer({ id: 2, token: 'cached-token', identity_mode: 'wechat' })
+  await assert.rejects(api.ensurePlayer(), error => error.errMsg === 'login:fail')
+  assert.equal(api.player().token, 'cached-token')
+  assert.equal(calls.some(call => call.name === 'request'), false)
+  wx.login = options => options.success({ code: 'new-native-code' })
+  await api.ensurePlayer()
+  const login = calls.find(call => call.name === 'request')
+  assert.equal(login.options.data.code, 'new-native-code')
+})
+
+test('缓存微信身份在新的运行周期也重新登录，原生空凭证不能发送到服务端', async t => {
+  const { api, calls, wx } = fixture(t, { wx: { login: options => options.success({}) } })
+  api.savePlayer({ id: 1, token: 'previous-token', identity_mode: 'wechat' })
+  await assert.rejects(api.ensurePlayer(), /未获取到微信登录凭证/)
+  assert.equal(calls.some(call => call.name === 'request'), false)
+  wx.login = options => options.success({ code: 'fresh-native-code' })
+  await api.ensurePlayer()
+  assert.equal(calls.find(call => call.name === 'request').options.data.code, 'fresh-native-code')
+})
+
+test('我发布的通过微信登录建立身份后再展示本人任务', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('tasks')
+  await page.loadTasks()
+  assert.equal(calls.some(call => call.name === 'login'), false)
+  await page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  assert.equal(calls.some(call => call.name === 'login'), true)
+  assert.equal(page.data.tasks[0].creator_id, 1)
+})
+
+test('点击结束录音时并行定位，录音停止后复用该次新定位上传', async t => {
+  const { loadPage, recorder, emit, wx, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  recorder.stop = () => {}
+  let locating
+  wx.getLocation = options => { calls.push({ name: 'finalLocation' }); locating = options }
+  await page.action()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(locating)
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+  locating.success({ latitude: 0, longitude: 0, accuracy: 5 })
+  emit('Stop', { tempFilePath: 'wxfile://recording.mp3', duration: 2000 })
+  await page._submission
+  assert.equal(calls.filter(call => call.name === 'finalLocation').length, 1)
+  assert.equal(page.data.success, true)
+})
+
+test('录音编码期间定位失败，停止录音后提示错误并阻止上传', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  wx.getLocation = options => options.fail({ errMsg: '定位失败' })
+  await page.action()
+  await page._submission
+  assert.equal(page.data.error, '定位失败')
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
 })

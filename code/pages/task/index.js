@@ -3,7 +3,7 @@ const api = require('../../utils/api')
 const { assessLocation } = require('../../utils/location')
 Page({
   data: { task: null, markers: [], records: [], loading: false, error: '', phase: 'idle',
-    statusText: '', seconds: 0, distanceText: '', success: false, completedAt: '', isDevtools: false },
+    statusText: '', seconds: 0, distanceText: '', success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false },
   onLoad(options) {
     this._taskId = Number(options.id)
     this._visible = true
@@ -36,9 +36,13 @@ Page({
     const request = ++this._load
     this.setData({ loading: true, error: '' })
     try {
+      await api.ensurePlayer()
+      if (!this._visible || request !== this._load) return
       const result = await api.request('/tasks/' + this._taskId)
       if (!this._visible || request !== this._load) return
-      this.setData({ task: result.task,
+      const player = api.player()
+      this.setData({ task: result.task, distanceText: '',
+        canEdit: !!(player && player.id === result.task.creator_id && result.task.status === 'open'),
         records: result.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) })),
         markers: [{ id: result.task.id, latitude: result.task.latitude, longitude: result.task.longitude, width: 30, height: 45 }] })
       if (result.task.status === 'completed') this.setData({ phase: 'completed' })
@@ -57,9 +61,11 @@ Page({
   },
   async action() {
     if (this.data.phase === 'recording') {
+      this._submittedAt = Date.now()
       this.clearTimer()
       this._stopping = true
       this.setData({ phase: 'submitting', statusText: '正在生成录音' })
+      this._positionAtStop = api.location().then(position => ({ position }), error => ({ error }))
       this._recorder.stop()
       return
     }
@@ -79,7 +85,11 @@ Page({
       if (api.getRecorderOwner()) throw new Error('上一段录音正在停止，请稍后重试')
       this._discard = false
       this._stopping = false
-      api.startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 48000, format: 'mp3' })
+      this._recordingVersion = this.data.task.version
+      this._positionAtStop = null
+      this._submittedAt = null
+      this.setData({ elapsedText: '' })
+      api.startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' })
     } catch (error) {
       api.releaseRecorder(this)
       if (current()) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error) })
@@ -98,6 +108,7 @@ Page({
     this.clearTimer()
     this._stopping = false
     if (this._discard || !this._visible) return
+    if (this._submittedAt === null) this._submittedAt = Date.now()
     this._submission = this.submitRecording(result)
   },
   onRecordError(error) {
@@ -123,24 +134,33 @@ Page({
     this.setData({ phase: 'submitting', error: '', statusText: '正在检查录音和位置' })
     try {
       if (!result.tempFilePath || !Number.isFinite(result.duration) || result.duration <= 0) throw new Error('录音为空，请重新念咒')
-      await new Promise((resolve, reject) => wx.getFileSystemManager().stat({ path: result.tempFilePath,
-        success: ({ stats }) => stats.isFile() && stats.size > 0 ? resolve() : reject(new Error('录音文件为空，请重录')), fail: reject }))
+      const [location] = await Promise.all([
+        this._positionAtStop || api.location().then(position => ({ position }), error => ({ error })),
+        new Promise((resolve, reject) => wx.getFileSystemManager().stat({ path: result.tempFilePath,
+          success: ({ stats }) => stats.isFile() && stats.size > 0 ? resolve() : reject(new Error('录音文件为空，请重录')), fail: reject }))
+      ])
       if (!current()) return
-      const position = await api.location()
-      if (!current()) return
+      if (location.error) throw location.error
+      const position = location.position
       this.checkPosition(position)
       this.setData({ statusText: '正在识别咒语' })
-      const response = await api.upload(this._taskId, result.tempFilePath, position)
+      const response = await api.upload(this._taskId, result.tempFilePath, position, this._recordingVersion)
       if (!current()) return
-      this.setData({ task: response.task, phase: 'completed', success: true, statusText: '打卡成功',
-        completedAt: api.formatTime(response.record.created_at) })
+      this.setData({ task: response.task, phase: 'completed', success: true, statusText: '打卡成功', canEdit: false,
+        completedAt: api.formatTime(response.record.created_at),
+        elapsedText: ((Date.now() - this._submittedAt) / 1000).toFixed(1) + ' 秒',
+        records: response.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) })) })
       wx.showToast({ title: '打卡成功', icon: 'success' })
-      await this.loadTask()
     } catch (error) {
       if (!current()) return
       if (error.statusCode === 409) await this.loadTask()
       if (current()) this.setData({ phase: this.data.task.status === 'completed' ? 'completed' : 'idle',
         statusText: '', error: api.errorText(error) })
+    }
+  },
+  editTask() {
+    if (this.data.canEdit && this.data.phase === 'idle' && !this.data.loading) {
+      wx.navigateTo({ url: '/pages/create/index?id=' + this._taskId })
     }
   },
   openLocation() {
