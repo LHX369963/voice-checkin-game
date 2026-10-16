@@ -97,10 +97,18 @@ function upload(taskId, filePath, position, version) {
     formData: { version: String(version), latitude: String(position.latitude), longitude: String(position.longitude),
       accuracy: String(position.horizontalAccuracy > 0 ? position.horizontalAccuracy : position.accuracy) } })
 }
+function uploadAvatar(filePath) {
+  const current = player()
+  return call('uploadFile', { url: SERVICE_URL + '/api/me/avatar', filePath, name: 'file',
+    header: { Authorization: 'Bearer ' + current.token } })
+}
+function taskView(task) {
+  return { ...task, creatorAvatarSrc: task.creator_avatar_url ? SERVICE_URL + task.creator_avatar_url : '' }
+}
 function formatTime(value) {
   const date = new Date(value)
   return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
 }
 module.exports = { SERVICE_URL, errorText, invoke, player, savePlayer, ensurePlayer,
-  request, authorize, location, chooseLocation, upload, formatTime,
+  request, authorize, location, chooseLocation, upload, uploadAvatar, taskView, formatTime,
   getRecorder, getRecorderOwner, startRecorder, releaseRecorder }

@@ -21,7 +21,11 @@
     <view class="row"><view class="title">{{item.place_name}}</view><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.status === 'open' ? '待打卡' : '已结束'}}</text></view>
     <view class="hint">{{item.address}}</view><view>咒语：{{item.spell}}</view>
     <view class="hint" wx:if="{{item.distanceText}}">距你 {{item.distanceText}}</view>
-    <view class="hint">{{item.creator_name}} 发布 · {{item.timeText}}</view>
+    <view class="hint publisher">
+      <image wx:if="{{item.creatorAvatarSrc}}" class="publisher-avatar" src="{{item.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" />
+      <view wx:else class="publisher-avatar publisher-placeholder">头像</view>
+      <view>{{item.creator_name}} 发布 · {{item.timeText}}</view>
+    </view>
     <view class="success" wx:if="{{item.winner_name}}">{{item.winner_name}} 已完成 · {{item.completedTimeText}}</view>
   </view>
   <view class="hint list-footer" wx:if="{{tasks.length && !loading}}">{{hasMore ? '继续上滑查看更多任务' : '已显示全部任务 · ' + totalCount + ' 项'}}</view>

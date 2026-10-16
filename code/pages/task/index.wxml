@@ -4,7 +4,11 @@
   <view wx:if="{{task}}">
     <view class="card">
       <view class="row"><view class="title">{{task.place_name}}</view><text class="badge {{task.status === 'open' ? 'active' : ''}}">{{task.status === 'open' ? '待打卡' : '已结束'}}</text></view>
-      <view class="hint">{{task.creator_name}} 发布 · 公开任务</view>
+      <view class="hint publisher">
+        <image wx:if="{{task.creatorAvatarSrc}}" class="publisher-avatar" src="{{task.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" />
+        <view wx:else class="publisher-avatar publisher-placeholder">头像</view>
+        <view>{{task.creator_name}} 发布 · 公开任务</view>
+      </view>
       <map class="map" latitude="{{task.latitude}}" longitude="{{task.longitude}}" scale="17" markers="{{markers}}" />
       <view class="hint">{{task.address}}</view>
       <view class="toolbar">

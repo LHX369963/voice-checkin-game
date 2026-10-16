@@ -4,9 +4,16 @@
   <view class="hint" wx:if="{{loading}}">正在读取玩家信息…</view>
   <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadProfile">重试</button></view>
   <view class="card" wx:if="{{player}}">
-    <view class="hint">玩家编号 #{{player.id}}</view>
-    <input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading}}" placeholder="给自己起个昵称" />
-    <button size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || !nickname}}">保存昵称</button>
+    <view class="profile-heading">
+      <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar"
+        disabled="{{avatarSaving || saving || loading}}" aria-label="更换头像">
+        <image wx:if="{{avatarSrc}}" class="avatar-image" src="{{avatarSrc}}" mode="aspectFill" />
+        <view wx:else class="avatar-placeholder">头像</view>
+      </button>
+      <view><view class="hint">玩家编号 #{{player.id}}</view><view class="hint">{{avatarSaving ? '正在保存头像…' : '点击头像更换'}}</view></view>
+    </view>
+    <input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading || avatarSaving}}" placeholder="给自己起个昵称" />
+    <button size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || avatarSaving || !nickname}}">保存昵称</button>
     <view class="row profile-counts"><view>已发布 {{player.published_count}}</view><view>已打卡 {{player.completed_count}}</view></view>
     <view class="hint">任务和打卡记录随微信账号保留。</view>
   </view>

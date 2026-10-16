@@ -27,7 +27,7 @@ Page({
       if (!this._visible || request !== this._load) return
       const { tasks } = await api.request('/tasks')
       if (!this._visible || request !== this._load) return
-      this.setData({ allTasks: tasks.map(task => ({ ...task, timeText: api.formatTime(task.created_at),
+      this.setData({ allTasks: tasks.map(task => ({ ...api.taskView(task), timeText: api.formatTime(task.created_at),
         completedTimeText: task.status === 'completed' ? api.formatTime(task.closed_at) : '' })) })
       this.applyFilter()
     } catch (error) {
