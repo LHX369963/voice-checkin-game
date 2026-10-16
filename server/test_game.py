@@ -2,11 +2,13 @@
 """运行：python -B -m unittest test_game；数据库使用内存。"""
 import sqlite3
 import unittest
+from io import BytesIO
 from unittest.mock import patch
 
 import httpx
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from PIL import Image
 
 import game
 
@@ -42,6 +44,14 @@ class GameTests(unittest.TestCase):
                                 data={"latitude": "0", "longitude": "0", "accuracy": "5", "version": self.task["version"], **position},
                                 files={"file": ("recording.mp3", b"audio", "audio/mpeg")})
 
+    def avatar(self, color="red", header=None, raw=None, **data):
+        if raw is None:
+            output = BytesIO()
+            Image.new("RGB", (12, 12), color).save(output, format="PNG")
+            raw = output.getvalue()
+        return self.client.post("/api/me/avatar", headers=header or self.header, data=data,
+                                files={"file": ("avatar.png", raw, "image/png")})
+
     def test_public_listing_needs_no_player(self):
         response = self.client.get("/api/tasks")
         self.assertEqual(response.status_code, 200)
@@ -49,6 +59,7 @@ class GameTests(unittest.TestCase):
         self.assertEqual(task["status"], "open")
         self.assertNotIn("token", str(task))
         self.assertNotIn("assignee", task)
+        self.assertEqual(task["creator_avatar_url"], "")
 
     def test_creation_and_identity_require_bearer(self):
         self.assertEqual(self.client.post("/api/tasks", json=self.body).status_code, 401)
@@ -63,6 +74,124 @@ class GameTests(unittest.TestCase):
         self.assertEqual(response.json()["nickname"], "新昵称")
         task = self.client.get("/api/tasks").json()["tasks"][0]
         self.assertEqual(task["creator_name"], "新昵称")
+
+    def test_avatar_uses_authenticated_player_and_public_image(self):
+        response = self.avatar(player_id=self.bob["id"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], self.alice["id"])
+        url = response.json()["avatar_url"]
+        self.assertEqual(url, f"/api/players/{self.alice['id']}/avatar?version=1")
+        image_response = self.client.get(url)
+        self.assertEqual(image_response.status_code, 200)
+        self.assertEqual(image_response.headers["content-type"], "image/jpeg")
+        self.assertEqual(image_response.headers["cache-control"], "no-store")
+        self.assertEqual(image_response.headers["x-content-type-options"], "nosniff")
+        with Image.open(BytesIO(image_response.content)) as image:
+            self.assertEqual(image.size, (12, 12))
+            self.assertEqual(image.format, "JPEG")
+        self.assertEqual(self.client.get(f"/api/players/{self.bob['id']}/avatar").status_code, 404)
+        me = self.client.get("/api/me", headers=self.header).json()
+        self.assertEqual(me["avatar_url"], url)
+        self.assertNotIn("image", me)
+        self.assertNotIn("openid", me)
+
+    def test_avatar_replacement_keeps_one_image_and_changes_display_version(self):
+        first = self.avatar().json()["avatar_url"]
+        previous = self.client.get(first).content
+        second = self.avatar(color="blue").json()["avatar_url"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(second.split("?")[0], first.split("?")[0])
+        current = self.client.get(second).content
+        self.assertNotEqual(current, previous)
+        self.assertEqual(self.client.get(first).content, current)
+        with game.database() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM avatars").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT version FROM avatars").fetchone()[0], 2)
+
+    def test_avatar_persists_after_login_and_initialization(self):
+        url = self.avatar().json()["avatar_url"]
+        game.init_database()
+        again = self.client.post("/api/login", json={"code": "alice"}).json()
+        me = self.client.get("/api/me", headers={"Authorization": "Bearer " + again["token"]}).json()
+        self.assertEqual(me["avatar_url"], url)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.patch("/api/me", headers=self.header, json={"nickname": "新昵称"})
+        self.assertEqual(self.client.get("/api/me", headers=self.header).json()["avatar_url"], url)
+
+    def test_avatar_requires_login_and_cannot_write_another_players_image(self):
+        self.assertEqual(self.avatar(header={"Authorization": "Bearer invalid"}).status_code, 401)
+        self.assertEqual(self.client.post("/api/me/avatar", files={"file": ("avatar.jpg", b"image")}).status_code, 401)
+        self.assertEqual(self.client.post(f"/api/players/{self.bob['id']}/avatar", headers=self.header,
+                                          files={"file": ("avatar.jpg", b"image")}).status_code, 405)
+        with game.database() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM avatars").fetchone()[0], 0)
+
+    def test_bad_avatar_keeps_existing_image(self):
+        url = self.avatar().json()["avatar_url"]
+        previous = self.client.get(url).content
+        for raw in (b"", b"not-an-image", b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+                    b"\x89PNG\r\n\x1a\ntruncated"):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.avatar(raw=raw).status_code, 400)
+                self.assertEqual(self.client.get(url).content, previous)
+                self.assertEqual(self.client.get("/api/me", headers=self.header).json()["avatar_url"], url)
+
+    def test_avatar_size_limit(self):
+        self.assertEqual(self.avatar(raw=b"x" * (game.MAX_UPLOAD_BYTES + 1)).status_code, 413)
+        with game.database() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM avatars").fetchone()[0], 0)
+
+    def test_avatar_strips_original_photo_metadata(self):
+        image = Image.new("RGB", (12, 12), "red")
+        exif = Image.Exif()
+        exif[270] = "private photo description"
+        output = BytesIO()
+        image.save(output, format="JPEG", exif=exif)
+        response = self.avatar(raw=output.getvalue())
+        self.assertEqual(response.status_code, 200)
+        with Image.open(BytesIO(self.client.get(response.json()["avatar_url"]).content)) as stored:
+            self.assertFalse(stored.getexif())
+
+    def test_missing_avatar_uses_empty_url(self):
+        self.assertEqual(self.client.get("/api/me", headers=self.header).json()["avatar_url"], "")
+        self.assertEqual(self.client.get("/api/players/999/avatar").status_code, 404)
+
+    def test_creator_avatar_is_available_in_all_task_responses(self):
+        url = self.avatar().json()["avatar_url"]
+        listed = self.client.get("/api/tasks").json()["tasks"][0]
+        detail = self.client.get(f"/api/tasks/{self.task['id']}").json()["task"]
+        created = self.client.post("/api/tasks", json=self.body, headers=self.header).json()
+        edited = self.edit(spell="一路顺风").json()
+        for task in (listed, detail, created, edited):
+            with self.subTest(task=task["id"]):
+                self.assertEqual(task["creator_avatar_url"], url)
+                self.assertNotIn("image", task)
+                self.assertNotIn("openid", task)
+                self.assertNotIn("token", task)
+        self.avatar(color="blue", header=self.bob_header)
+        self.assertEqual(self.client.get(f"/api/tasks/{self.task['id']}").json()["task"]["creator_avatar_url"], url)
+
+    def test_avatar_change_updates_open_and_completed_tasks_without_changing_task_state(self):
+        first = self.avatar().json()["avatar_url"]
+        other = self.client.post("/api/tasks", json=self.body, headers=self.header).json()
+        game.complete_task(self.task, self.bob, "芝麻开门", "一致")
+        completed = game.find_task(self.task["id"])
+        second = self.avatar(color="blue").json()["avatar_url"]
+        self.assertNotEqual(first, second)
+        tasks = self.client.get("/api/tasks").json()["tasks"]
+        self.assertEqual({task["id"] for task in tasks}, {self.task["id"], other["id"]})
+        for task in tasks:
+            self.assertEqual(task["creator_avatar_url"], second)
+            self.assertEqual(task["version"], 1)
+        self.assertEqual(game.find_task(self.task["id"])["closed_at"], completed["closed_at"])
+        self.assertEqual(game.find_task(other["id"])["status"], "open")
+
+    def test_successful_checkin_keeps_creator_avatar_in_response(self):
+        url = self.avatar().json()["avatar_url"]
+        with patch.object(game, "verify_audio", return_value=("芝麻开门", "一致")):
+            response = self.checkin()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["task"]["creator_avatar_url"], url)
 
     def test_invalid_tasks_rejected(self):
         for change in ({"spell": " "}, {"spell": "字" * 21}, {"latitude": 91},
@@ -163,7 +292,7 @@ class GameTests(unittest.TestCase):
         self.assertEqual(detail["records"][0]["task_id"], other["id"])
 
     def test_request_size_limit(self):
-        response = self.client.post("/api/login", content=b"x" * (game.MAX_AUDIO_BYTES + 1))
+        response = self.client.post("/api/login", content=b"x" * (game.MAX_UPLOAD_BYTES + 1))
         self.assertEqual(response.status_code, 413)
 
     def test_game_does_not_accept_rule_fallback(self):

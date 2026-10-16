@@ -24,7 +24,11 @@
   <view class="card selected-task" wx:if="{{selected}}">
     <view class="hint" wx:if="{{recommended}}">离你最近的待打卡任务 · 直线距离</view>
     <view class="row"><view class="title">{{selected.place_name}}</view><text class="badge {{selected.status === 'open' ? 'active' : ''}}">{{selected.status === 'open' ? '待打卡' : '已结束'}}</text></view>
-    <view class="hint">{{selected.creator_name}} 发布<text wx:if="{{selected.distanceText}}"> · 距你 {{selected.distanceText}}</text></view>
+    <view class="hint publisher">
+      <image wx:if="{{selected.creatorAvatarSrc}}" class="publisher-avatar" src="{{selected.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" />
+      <view wx:else class="publisher-avatar publisher-placeholder">头像</view>
+      <view>{{selected.creator_name}} 发布<text wx:if="{{selected.distanceText}}"> · 距你 {{selected.distanceText}}</text></view>
+    </view>
     <view wx:if="{{selected.status === 'completed'}}" class="hint">{{selected.winner_name}} 已完成这项任务</view>
     <button type="primary" bindtap="openTask">{{selected.status === 'open' ? '查看并打卡' : '查看地点记录'}}</button>
   </view>

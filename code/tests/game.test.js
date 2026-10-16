@@ -52,6 +52,12 @@ function fixture(t, overrides = {}) {
     },
     uploadFile(options) {
       calls.push({ name: 'uploadFile', options })
+      if (options.url.endsWith('/me/avatar')) {
+        const result = { id: player.id, avatar_url: '/api/players/' + player.id + '/avatar?version=1' }
+        player.avatar_url = result.avatar_url
+        options.success({ statusCode: 200, data: JSON.stringify(result) })
+        return
+      }
       task = { ...task, status: 'completed', winner_name: '甲', winner_id: 1 }
       options.success({ statusCode: 200, data: JSON.stringify({ task, record: { id: 1, created_at: '2026-01-01T00:00:00Z' },
         records: [{ id: 1, task_id: task.id, nickname: '甲', spell: task.spell, created_at: '2026-01-01T00:00:00Z' }] }) })
@@ -321,6 +327,166 @@ test('我的页面修改昵称并更新本机玩家信息', async t => {
   page.onNicknameInput({ detail: { value: '新昵称' } })
   await page.saveNickname()
   assert.equal(api.player().nickname, '新昵称')
+})
+
+test('我的页面使用微信原生头像选择组件', () => {
+  const markup = fs.readFileSync(path.join(__dirname, '../pages/profile/index.wxml'), 'utf8')
+  assert.match(markup, /open-type="chooseAvatar"/)
+  assert.match(markup, /bindchooseavatar="onChooseAvatar"/)
+  assert.match(markup, /mode="aspectFill"/)
+})
+
+test('首页、公开及个人任务列表、详情展示发布者头像', async t => {
+  const avatar = '/api/players/1/avatar?version=2'
+  const { loadPage, api } = fixture(t, { task: { creator_avatar_url: avatar } })
+  const home = loadPage('index')
+  await home.loadTasks()
+  const tasks = loadPage('tasks')
+  await tasks.loadTasks()
+  const detail = loadPage('task', { id: '1' })
+  await detail.loadTask()
+  for (const task of [home.data.selected, tasks.data.tasks[0], detail.data.task]) {
+    assert.equal(task.creatorAvatarSrc, api.SERVICE_URL + avatar)
+    assert.equal(task.creator_name, '甲')
+  }
+  await tasks.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  assert.equal(tasks.data.tasks[0].creatorAvatarSrc, api.SERVICE_URL + avatar)
+  for (const name of ['index', 'tasks', 'task']) {
+    const markup = fs.readFileSync(path.join(__dirname, '../pages/' + name + '/index.wxml'), 'utf8')
+    assert.match(markup, /<image[^>]+class="publisher-avatar"[^>]+mode="aspectFill"/)
+    assert.match(markup, /wx:else class="publisher-avatar publisher-placeholder"/)
+  }
+})
+
+test('发布者未设置头像时保留任务资料并使用空图片地址', async t => {
+  const { loadPage, api } = fixture(t, { task: { creator_avatar_url: '' } })
+  const home = loadPage('index')
+  await home.loadTasks()
+  assert.equal(home.data.selected.creatorAvatarSrc, '')
+  assert.equal(home.data.selected.creator_name, '甲')
+  const source = { id: 1, creator_avatar_url: '/api/players/1/avatar?version=1' }
+  const formatted = api.taskView(source)
+  assert.notEqual(formatted, source)
+  assert.equal(source.creatorAvatarSrc, undefined)
+})
+
+test('打卡成功更新任务后保留发布者头像，不增加任务请求', async t => {
+  const avatar = '/api/players/1/avatar?version=2'
+  const { loadPage, api, calls } = fixture(t, { task: { creator_avatar_url: avatar } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  await page.action()
+  await page._submission
+  assert.equal(page.data.task.creatorAvatarSrc, api.SERVICE_URL + avatar)
+  assert.equal(page.data.phase, 'completed')
+  assert.equal(calls.filter(call => call.name === 'request' && call.options.url.endsWith('/tasks/1')).length, 1)
+})
+
+test('原生选头像后上传并保存，更新头像地址且保留昵称和登录凭证', async t => {
+  const { loadPage, calls, api } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  await page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://avatar.jpg' } })
+  const upload = calls.find(call => call.name === 'uploadFile')
+  assert.equal(upload.options.url, api.SERVICE_URL + '/api/me/avatar')
+  assert.equal(upload.options.name, 'file')
+  assert.equal(upload.options.filePath, 'wxfile://avatar.jpg')
+  assert.equal(upload.options.header.Authorization, 'Bearer test-player-token')
+  assert.equal(page.data.avatarSrc, api.SERVICE_URL + '/api/players/1/avatar?version=1')
+  assert.equal(api.player().nickname, '甲')
+  assert.equal(api.player().token, 'test-player-token')
+  assert.equal(api.player().avatar_url, page.data.player.avatar_url)
+  assert.equal(page.data.avatarSaving, false)
+  page.onNicknameInput({ detail: { value: '新昵称' } })
+  await page.saveNickname()
+  assert.equal(api.player().avatar_url, '/api/players/1/avatar?version=1')
+})
+
+test('个人资料重新读取服务端保存的头像', async t => {
+  const { loadPage } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  await page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://avatar.jpg' } })
+  const avatar = page.data.avatarSrc
+  const reopened = loadPage('profile')
+  await reopened.loadProfile()
+  assert.equal(reopened.data.avatarSrc, avatar)
+})
+
+test('取消头像选择不上传、不修改已有资料', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  await page.onChooseAvatar({ detail: {} })
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+  assert.equal(page.data.error, '')
+})
+
+test('头像上传失败保留已有头像并提示服务端错误', async t => {
+  const { loadPage, wx } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  await page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://avatar.jpg' } })
+  const original = page.data.avatarSrc
+  wx.uploadFile = options => options.success({ statusCode: 400, data: JSON.stringify({ detail: '头像图片无效' }) })
+  await page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://invalid.jpg' } })
+  assert.equal(page.data.avatarSrc, original)
+  assert.equal(page.data.error, '头像图片无效')
+  assert.equal(page.data.avatarSaving, false)
+})
+
+test('头像上传期间禁止重复上传、昵称保存和资料刷新，原生选择返回时不丢失结果', async t => {
+  let pending
+  const { loadPage, calls, wx } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  const upload = wx.uploadFile
+  wx.uploadFile = options => { pending = options }
+  const saving = page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://avatar.jpg' } })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.data.avatarSaving, true)
+  await page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://other.jpg' } })
+  await page.saveNickname()
+  page.onHide()
+  page.onShow()
+  assert.equal(page.data.avatarSaving, true)
+  upload(pending)
+  await saving
+  assert.equal(page.data.avatarSaving, false)
+  assert.match(page.data.avatarSrc, /avatar\?version=1$/)
+  assert.equal(calls.filter(call => call.name === 'uploadFile').length, 1)
+  assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'PATCH'), false)
+})
+
+test('头像上传完成后，较早的资料响应不会覆盖头像', async t => {
+  let pending
+  const { loadPage, wx } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  const request = wx.request
+  wx.request = options => { if (options.url.endsWith('/me')) pending = options; else request(options) }
+  const loading = page.loadProfile()
+  await new Promise(resolve => setImmediate(resolve))
+  await page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://avatar.jpg' } })
+  pending.success({ statusCode: 200, data: { id: 1, nickname: '甲', avatar_url: '', records: [] } })
+  await loading
+  assert.match(page.data.avatarSrc, /avatar\?version=1$/)
+  assert.equal(page.data.loading, false)
+})
+
+test('头像上传期间卸载页面，延迟响应不会更新已卸载页面', async t => {
+  let pending
+  const { loadPage, wx } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  const upload = wx.uploadFile
+  wx.uploadFile = options => { pending = options }
+  const saving = page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://avatar.jpg' } })
+  await new Promise(resolve => setImmediate(resolve))
+  page.onUnload()
+  upload(pending)
+  await saving
 })
 
 test('首页推荐最近的待打卡任务，距离更近的已结束任务不占推荐', async t => {

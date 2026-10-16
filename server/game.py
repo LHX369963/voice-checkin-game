@@ -5,8 +5,10 @@ import logging
 import math
 import os
 import sqlite3
+import warnings
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
@@ -16,12 +18,13 @@ import httpx
 from fastapi import FastAPI, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 DATABASE = os.getenv("GAME_DATABASE", "/opt/voice-checkin-game/data/game.sqlite")
 SPEECH_URL = os.getenv("SPEECH_URL", "http://127.0.0.1:18181").rstrip("/")
 WECHAT_APP_ID = os.getenv("WECHAT_APP_ID", "")
 WECHAT_APP_SECRET = os.getenv("WECHAT_APP_SECRET", "")
-MAX_AUDIO_BYTES = 2 * 1024 * 1024
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 _wechat_access_token = ""
 _wechat_token_expires_at = 0
 _wechat_token_lock = Lock()
@@ -52,6 +55,11 @@ def init_database():
                 nickname TEXT NOT NULL,
                 token TEXT NOT NULL UNIQUE,
                 openid TEXT NOT NULL UNIQUE
+            );
+            CREATE TABLE IF NOT EXISTS avatars (
+                player_id INTEGER PRIMARY KEY REFERENCES players(id),
+                image BLOB NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1
             );
             CREATE TABLE IF NOT EXISTS tasks (
                 id INTEGER PRIMARY KEY,
@@ -90,7 +98,7 @@ async def limit_body(request: Request, call_next):
     length = request.headers.get("content-length", "0")
     if not length.isdecimal():
         return JSONResponse(status_code=400, content={"detail": "请求长度无效"})
-    if int(length) > MAX_AUDIO_BYTES:
+    if int(length) > MAX_UPLOAD_BYTES:
         return JSONResponse(status_code=413, content={"detail": "请求超过 2 MB 限制"})
     started = perf_counter()
     response = await call_next(request)
@@ -145,8 +153,9 @@ class TaskUpdate(TaskInput):
 
 TASK_SELECT = """
     SELECT t.*, p.nickname AS creator_name, c.player_id AS winner_id,
-           w.nickname AS winner_name
+           w.nickname AS winner_name, a.version AS creator_avatar_version
     FROM tasks t JOIN players p ON p.id = t.creator_id
+    LEFT JOIN avatars a ON a.player_id = t.creator_id
     LEFT JOIN checkins c ON c.task_id = t.id
     LEFT JOIN players w ON w.id = c.player_id
 """
@@ -154,6 +163,7 @@ TASK_SELECT = """
 
 def task_value(row):
     return {"id": row["id"], "creator_id": row["creator_id"], "creator_name": row["creator_name"],
+            "creator_avatar_url": avatar_url(row["creator_id"], row["creator_avatar_version"]) if row["creator_avatar_version"] else "",
             "place_name": row["place_name"], "address": row["address"],
             "latitude": row["latitude"], "longitude": row["longitude"], "spell": row["spell"],
             "created_at": row["created_at"], "closed_at": row["closed_at"], "version": row["version"],
@@ -293,14 +303,61 @@ def login(body: LoginInput):
 @app.get("/api/me")
 def me(player=Depends(current_player)):
     with database() as db:
+        avatar = db.execute("SELECT version FROM avatars WHERE player_id = ?", (player["id"],)).fetchone()
         published = db.execute("SELECT COUNT(*) FROM tasks WHERE creator_id = ?", (player["id"],)).fetchone()[0]
         records = db.execute("""
             SELECT c.id, c.task_id, t.place_name, t.spell, c.created_at
             FROM checkins c JOIN tasks t ON t.id = c.task_id
             WHERE c.player_id = ? ORDER BY c.id DESC
         """, (player["id"],)).fetchall()
-    return {**player, "published_count": published, "completed_count": len(records),
+    return {**player, "avatar_url": avatar_url(player["id"], avatar["version"]) if avatar else "",
+            "published_count": published, "completed_count": len(records),
             "records": [dict(row) for row in records]}
+
+
+def avatar_url(player_id, version):
+    return f"/api/players/{player_id}/avatar?version={version}"
+
+
+def avatar_image(raw):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as image:
+                image.load()
+                image = ImageOps.exif_transpose(image)
+                output = BytesIO()
+                image.convert("RGB").save(output, format="JPEG")
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+        raise HTTPException(400, "头像图片无效，请重新选择 JPG、PNG 或 WebP 图片") from None
+    return output.getvalue()
+
+
+@app.post("/api/me/avatar")
+def upload_avatar(file: UploadFile = File(...), player=Depends(current_player)):
+    raw = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "头像图片超过 2 MB 限制")
+    image = avatar_image(raw)
+    if len(image) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "头像图片超过 2 MB 限制")
+    with database() as db:
+        avatar = db.execute("""
+            INSERT INTO avatars(player_id, image) VALUES (?, ?)
+            ON CONFLICT(player_id) DO UPDATE SET image = excluded.image, version = avatars.version + 1
+            RETURNING version
+        """, (player["id"], image)).fetchone()
+    return {"id": player["id"], "avatar_url": avatar_url(player["id"], avatar["version"])}
+
+
+@app.get("/api/players/{player_id}/avatar")
+def player_avatar(player_id: int):
+    with database() as db:
+        avatar = db.execute("SELECT image FROM avatars WHERE player_id = ?", (player_id,)).fetchone()
+    if avatar is None:
+        raise HTTPException(404, "玩家尚未设置头像")
+    return Response(content=avatar["image"], media_type="image/jpeg",
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @app.patch("/api/me")
@@ -416,8 +473,8 @@ def checkin(task_id: int, response: Response, file: UploadFile = File(...), lati
     if task["version"] != version:
         raise HTTPException(409, "任务已更新，请刷新后再打卡")
     assess_position(latitude, longitude, accuracy, task)
-    raw = file.file.read(MAX_AUDIO_BYTES + 1)
-    if not raw or len(raw) > MAX_AUDIO_BYTES:
+    raw = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if not raw or len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "录音为空或过大，请重新录制")
     started = perf_counter()
     transcript, reason = verify_audio(raw, task["spell"])

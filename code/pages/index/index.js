@@ -20,7 +20,7 @@ Page({
     try {
       const { tasks } = await api.request('/tasks')
       if (!this._visible || request !== this._load) return
-      this._tasks = tasks
+      this._tasks = tasks.map(api.taskView)
       this.applyTasks()
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })

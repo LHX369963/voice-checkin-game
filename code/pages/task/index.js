@@ -41,7 +41,7 @@ Page({
       const result = await api.request('/tasks/' + this._taskId)
       if (!this._visible || request !== this._load) return
       const player = api.player()
-      this.setData({ task: result.task, distanceText: '',
+      this.setData({ task: api.taskView(result.task), distanceText: '',
         canEdit: !!(player && player.id === result.task.creator_id && result.task.status === 'open'),
         records: result.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) })),
         markers: [{ id: result.task.id, latitude: result.task.latitude, longitude: result.task.longitude, width: 30, height: 45 }] })
@@ -146,7 +146,7 @@ Page({
       this.setData({ statusText: '正在识别咒语' })
       const response = await api.upload(this._taskId, result.tempFilePath, position, this._recordingVersion)
       if (!current()) return
-      this.setData({ task: response.task, phase: 'completed', success: true, statusText: '打卡成功', canEdit: false,
+      this.setData({ task: api.taskView(response.task), phase: 'completed', success: true, statusText: '打卡成功', canEdit: false,
         completedAt: api.formatTime(response.record.created_at),
         elapsedText: ((Date.now() - this._submittedAt) / 1000).toFixed(1) + ' 秒',
         records: response.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) })) })

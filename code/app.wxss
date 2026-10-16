@@ -23,3 +23,6 @@ page {
 .record { padding: 20rpx 0; border-bottom: 1rpx solid #eee; }
 .record:last-child { border-bottom: 0; }
 .success { color: #07883e; }
+.publisher { display: flex; align-items: center; gap: 12rpx; }
+.publisher-avatar { width: 56rpx; height: 56rpx; border-radius: 50%; flex-shrink: 0; }
+.publisher-placeholder { display: flex; align-items: center; justify-content: center; background: #eee; font-size: 20rpx; }
