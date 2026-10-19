@@ -1,23 +1,35 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page">
-  <!-- 创建与编辑共用选点及咒语表单，editing 决定提交方式和按钮文字。 -->
+  <view class="page-intro"><view class="title">{{editing ? '编辑声控挑战' : '留下一场声控挑战'}}</view><view class="hint">选好地点，写下咒语，邀请大家前来打卡。</view></view>
   <view class="hint" wx:if="{{loading}}">正在加载任务…</view>
   <view class="card">
-    <view class="title">选一个地点</view>
-    <map wx:if="{{place}}" class="map" latitude="{{place.latitude}}" longitude="{{place.longitude}}"
-      scale="17" markers="{{markers}}" bindtap="choosePlace" />
-    <view class="detail" wx:if="{{place}}"><view>{{place.name}}</view><view class="hint">{{place.address}}</view></view>
-    <button bindtap="choosePlace" loading="{{choosing}}" disabled="{{choosing || publishing || !loaded}}">{{place ? '更换地点' : '在微信地图中选点'}}</button>
+    <view class="section-heading"><view class="title">任务地点</view><button size="mini" class="toolbar-button" bindtap="choosePlace" loading="{{choosing}}" disabled="{{choosing || publishing || !loaded}}">{{place ? '更换' : '选择地点'}}</button></view>
+    <map wx:if="{{place}}" class="map place-preview" latitude="{{place.latitude}}" longitude="{{place.longitude}}" scale="17" markers="{{markers}}" bindtap="choosePlace" />
+    <view wx:if="{{place}}" class="detail"><view>{{place.name}}</view><view class="hint">{{place.address}}</view></view>
+    <view wx:else class="hint">通过微信地图选择大家需要到达的位置。</view>
   </view>
   <view class="card">
-    <view class="title">留下一句咒语</view>
+    <view class="title">打卡咒语</view>
     <input class="input" value="{{spell}}" bindinput="onSpellInput" maxlength="20" disabled="{{publishing || !loaded}}" placeholder="例如：芝麻开门" />
-    <view class="hint">{{spell.length}} / 20 字</view>
-    <view class="hint">咒语发布及修改时需通过微信内容安全检测。</view>
-    <view class="hint">任务公开展示，任意玩家均可挑战。第一位玩家成功打卡后，任务结束。</view>
+    <view class="hint input-caption">填写可以朗读的文字 <text>{{spell.length}} / 20</text></view>
   </view>
+  <view class="card">
+    <view class="title">完成名额</view>
+    <view class="setting-row"><view>允许成功打卡</view><view class="number-field"><input type="number" value="{{maxSuccessCount}}" bindinput="onCountInput" disabled="{{publishing || !loaded}}" /><text>人</text></view></view>
+    <view class="hint">每名玩家可成功一次，达到名额上限后任务结束。</view>
+    <button class="more-button" bindtap="toggleMore">更多设置 <text>{{moreSettings ? '收起' : '展开'}}</text></button>
+    <view wx:if="{{moreSettings}}">
+      <view class="setting-row"><view>打卡半径</view><view class="number-field"><input type="number" value="{{radius}}" bindinput="onRadiusInput" disabled="{{publishing || !loaded}}" /><text>米</text></view></view>
+      <view class="hint">默认 10 米，验证时计入本次定位精度。</view>
+      <view class="setting-row"><view>设置截止时间</view><switch checked="{{hasDeadline}}" bindchange="onDeadlineSwitch" disabled="{{publishing || !loaded}}" /></view>
+      <view class="deadline-pickers" wx:if="{{hasDeadline}}">
+        <picker mode="date" value="{{deadlineDate}}" start="{{today}}" bindchange="onDeadlineDate" disabled="{{publishing || !loaded}}"><view class="picker-value">{{deadlineDate}}</view></picker>
+        <picker mode="time" value="{{deadlineTime}}" bindchange="onDeadlineTime" disabled="{{publishing || !loaded}}"><view class="picker-value">{{deadlineTime || '选择时间'}}</view></picker>
+      </view>
+    </view>
+  </view>
+  <view class="hint">任务公开展示，符合条件的玩家均可挑战。咒语需通过内容安全检测。</view>
   <view class="error" wx:if="{{error}}">{{error}}</view>
   <button wx:if="{{editing && !loaded && !loading}}" bindtap="loadTask">重新加载任务</button>
-  <!-- 任务版本或身份冲突后 loaded 变为 false，重新读取完成前禁用保存。 -->
   <button type="primary" bindtap="publish" loading="{{publishing}}" disabled="{{publishing || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : '发布公开任务'}}</button>
 </view>

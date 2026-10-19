@@ -1,3 +1,11 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
 .filters { margin-bottom: 24rpx; justify-content: flex-start; }
 .list-footer { text-align: center; padding: 16rpx 0; }
+.filters { gap: 12rpx; flex-wrap: wrap; margin-bottom: 12rpx; }
+.locate-list { margin-left: auto; }
+.sort-caption { margin: 12rpx 0 24rpx; font-size: 24rpx; }
+.task-spell { margin-top: 16rpx; overflow-wrap: break-word; }
+.distance { color: #07883e; white-space: nowrap; }
+.publisher-name { flex: 1; min-width: 0; }
+.task-card .publisher { margin-bottom: 0; }
+.card-footer { margin: 12rpx 0 0; font-size: 24rpx; }

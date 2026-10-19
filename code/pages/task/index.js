@@ -1,13 +1,14 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 /**
  * 任务详情与声控打卡状态机：idle → preparing → recording → submitting → completed。
- * 开始前确认玩家与位置；停止录音时获取新位置；服务器核对音频后决定任务是否完成。
+ * 开始前确认玩家与位置；停止录音时获取新位置；服务器核对音频并分配成功名额。
+ * completed 表示当前玩家操作结束，任务仍可向其他玩家开放。
  * _operation 使离开页面前发起的授权、定位和上传结果失效，防止延迟回调继续操作。
  */
 const api = require('../../utils/api')
 const { assessLocation } = require('../../utils/location')
 Page({
-  data: { task: null, markers: [], records: [], loading: false, error: '', phase: 'idle',
+  data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', phase: 'idle',
     statusText: '', seconds: 0, distanceText: '', success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false },
   onLoad(options) {
     this._taskId = Number(options.id)
@@ -36,7 +37,7 @@ Page({
       this._stopping = true
       this._recorder.stop()
     }
-    this.setData({ phase: this.data.task && this.data.task.status === 'completed' ? 'completed' : 'idle', seconds: 0 })
+    this.setData({ phase: this.data.task && !this.data.task.canChallenge ? 'completed' : 'idle', seconds: 0 })
   },
   onUnload() { this.onHide(); this._destroyed = true },
   async loadTask() {
@@ -48,17 +49,28 @@ Page({
       if (!this._visible || request !== this._load) return
       const result = await api.request('/tasks/' + this._taskId)
       if (!this._visible || request !== this._load) return
-      const player = api.player()
-      this.setData({ task: api.taskView(result.task), distanceText: '',
-        canEdit: !!(player && player.id === result.task.creator_id && result.task.status === 'open'),
-        records: result.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) })),
-        markers: [{ id: result.task.id, latitude: result.task.latitude, longitude: result.task.longitude, width: 30, height: 45 }] })
-      if (result.task.status === 'completed') this.setData({ phase: 'completed' })
+      this.applyResult(result)
+      this.setData({ distanceText: '' })
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
     } finally {
       if (this._visible && request === this._load) this.setData({ loading: false })
     }
+  },
+  applyResult(result) {
+    const task = api.taskView(result.task)
+    const player = api.player()
+    const records = result.records.map(api.recordView)
+    this.setData({ task, records, phase: task.canChallenge ? 'idle' : 'completed', success: task.myCompleted,
+      completedAt: task.myCompletedAt,
+      canEdit: !!(player && player.id === task.creator_id && task.status === 'open' && task.success_count === 0),
+      visibleRecords: this.data.recordScope === 'place' ? records : records.filter(record => record.task_id === task.id),
+      markers: [{ id: task.id, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45 }] })
+  },
+  setRecordScope(event) {
+    const recordScope = event.currentTarget.dataset.scope
+    this.setData({ recordScope, visibleRecords: recordScope === 'place' ? this.data.records
+      : this.data.records.filter(record => record.task_id === this.data.task.id) })
   },
   checkPosition(position) {
     // 客户端先给出到达提示，服务器还会基于上传坐标与精度再次判定。
@@ -80,7 +92,9 @@ Page({
       this._recorder.stop()
       return
     }
-    if (this.data.phase !== 'idle' || !this.data.task || this.data.task.status !== 'open') return
+    if (this.data.phase !== 'idle' || !this.data.task) return
+    const task = api.taskView(this.data.task)
+    if (!task.canChallenge) { this.setData({ task, phase: 'completed' }); return }
     if (this.data.isDevtools) { this.setData({ error: '语音打卡请在手机上测试，开发者工具可浏览和发布任务' }); return }
     // 每次开始念咒分配一个操作代次，后续 await 均验证它仍属于可见页面。
     const operation = ++this._operation
@@ -162,20 +176,18 @@ Page({
       const position = location.position
       this.checkPosition(position)
       this.setData({ statusText: '正在识别咒语' })
-      // 上传音频和位置证据，匹配结果及首位完成者由服务器事务决定。
+      // 上传音频和位置证据，成功名额与个人重复校验由服务器事务决定。
       const response = await api.upload(this._taskId, result.tempFilePath, position, this._recordingVersion)
       if (!current()) return
       // 成功响应已含任务与地点记录，直接更新界面，避免再等待一次详情网络请求。
-      this.setData({ task: api.taskView(response.task), phase: 'completed', success: true, statusText: '打卡成功', canEdit: false,
-        completedAt: api.formatTime(response.record.created_at),
-        elapsedText: ((Date.now() - this._submittedAt) / 1000).toFixed(1) + ' 秒',
-        records: response.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) })) })
+      this.applyResult(response)
+      this.setData({ statusText: '打卡成功', elapsedText: ((Date.now() - this._submittedAt) / 1000).toFixed(1) + ' 秒' })
       wx.showToast({ title: '打卡成功', icon: 'success' })
     } catch (error) {
       if (!current()) return
-      // 他人抢先完成或任务版本变化时，先刷新服务器状态再恢复按钮。
+      // 名额用完、重复完成或任务变化时，刷新服务器状态后恢复对应界面。
       if (error.statusCode === 409) await this.loadTask()
-      if (current()) this.setData({ phase: this.data.task.status === 'completed' ? 'completed' : 'idle',
+      if (current()) this.setData({ phase: this.data.task.canChallenge ? 'idle' : 'completed',
         statusText: '', error: api.errorText(error) })
     }
   },

@@ -40,7 +40,7 @@ function sortTasksByDistance(tasks, position) {
 }
 
 /**
- * 位置门槛：距离 ≤ 正数水平定位精度 + 基础半径 10 米。
+ * 位置门槛：距离 ≤ 正数水平定位精度 + 任务半径，基础验证使用默认 10 米。
  * iOS 等环境优先取 horizontalAccuracy，其他环境可用 accuracy。
  * 缺少有效精度返回 uncertain，调用方不能把未知精度当作已经到达。
  * 该门槛是开发版宽松位置估计，未实现设备定位防伪。
@@ -50,7 +50,8 @@ function assessLocation(position, target) {
   const reportedAccuracy = [position.horizontalAccuracy, position.accuracy]
     .find(value => Number.isFinite(value) && value > 0)
   const accuracy = reportedAccuracy === undefined ? null : reportedAccuracy
-  const allowedDistance = accuracy === null ? null : CHECKIN_RADIUS_METERS + accuracy
+  const radius = target.radius === undefined ? CHECKIN_RADIUS_METERS : target.radius
+  const allowedDistance = accuracy === null ? null : radius + accuracy
   const withinRadius = allowedDistance !== null && distance <= allowedDistance
   return {
     distance,

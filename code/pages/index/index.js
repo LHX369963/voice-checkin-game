@@ -34,14 +34,14 @@ Page({
   },
   applyTasks() {
     const tasks = sortTasksByDistance(this._tasks || [], this._position)
-    const nearest = tasks.find(task => task.status === 'open') || null
+    const nearest = tasks.find(task => task.canChallenge) || null
     // 手选优先，其后为最近待打卡任务，最后允许查看已结束任务或空列表。
     const selected = tasks.find(task => task.id === this._selectedId) || nearest || tasks[0] || null
     this.setData({ tasks, selected, recommended: !!(this._position && selected && nearest && selected.id === nearest.id),
       // 使用微信地图默认图钉；marker id 与任务 id 对应，点击后可定位到业务对象。
       markers: tasks.map(task => ({ id: task.id,
       latitude: task.latitude, longitude: task.longitude, width: 30, height: 45,
-      callout: { content: task.place_name + ' · ' + (task.status === 'open' ? '待打卡' : '已结束'), display: 'BYCLICK' } })) })
+      callout: { content: task.place_name + ' · ' + task.statusText, display: 'BYCLICK' } })) })
     if (selected && !this.data.hasCenter) this.setData({ latitude: selected.latitude,
       longitude: selected.longitude, hasCenter: true })
   },

@@ -1,1 +1,12 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
+.place-preview { height: 300rpx; margin-top: 24rpx; border-radius: 12rpx; }
+.detail .hint { margin: 8rpx 0 0; }
+.input-caption, .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.setting-row { padding: 20rpx 0; }
+.number-field { display: flex; align-items: center; gap: 16rpx; flex-shrink: 0; }
+.number-field input { width: 120rpx; padding: 12rpx; text-align: right; background: #f7f7f7; border-radius: 8rpx; }
+.more-button { margin: 16rpx 0 0; padding: 0; text-align: left; background: transparent; font-size: 28rpx; color: #666; display: flex; justify-content: space-between; }
+.more-button::after { border: 0; }
+.deadline-pickers { display: flex; gap: 16rpx; }
+.deadline-pickers picker { flex: 1; }
+.picker-value { padding: 20rpx; background: #f7f7f7; border-radius: 8rpx; text-align: center; }
