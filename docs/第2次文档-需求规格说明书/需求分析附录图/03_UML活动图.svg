@@ -1,0 +1,704 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- 由 Microsoft Visio, SVG Export 生成 03_UML活动图.svg 活动图 -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ev="http://www.w3.org/2001/xml-events"
+		xmlns:v="http://schemas.microsoft.com/visio/2003/SVGExtensions/" width="22.3854in" height="24.6771in"
+		viewBox="0 0 1611.75 1776.75" xml:space="preserve" color-interpolation-filters="sRGB" class="st23">
+	<v:documentProperties v:langID="2052" v:metric="true" v:viewMarkup="false"/>
+
+	<style type="text/css">
+	<![CDATA[
+		.st1 {fill:#ffffff;stroke:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.75}
+		.st2 {marker-end:url(#mrkr4-8);stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:1}
+		.st3 {fill:#15386a;fill-opacity:1;stroke:#15386a;stroke-opacity:1;stroke-width:0.23584905660377}
+		.st4 {marker-end:url(#mrkr4-34);stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:1}
+		.st5 {fill:none;stroke:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st6 {fill:#07193d;font-family:微软雅黑;font-size:2.12501em;font-weight:bold}
+		.st7 {fill:none;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st8 {fill:#e3f1fe;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st9 {fill:#07193d;font-family:微软雅黑;font-size:1.56251em;font-weight:bold}
+		.st10 {fill:#15386a;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st11 {fill:#ffffff;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st12 {fill:#07193d;font-family:微软雅黑;font-size:1.125em}
+		.st13 {fill:#07193d;font-family:微软雅黑;font-size:1.06249em}
+		.st14 {font-size:1em}
+		.st15 {fill:#15386a;stroke:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.75}
+		.st16 {fill:#07193d;font-family:微软雅黑;font-size:1.00001em}
+		.st17 {fill:#07193d;font-family:微软雅黑;font-size:0.874992em}
+		.st18 {fill:#07193d;font-family:微软雅黑;font-size:0.9375em}
+		.st19 {fill:none;stroke:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.75}
+		.st20 {fill:#ffffff;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.75}
+		.st21 {fill:#07193d;font-family:微软雅黑;font-size:0.812508em}
+		.st22 {stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.5}
+		.st23 {fill:none;fill-rule:evenodd;font-size:12px;overflow:visible;stroke-linecap:square;stroke-miterlimit:3}
+	]]>
+	</style>
+
+	<defs id="Markers">
+		<g id="lend4">
+			<path d="M 2 1 L 0 0 L 2 -1 L 2 1 " style="stroke:none"/>
+		</g>
+		<marker id="mrkr4-8" class="st3" v:arrowType="4" v:arrowSize="3" v:setback="8.12" refX="-8.12" orient="auto"
+				markerUnits="strokeWidth" overflow="visible">
+			<use xlink:href="#lend4" transform="scale(-4.24,-4.24) "/>
+		</marker>
+		<marker id="mrkr4-34" class="st3" v:arrowType="4" v:arrowSize="3" v:setback="8.48" refX="-8.48" orient="auto"
+				markerUnits="strokeWidth" overflow="visible">
+			<use xlink:href="#lend4" transform="scale(-4.24,-4.24) "/>
+		</marker>
+	</defs>
+	<g v:mID="6" v:index="1" v:groupContext="foregroundPage">
+		<title>活动图</title>
+		<v:pageProperties v:drawingScale="0.0393701" v:pageScale="0.0393701" v:drawingUnits="24" v:shadowOffsetX="8.50394"
+				v:shadowOffsetY="-8.50394"/>
+		<g id="shape2-1" v:mID="2" v:groupContext="shape" transform="translate(34.5473,-18)">
+			<title>Page_Background</title>
+			<rect x="0" y="36.75" width="1575" height="1740" class="st1"/>
+		</g>
+		<g id="shape122-3" v:mID="122" v:groupContext="shape" transform="translate(2663.87,967.543) rotate(90.8134)">
+			<title>invalid_merge</title>
+			<path d="M0 1770.75 L0.1 1776.75 L422.64 1770.75 L422.64 1770.75" class="st2"/>
+		</g>
+		<g id="shape118-9" v:mID="118" v:groupContext="shape" transform="translate(885.4,2565.7) rotate(170.415)">
+			<title>upload_failure</title>
+			<path d="M0 1776.75 L9.89 1718.18 L356.73 1776.75 L356.73 1776.75" class="st2"/>
+		</g>
+		<g id="shape117-14" v:mID="117" v:groupContext="shape" transform="translate(1451.23,-260.174) rotate(54.2862)">
+			<title>recording_failure</title>
+			<path d="M0 1666.29 L-12 1682.97 L118.44 1776.75 L197.86 1666.29 L197.86 1666.29" class="st2"/>
+		</g>
+		<g id="shape111-19" v:mID="111" v:groupContext="shape" transform="translate(-181.902,2228.57) rotate(-158.046)">
+			<title>microphone_failure</title>
+			<path d="M0 1707.38 L30.68 1695.02 L63.62 1776.75 L235.72 1707.38 L235.72 1707.38" class="st2"/>
+		</g>
+		<g id="shape110-24" v:mID="110" v:groupContext="shape" transform="translate(1473.74,2357.18) rotate(174.455)">
+			<title>range_yes</title>
+			<path d="M0 1776.75 L5.44 1720.76 L582.1 1776.75 L582.1 1776.75" class="st2"/>
+		</g>
+		<g id="shape109-29" v:mID="109" v:groupContext="shape" transform="translate(456.422,2333.62) rotate(180)">
+			<title>nearby_retry</title>
+			<path d="M0 1776.75 L210.14 1776.75" class="st4"/>
+		</g>
+		<g id="shape108-35" v:mID="108" v:groupContext="shape" transform="translate(1212.05,2333.62) rotate(180)">
+			<title>range_no</title>
+			<path d="M0 1776.75 L480.9 1776.75" class="st4"/>
+		</g>
+		<g id="shape107-40" v:mID="107" v:groupContext="shape" transform="translate(3078.48,476.399) rotate(89.5672)">
+			<title>server_position_decision</title>
+			<path d="M0 1776.75 L26.7 1776.75" class="st4"/>
+		</g>
+		<g id="shape106-45" v:mID="106" v:groupContext="shape" transform="translate(722.672,-1311.75)">
+			<title>precheck_range</title>
+			<path d="M0 1776.75 L455.09 1776.75" class="st4"/>
+		</g>
+		<g id="shape3-50" v:mID="3" v:groupContext="shape" transform="translate(2002.55,1650) rotate(90)">
+			<title>success_finish</title>
+			<path d="M0 1776.75 L25.27 1776.75" class="st4"/>
+		</g>
+		<g id="shape4-55" v:mID="4" v:groupContext="shape" transform="translate(456.422,3402.37) rotate(180)">
+			<title>success_user</title>
+			<path d="M0 1776.75 L94.64 1776.75" class="st4"/>
+		</g>
+		<g id="shape5-60" v:mID="5" v:groupContext="shape" transform="translate(1129.55,3402.37) rotate(180)">
+			<title>success_front</title>
+			<path d="M0 1776.75 L398.4 1776.75" class="st4"/>
+		</g>
+		<g id="shape6-65" v:mID="6" v:groupContext="shape" transform="translate(1200.8,3310.5) rotate(180)">
+			<title>committed_no</title>
+			<path d="M0 1776.75 L80.6 1776.75" class="st4"/>
+		</g>
+		<g id="shape7-70" v:mID="7" v:groupContext="shape" transform="translate(3078.8,1563.75) rotate(90)">
+			<title>committed_yes</title>
+			<path d="M0 1776.75 L29.02 1776.75" class="st4"/>
+		</g>
+		<g id="shape8-75" v:mID="8" v:groupContext="shape" transform="translate(3078.8,1457.82) rotate(90)">
+			<title>transaction_committed</title>
+			<path d="M0 1776.75 L37.45 1776.75" class="st4"/>
+		</g>
+		<g id="shape9-80" v:mID="9" v:groupContext="shape" transform="translate(2002.55,1481.25) rotate(90)">
+			<title>failure_finish</title>
+			<path d="M0 1776.75 L36.52 1776.75" class="st4"/>
+		</g>
+		<g id="shape10-85" v:mID="10" v:groupContext="shape" transform="translate(456.422,3235.5) rotate(180)">
+			<title>failure_user</title>
+			<path d="M0 1776.75 L94.64 1776.75" class="st4"/>
+		</g>
+		<g id="shape11-90" v:mID="11" v:groupContext="shape" transform="translate(2366.3,1406.25) rotate(90)">
+			<title>failure_display_edge</title>
+			<path d="M0 1776.75 L21.52 1776.75" class="st4"/>
+		</g>
+		<g id="shape12-95" v:mID="12" v:groupContext="shape" transform="translate(900.867,3154.3) rotate(179.151)">
+			<title>merge_front</title>
+			<path d="M0 1776.75 L75.93 1776.75 L75.96 1776.75 L151.89 1776.75 L151.89 1776.75" class="st2"/>
+		</g>
+		<g id="shape15-100" v:mID="15" v:groupContext="shape" transform="translate(1212.05,3083.61) rotate(180)">
+			<title>matched_no</title>
+			<path d="M0 1776.75 L65.5 1776.75 L65.75 1776.75 L131.25 1776.75 L131.25 1776.75" class="st2"/>
+		</g>
+		<g id="shape16-105" v:mID="16" v:groupContext="shape" transform="translate(3078.8,1336.86) rotate(90)">
+			<title>matched_yes</title>
+			<path d="M0 1776.75 L48.73 1776.75" class="st4"/>
+		</g>
+		<g id="shape17-110" v:mID="17" v:groupContext="shape" transform="translate(3078.8,1256.92) rotate(90)">
+			<title>match_decision</title>
+			<path d="M0 1776.75 L11.46 1776.75" class="st4"/>
+		</g>
+		<g id="shape18-115" v:mID="18" v:groupContext="shape" transform="translate(3078.8,1143.53) rotate(90)">
+			<title>transcribe_match</title>
+			<path d="M0 1776.75 L15.29 1776.75" class="st4"/>
+		</g>
+		<g id="shape19-120" v:mID="19" v:groupContext="shape" transform="translate(3078.8,1077.24) rotate(90)">
+			<title>assignment_transcribe</title>
+			<path d="M0 1776.75 L20.31 1776.75" class="st4"/>
+		</g>
+		<g id="shape20-125" v:mID="20" v:groupContext="shape" transform="translate(1189.55,2718.9) rotate(180)">
+			<title>eligible_no</title>
+			<path d="M0 1776.75 L54.31 1776.75 L54.44 1776.75 L108.75 1776.75 L108.75 1776.75" class="st2"/>
+		</g>
+		<g id="shape21-130" v:mID="21" v:groupContext="shape" transform="translate(3078.8,974.023) rotate(90)">
+			<title>eligible_yes</title>
+			<path d="M0 1776.75 L19.74 1776.75" class="st4"/>
+		</g>
+		<g id="shape22-135" v:mID="22" v:groupContext="shape" transform="translate(3078.8,886.317) rotate(90)">
+			<title>validate_eligible</title>
+			<path d="M0 1776.75 L15.48 1776.75" class="st4"/>
+		</g>
+		<g id="shape23-140" v:mID="23" v:groupContext="shape" transform="translate(3078.8,813.75) rotate(90)">
+			<title>receive_validate</title>
+			<path d="M0 1776.75 L19.09 1776.75" class="st4"/>
+		</g>
+		<g id="shape24-145" v:mID="24" v:groupContext="shape" transform="translate(722.672,-991.125)">
+			<title>send_receive</title>
+			<path d="M0 1776.75 L398.4 1776.75" class="st4"/>
+		</g>
+		<g id="shape25-150" v:mID="25" v:groupContext="shape" transform="translate(596.143,-952.133) rotate(12.3808)">
+			<title>record_send</title>
+			<path d="M0 1727.3 L10.85 1776.75 L236.12 1727.3 L236.12 1727.3" class="st2"/>
+		</g>
+		<g id="shape26-155" v:mID="26" v:groupContext="shape" transform="translate(1404.17,2092.95) rotate(146.793)">
+			<title>prompt_record_user</title>
+			<path d="M0 1730.54 L70.6 1776.75 L107.56 1720.27 L123.25 1730.54 L123.25 1730.54" class="st2"/>
+		</g>
+		<g id="shape31-160" v:mID="31" v:groupContext="shape" transform="translate(2366.3,412.5) rotate(90)">
+			<title>position_precheck</title>
+			<path d="M0 1776.75 L17.77 1776.75" class="st4"/>
+		</g>
+		<g id="shape32-165" v:mID="32" v:groupContext="shape" transform="translate(2553.8,318.75) rotate(90)">
+			<title>retry_cancel</title>
+			<path d="M0 1776.75 L17.77 1776.75" class="st4"/>
+		</g>
+		<g id="shape33-170" v:mID="33" v:groupContext="shape" transform="translate(-384.783,1550.89) rotate(-138.122)">
+			<title>retry_yes</title>
+			<path d="M0 1740.45 L32.54 1776.75 L73.03 1740.45 L73.03 1740.45" class="st2"/>
+		</g>
+		<g id="shape34-175" v:mID="34" v:groupContext="shape" transform="translate(2366.3,318.75) rotate(90)">
+			<title>authorized_yes</title>
+			<path d="M0 1776.75 L40.27 1776.75" class="st4"/>
+		</g>
+		<g id="shape35-180" v:mID="35" v:groupContext="shape" transform="translate(2366.3,228.75) rotate(90)">
+			<title>permission_authorized</title>
+			<path d="M0 1776.75 L17.77 1776.75" class="st4"/>
+		</g>
+		<g id="shape36-185" v:mID="36" v:groupContext="shape" transform="translate(353.297,-1570.5)">
+			<title>choose_permission</title>
+			<path d="M0 1776.75 L94.64 1776.75" class="st4"/>
+		</g>
+		<g id="shape37-190" v:mID="37" v:groupContext="shape" transform="translate(2002.55,162) rotate(90)">
+			<title>start_choose</title>
+			<path d="M0 1776.75 L13.27 1776.75" class="st4"/>
+		</g>
+		<g id="shape38-195" v:mID="38" v:groupContext="shape" transform="translate(147.047,-1705.5)">
+			<title>title</title>
+			<desc>执行语音打卡 UML 活动图</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="675" cy="1756.12" width="1350" height="41.25"/>
+			<rect x="0" y="1735.5" width="1350" height="41.25" class="st5"/>
+			<text x="522.67" y="1763.14" class="st6" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>执行语音打卡 UML 活动图</text>		</g>
+		<g id="shape39-198" v:mID="39" v:groupContext="shape" transform="translate(60.7973,-51.75)">
+			<title>lane_user</title>
+			<rect x="0" y="134.25" width="333.75" height="1642.5" class="st7"/>
+		</g>
+		<g id="shape40-200" v:mID="40" v:groupContext="shape" transform="translate(60.7973,-1653)">
+			<title>lane_user_title</title>
+			<desc>用户</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="166.875" cy="1756.12" width="333.75" height="41.25"/>
+			<rect x="0" y="1735.5" width="333.75" height="41.25" class="st8"/>
+			<text x="148.12" y="1761.28" class="st9" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>用户</text>		</g>
+		<g id="shape41-203" v:mID="41" v:groupContext="shape" transform="translate(394.547,-51.75)">
+			<title>lane_front</title>
+			<rect x="0" y="134.25" width="465" height="1642.5" class="st7"/>
+		</g>
+		<g id="shape42-205" v:mID="42" v:groupContext="shape" transform="translate(394.547,-1653)">
+			<title>lane_front_title</title>
+			<desc>小程序前端</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="232.5" cy="1756.12" width="465" height="41.25"/>
+			<rect x="0" y="1735.5" width="465" height="41.25" class="st8"/>
+			<text x="185.62" y="1761.28" class="st9" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>小程序前端</text>		</g>
+		<g id="shape43-208" v:mID="43" v:groupContext="shape" transform="translate(859.547,-51.75)">
+			<title>lane_server</title>
+			<rect x="0" y="134.25" width="723.75" height="1642.5" class="st7"/>
+		</g>
+		<g id="shape44-210" v:mID="44" v:groupContext="shape" transform="translate(859.547,-1653)">
+			<title>lane_server_title</title>
+			<desc>服务器端</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="361.875" cy="1756.12" width="723.75" height="41.25"/>
+			<rect x="0" y="1735.5" width="723.75" height="41.25" class="st8"/>
+			<text x="324.37" y="1761.28" class="st9" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>服务器端</text>		</g>
+		<g id="shape45-213" v:mID="45" v:groupContext="shape" transform="translate(215.297,-1614.75)">
+			<title>start</title>
+			<ellipse cx="10.5" cy="1766.25" rx="10.5" ry="10.5" class="st10"/>
+		</g>
+		<g id="shape46-215" v:mID="46" v:groupContext="shape" transform="translate(98.2973,-1548)">
+			<title>choose</title>
+			<desc>进入任务详情并发起打卡</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="127.5" cy="1754.25" width="255.01" height="45"/>
+			<rect x="0" y="1731.75" width="255" height="45" rx="6.12" ry="6.12" class="st11"/>
+			<text x="53.25" y="1757.96" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>进入任务详情并发起打卡</text>		</g>
+		<g id="shape47-218" v:mID="47" v:groupContext="shape" transform="translate(456.422,-1548)">
+			<title>permission</title>
+			<desc>申请获取定位权限</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="133.125" cy="1754.25" width="266.25" height="45"/>
+			<rect x="0" y="1731.75" width="266.25" height="45" rx="6.12" ry="6.12" class="st11"/>
+			<text x="79.12" y="1757.96" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>申请获取定位权限</text>		</g>
+		<g id="shape48-221" v:mID="48" v:groupContext="shape" transform="translate(499.547,-1458)">
+			<title>authorized</title>
+			<desc>是否已授权定位</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="90" cy="1744.87" width="180" height="63.75"/>
+			<path d="M90 1713 L180 1744.87 L90 1776.75 L0 1744.87 L90 1713 Z" class="st11"/>
+			<text x="39" y="1748.38" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>是否已授权定位？</text>		</g>
+		<g id="shape49-224" v:mID="49" v:groupContext="shape" transform="translate(707.672,-1458)">
+			<title>retry</title>
+			<desc>定位被拒绝 重试授权</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="69.375" cy="1744.87" width="138.76" height="63.75"/>
+			<path d="M69.38 1713 L138.75 1744.87 L69.38 1776.75 L0 1744.87 L69.37 1713 Z" class="st11"/>
+			<text x="37.5" y="1741.37" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>定位被拒绝<v:newlineChar/><tspan
+						x="37.5" dy="1.1em" class="st14">重试授权</tspan>？</text>		</g>
+		<g id="shape50-228" v:mID="50" v:groupContext="shape" transform="translate(765.047,-1407.75)">
+			<title>cancel_end</title>
+			<ellipse cx="12" cy="1764.75" rx="12" ry="12" class="st11"/>
+		</g>
+		<g id="shape51-230" v:mID="51" v:groupContext="shape" transform="translate(769.007,-1411.71)">
+			<title>cancel_end_inner</title>
+			<ellipse cx="8.04" cy="1768.71" rx="8.04" ry="8.04" class="st15"/>
+		</g>
+		<g id="shape52-232" v:mID="52" v:groupContext="shape" transform="translate(709.547,-1390.5)">
+			<title>cancel_label</title>
+			<desc>取消并结束</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="67.5" cy="1769.25" width="135" height="15"/>
+			<rect x="0" y="1761.75" width="135" height="15" class="st5"/>
+			<text x="37.5" y="1772.55" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>取消并结束</text>		</g>
+		<g id="shape53-235" v:mID="53" v:groupContext="shape" transform="translate(456.422,-1364.25)">
+			<title>position</title>
+			<desc>获取当前位置及定位精度</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="133.125" cy="1754.25" width="266.25" height="45"/>
+			<rect x="0" y="1731.75" width="266.25" height="45" rx="6.12" ry="6.12" class="st11"/>
+			<text x="63" y="1757.76" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>获取当前位置及定位精度</text>		</g>
+		<g id="shape54-238" v:mID="54" v:groupContext="shape" transform="translate(456.422,-1285.5)">
+			<title>precheck</title>
+			<desc>预检查位置并提交定位数据</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="133.125" cy="1750.5" width="266.25" height="52.5"/>
+			<rect x="0" y="1724.25" width="266.25" height="52.5" rx="6.12" ry="6.12" class="st11"/>
+			<text x="56.63" y="1754.01" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>预检查位置并提交定位数据</text>		</g>
+		<g id="shape55-241" v:mID="55" v:groupContext="shape" transform="translate(1212.05,-1188)">
+			<title>in_range</title>
+			<desc>服务端位置验证通过</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="90" cy="1744.87" width="180" height="63.75"/>
+			<path d="M90 1713 L180 1744.87 L90 1776.75 L0 1744.87 L90 1713 Z" class="st11"/>
+			<text x="26.25" y="1748.38" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>服务端位置验证通过？</text>		</g>
+		<g id="shape56-244" v:mID="56" v:groupContext="shape" transform="translate(456.422,-1188)">
+			<title>nearby</title>
+			<desc>接收并展示位置失败原因 本次打卡失败</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="133.125" cy="1744.87" width="266.26" height="63.75"/>
+			<rect x="0" y="1713" width="266.25" height="63.75" rx="6.12" ry="6.12" class="st11"/>
+			<text x="63" y="1741.37" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>接收并展示位置失败原因<v:newlineChar/><tspan
+						x="94.88" dy="1.1em" class="st14">本次打卡失败</tspan></text>		</g>
+		<g id="shape57-248" v:mID="57" v:groupContext="shape" transform="translate(456.422,-1109.25)">
+			<title>prompt_record</title>
+			<desc>检查麦克风权限并提示录音</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="133.125" cy="1754.25" width="266.25" height="45"/>
+			<rect x="0" y="1731.75" width="266.25" height="45" rx="6.12" ry="6.12" class="st11"/>
+			<text x="56.63" y="1757.76" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>检查麦克风权限并提示录音</text>		</g>
+		<g id="shape58-251" v:mID="58" v:groupContext="shape" transform="translate(98.2973,-1041.75)">
+			<title>record</title>
+			<desc>录制咒语并提交</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="127.5" cy="1754.25" width="255.01" height="45"/>
+			<rect x="0" y="1731.75" width="255" height="45" rx="6.12" ry="6.12" class="st11"/>
+			<text x="82.88" y="1757.76" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>录制咒语并提交</text>		</g>
+		<g id="shape59-254" v:mID="59" v:groupContext="shape" transform="translate(456.422,-963)">
+			<title>send</title>
+			<desc>上传临时录音并提交打卡请求 任务ID、坐标、水平定位精度</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="133.125" cy="1748.62" width="266.25" height="56.25"/>
+			<rect x="0" y="1720.5" width="266.25" height="56.25" rx="6.12" ry="6.12" class="st11"/>
+			<text x="50.25" y="1745.12" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>上传临时录音并提交打卡请求<v:newlineChar/><tspan
+						x="49.9" dy="1.1em" class="st14">任务</tspan>ID、坐标、水平定位精度</text>		</g>
+		<g id="shape60-258" v:mID="60" v:groupContext="shape" transform="translate(1129.55,-963)">
+			<title>receive</title>
+			<desc>接收打卡请求与临时录音 任务ID、坐标、水平定位精度</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="172.5" cy="1748.62" width="345" height="56.25"/>
+			<rect x="0" y="1720.5" width="345" height="56.25" rx="6.12" ry="6.12" class="st11"/>
+			<text x="102.38" y="1745.12" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>接收打卡请求与临时录音<v:newlineChar/><tspan
+						x="89.27" dy="1.1em" class="st14">任务</tspan>ID、坐标、水平定位精度</text>		</g>
+		<g id="shape61-262" v:mID="61" v:groupContext="shape" transform="translate(1129.55,-890.433)">
+			<title>validate</title>
+			<desc>服务器复核位置结果、身份、任务状态、权限、录音格式等</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="172.5" cy="1754.25" width="345" height="45"/>
+			<rect x="0" y="1731.75" width="345" height="45" rx="6.12" ry="6.12" class="st11"/>
+			<text x="16.5" y="1757.55" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>服务器复核位置结果、身份、任务状态、权限、录音格式等</text>		</g>
+		<g id="shape62-265" v:mID="62" v:groupContext="shape" transform="translate(1189.55,-802.727)">
+			<title>eligible</title>
+			<desc>任务、权限及录音等检查均通过</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="112.5" cy="1744.87" width="225" height="63.75"/>
+			<path d="M112.5 1713 L225 1744.87 L112.5 1776.75 L0 1744.87 L112.5 1713 Z" class="st11"/>
+			<text x="22.5" y="1748.18" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>任务、权限及录音等检查均通过？</text>		</g>
+		<g id="shape63-268" v:mID="63" v:groupContext="shape" transform="translate(893.297,-802.47)">
+			<title>invalid</title>
+			<desc>返回具体失败原因 位置 / 任务 / 权限 / 录音无效 或语音识别失败 / 超时 如有临时录音则清理</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="93.75" cy="1744.87" width="187.5" height="63.75"/>
+			<rect x="0" y="1713" width="187.5" height="63.75" rx="6.12" ry="6.12" class="st11"/>
+			<text x="51.75" y="1730.44" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>返回具体失败原因<v:newlineChar/><tspan
+						x="25.2" dy="1.1em" class="st14">位置</tspan> / 任务 / 权限 / 录音无效<v:newlineChar/><tspan x="41.15" dy="1.1em"
+						class="st14">或语音识别失败</tspan> / 超时<v:newlineChar/><tspan x="46.5" dy="1.1em" class="st14">如有临时录音则清理</tspan></text>		</g>
+		<g id="shape64-274" v:mID="64" v:groupContext="shape" transform="translate(1129.55,-699.508)">
+			<title>assignment</title>
+			<desc>创建或获取 TaskAssignment附公开任务和定向任务的详细处理规则</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="172.5" cy="1739.25" width="345" height="75"/>
+			<rect x="0" y="1701.75" width="345" height="75" rx="6.12" ry="6.12" class="st11"/>
+			<text x="6.28" y="1735.74" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>创建或获取 <tspan
+						class="st14" v:langID="1033">TaskAssignment</tspan><tspan class="st14" v:langID="1033">，</tspan>附公开任务和定向任务的详<tspan
+						x="140.63" dy="1.1em" class="st14">细处理规则</tspan></text>		</g>
+		<g id="shape65-280" v:mID="65" v:groupContext="shape" transform="translate(1129.55,-633.219)">
+			<title>transcribe</title>
+			<desc>临时录音 → Whisper 语音转写</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="172.5" cy="1758" width="345" height="37.5"/>
+			<rect x="0" y="1739.25" width="345" height="37.5" rx="6.12" ry="6.12" class="st11"/>
+			<text x="84.28" y="1761.51" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>临时录音 → Whisper 语音转写</text>		</g>
+		<g id="shape66-283" v:mID="66" v:groupContext="shape" transform="translate(1129.55,-519.833)">
+			<title>match</title>
+			<desc>文本规范化 / 普通话音节 / AI辅助 判定识别文本是否满足咒语</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="172.5" cy="1758" width="345" height="37.5"/>
+			<rect x="0" y="1739.25" width="345" height="37.5" rx="6.12" ry="6.12" class="st11"/>
+			<text x="82.29" y="1754.7" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>文本规范化 / 普通话音节 / AI辅助<v:newlineChar/><tspan
+						x="100.5" dy="1.1em" class="st14">判定识别文本是否满足咒语</tspan></text>		</g>
+		<g id="shape67-287" v:mID="67" v:groupContext="shape" transform="translate(1212.05,-439.89)">
+			<title>matched</title>
+			<desc>匹配成功</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="90" cy="1746.75" width="180" height="60"/>
+			<path d="M90 1716.75 L180 1746.75 L90 1776.75 L0 1746.75 L90 1716.75 Z" class="st11"/>
+			<text x="58.13" y="1750.26" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>匹配成功？</text>		</g>
+		<g id="shape68-290" v:mID="68" v:groupContext="shape" transform="translate(893.297,-442.143)">
+			<title>mismatch</title>
+			<desc>返回失败咒语不匹配 清理临时录音</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="93.75" cy="1748.62" width="187.5" height="56.25"/>
+			<rect x="0" y="1720.5" width="187.5" height="56.25" rx="6.12" ry="6.12" class="st11"/>
+			<text x="33.75" y="1745.32" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>返回失败：咒语不匹配<v:newlineChar/><tspan
+						x="57.75" dy="1.1em" class="st14">清理临时录音</tspan></text>		</g>
+		<g id="shape69-294" v:mID="69" v:groupContext="shape" transform="translate(874.547,-386.25)">
+			<title>failure_merge</title>
+			<path d="M12.75 1751.25 L25.5 1764 L12.75 1776.75 L0 1764 L12.75 1751.25 Z" class="st11"/>
+		</g>
+		<g id="shape70-296" v:mID="70" v:groupContext="shape" transform="translate(456.422,-370.5)">
+			<title>failure_receive</title>
+			<desc>接收失败响应 保留失败原因</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="133.125" cy="1750.5" width="266.25" height="52.5"/>
+			<rect x="0" y="1724.25" width="266.25" height="52.5" rx="6.12" ry="6.12" class="st11"/>
+			<text x="92.62" y="1746.79" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>接收失败响应<v:newlineChar/><tspan
+						x="79.12" dy="1.1em" class="st14">（</tspan>保留失败原因）</text>		</g>
+		<g id="shape71-300" v:mID="71" v:groupContext="shape" transform="translate(456.422,-295.5)">
+			<title>failure_display</title>
+			<desc>展示失败原因</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="133.125" cy="1754.25" width="266.25" height="45"/>
+			<rect x="0" y="1731.75" width="266.25" height="45" rx="6.12" ry="6.12" class="st11"/>
+			<text x="92.62" y="1757.96" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>展示失败原因</text>		</g>
+		<g id="shape72-303" v:mID="72" v:groupContext="shape" transform="translate(98.2973,-295.5)">
+			<title>failure_view</title>
+			<desc>查看失败结果</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="127.5" cy="1754.25" width="255.01" height="45"/>
+			<rect x="0" y="1731.75" width="255" height="45" rx="6.12" ry="6.12" class="st11"/>
+			<text x="87" y="1757.96" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>查看失败结果</text>		</g>
+		<g id="shape73-306" v:mID="73" v:groupContext="shape" transform="translate(213.797,-226.5)">
+			<title>failure_end</title>
+			<ellipse cx="12" cy="1764.75" rx="12" ry="12" class="st11"/>
+		</g>
+		<g id="shape74-308" v:mID="74" v:groupContext="shape" transform="translate(217.757,-230.46)">
+			<title>failure_end_inner</title>
+			<ellipse cx="8.04" cy="1768.71" rx="8.04" ry="8.04" class="st15"/>
+		</g>
+		<g id="shape75-310" v:mID="75" v:groupContext="shape" transform="translate(1129.55,-318.927)">
+			<title>transaction</title>
+			<desc>同一数据库事务复核任务、保存记录、更新参与状态、按规则更新 Task 等</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="172.5" cy="1744.87" width="345" height="63.75"/>
+			<rect x="0" y="1713" width="345" height="63.75" rx="6.12" ry="6.12" class="st11"/>
+			<text x="4.5" y="1740.75" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>同一数据库事务，复核任务、保存记录、更新参与状态、按规则<tspan
+						x="138.15" dy="1.203em" class="st14">更新</tspan> <tspan class="st14" v:langID="1033">Task </tspan>等</text>		</g>
+		<g id="shape76-315" v:mID="76" v:groupContext="shape" transform="translate(1200.8,-213)">
+			<title>committed</title>
+			<desc>事务提交成功</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="101.25" cy="1746.75" width="202.5" height="60"/>
+			<path d="M101.25 1716.75 L202.5 1746.75 L101.25 1776.75 L0 1746.75 L101.25 1716.75 Z" class="st11"/>
+			<text x="56.63" y="1750.26" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>事务提交成功？</text>		</g>
+		<g id="shape77-318" v:mID="77" v:groupContext="shape" transform="translate(924.213,-213)">
+			<title>rollback</title>
+			<desc>回滚不保留本次成功写入 返回失败原因清理临时录音</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="93.75" cy="1746.75" width="187.5" height="60"/>
+			<rect x="0" y="1716.75" width="187.5" height="60" rx="6.12" ry="6.12" class="st11"/>
+			<text x="21.75" y="1743.45" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>回滚，不保留本次成功写入<v:newlineChar/><tspan
+						x="15.75" dy="1.1em" class="st14">返回失败原因</tspan>；清理临时录音</text>		</g>
+		<g id="shape78-322" v:mID="78" v:groupContext="shape" transform="translate(1129.55,-126.75)">
+			<title>success_response</title>
+			<desc>返回打卡成功响应</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="172.5" cy="1752.37" width="345" height="48.75"/>
+			<rect x="0" y="1728" width="345" height="48.75" rx="6.12" ry="6.12" class="st11"/>
+			<text x="118.5" y="1756.09" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>返回打卡成功响应</text>		</g>
+		<g id="shape79-325" v:mID="79" v:groupContext="shape" transform="translate(456.422,-126.75)">
+			<title>success_receive</title>
+			<desc>接收成功响应并显示打卡成功结果</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="133.125" cy="1752.37" width="266.25" height="48.75"/>
+			<rect x="0" y="1728" width="266.25" height="48.75" rx="6.12" ry="6.12" class="st11"/>
+			<text x="31.87" y="1756.09" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>接收成功响应并显示打卡成功结果</text>		</g>
+		<g id="shape80-328" v:mID="80" v:groupContext="shape" transform="translate(98.2973,-126.75)">
+			<title>success_view</title>
+			<desc>查看成功结果或个人打卡记录</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="127.5" cy="1752.37" width="255.01" height="48.75"/>
+			<rect x="0" y="1728" width="255" height="48.75" rx="6.12" ry="6.12" class="st11"/>
+			<text x="39.75" y="1756.09" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>查看成功结果或个人打卡记录</text>		</g>
+		<g id="shape81-331" v:mID="81" v:groupContext="shape" transform="translate(213.797,-69)">
+			<title>success_end</title>
+			<ellipse cx="12" cy="1764.75" rx="12" ry="12" class="st11"/>
+		</g>
+		<g id="shape82-333" v:mID="82" v:groupContext="shape" transform="translate(217.757,-72.96)">
+			<title>success_end_inner</title>
+			<ellipse cx="8.04" cy="1768.71" rx="8.04" ry="8.04" class="st15"/>
+		</g>
+		<g id="shape83-335" v:mID="83" v:groupContext="shape" transform="translate(600.797,-1423.5)">
+			<title>authorized_yes_guard</title>
+			<desc>[是]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="24.375" cy="1767" width="48.75" height="19.5"/>
+			<rect x="0" y="1757.25" width="48.75" height="19.5" class="st5"/>
+			<text x="14.37" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[是]</text>		</g>
+		<g id="shape84-338" v:mID="84" v:groupContext="shape" transform="translate(672.343,-1491)">
+			<title>authorized_no_guard</title>
+			<desc>[否]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="20.625" cy="1767" width="41.25" height="19.5"/>
+			<rect x="0" y="1757.25" width="41.25" height="19.5" class="st5"/>
+			<text x="10.62" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[否]</text>		</g>
+		<g id="shape85-341" v:mID="85" v:groupContext="shape" transform="translate(777.047,-1539.75)">
+			<title>retry_yes_guard</title>
+			<desc>[重试]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="33.75" cy="1767" width="67.5" height="19.5"/>
+			<rect x="0" y="1757.25" width="67.5" height="19.5" class="st5"/>
+			<text x="17.74" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[重试]</text>		</g>
+		<g id="shape86-344" v:mID="86" v:groupContext="shape" transform="translate(777.047,-1416.75)">
+			<title>retry_cancel_guard</title>
+			<desc>[取消]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="33.75" cy="1767" width="67.5" height="19.5"/>
+			<rect x="0" y="1757.25" width="67.5" height="19.5" class="st5"/>
+			<text x="17.74" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[取消]</text>		</g>
+		<g id="shape87-347" v:mID="87" v:groupContext="shape" transform="translate(1313.67,-1170.52)">
+			<title>range_yes_guard</title>
+			<desc>[是]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="24.375" cy="1767" width="48.75" height="19.5"/>
+			<rect x="0" y="1757.25" width="48.75" height="19.5" class="st5"/>
+			<text x="14.37" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[是]</text>		</g>
+		<g id="shape88-350" v:mID="88" v:groupContext="shape" transform="translate(1157.75,-1224.52)">
+			<title>range_no_guard</title>
+			<desc>[否]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="20.625" cy="1767" width="41.25" height="19.5"/>
+			<rect x="0" y="1757.25" width="41.25" height="19.5" class="st5"/>
+			<text x="10.62" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[否]</text>		</g>
+		<g id="shape89-353" v:mID="89" v:groupContext="shape" transform="translate(1313.3,-779.528)">
+			<title>eligible_yes_guard</title>
+			<desc>[是]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="24.375" cy="1767" width="48.75" height="19.5"/>
+			<rect x="0" y="1757.25" width="48.75" height="19.5" class="st5"/>
+			<text x="14.37" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[是]</text>		</g>
+		<g id="shape90-356" v:mID="90" v:groupContext="shape" transform="translate(1107.05,-840.644)">
+			<title>eligible_no_guard</title>
+			<desc>[否]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="24.375" cy="1767" width="48.76" height="19.5"/>
+			<rect x="0" y="1757.25" width="48.75" height="19.5" class="st5"/>
+			<text x="14.37" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[否]</text>		</g>
+		<g id="shape91-359" v:mID="91" v:groupContext="shape" transform="translate(1313.3,-411)">
+			<title>matched_yes_guard</title>
+			<desc>[是]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="24.375" cy="1767" width="48.75" height="19.5"/>
+			<rect x="0" y="1757.25" width="48.75" height="19.5" class="st5"/>
+			<text x="14.37" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[是]</text>		</g>
+		<g id="shape92-362" v:mID="92" v:groupContext="shape" transform="translate(1122.05,-475.143)">
+			<title>matched_no_guard</title>
+			<desc>[否]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="24.375" cy="1767" width="48.76" height="19.5"/>
+			<rect x="0" y="1757.25" width="48.75" height="19.5" class="st5"/>
+			<text x="14.37" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[否]</text>		</g>
+		<g id="shape93-365" v:mID="93" v:groupContext="shape" transform="translate(1313.3,-186)">
+			<title>committed_yes_guard</title>
+			<desc>[是]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="24.375" cy="1767" width="48.75" height="19.5"/>
+			<rect x="0" y="1757.25" width="48.75" height="19.5" class="st5"/>
+			<text x="14.37" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[是]</text>		</g>
+		<g id="shape94-368" v:mID="94" v:groupContext="shape" transform="translate(1148.03,-249.791)">
+			<title>committed_no_guard</title>
+			<desc>[否]</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="24.375" cy="1767" width="48.76" height="19.5"/>
+			<rect x="0" y="1757.25" width="48.75" height="19.5" class="st5"/>
+			<text x="14.37" y="1770.3" class="st16" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[否]</text>		</g>
+		<g id="shape95-371" v:mID="95" v:groupContext="shape" transform="translate(1242.05,-571.949)">
+			<title>recognition_ok</title>
+			<desc>识别成功</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="60" cy="1758" width="120.01" height="37.5"/>
+			<path d="M60 1739.25 L120 1758 L60 1776.75 L0 1758 L60 1739.25 Z" class="st11"/>
+			<text x="31.87" y="1761.09" class="st18" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>识别成功？</text>		</g>
+		<g id="shape96-374" v:mID="96" v:groupContext="shape" transform="translate(3078.8,1204.8) rotate(90)">
+			<title>recognition_success</title>
+			<path d="M0 1776.75 L6.14 1776.75" class="st4"/>
+		</g>
+		<g id="shape98-379" v:mID="98" v:groupContext="shape" transform="translate(1346.46,-561.602)">
+			<title>recognition_success_guard</title>
+			<desc>[是]</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="24.375" cy="1767" width="48.75" height="19.5"/>
+			<rect x="0" y="1757.25" width="48.75" height="19.5" class="st19"/>
+			<text x="15.62" y="1769.89" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[是]</text>		</g>
+		<g id="shape99-382" v:mID="99" v:groupContext="shape" transform="translate(875.182,-591.75)">
+			<title>recognition_failure_guard</title>
+			<desc>[识别失败 / 语音文件异常 / 服务请求超时]</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="80.625" cy="1752.37" width="161.25" height="48.75"/>
+			<rect x="0" y="1728" width="161.25" height="48.75" class="st19"/>
+			<text x="17.23" y="1749.49" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[识别失败 / 语音文件异常 /<v:newlineChar/><tspan
+						x="47.37" dy="1.1em" class="st14">服务请求超时</tspan>]</text>		</g>
+		<g id="shape100-386" v:mID="100" v:groupContext="shape" transform="translate(887.297,-244.772)">
+			<title>工作表.100</title>
+			<path d="M36.92 1776.75 L0.48 1776.75 L0.03 1643.75" class="st4"/>
+		</g>
+		<g id="shape102-391" v:mID="102" v:groupContext="shape" transform="translate(1186.24,-1286.93)">
+			<title>server_position</title>
+			<desc>计算距离并验证打卡位置</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="115.541" cy="1752.64" width="231.09" height="48.2259"/>
+			<rect x="0" y="1728.52" width="231.083" height="48.2259" rx="6.12" ry="6.12" class="st11"/>
+			<text x="45.42" y="1756.14" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>计算距离并验证打卡位置</text>		</g>
+		<g id="shape103-394" v:mID="103" v:groupContext="shape" transform="translate(213.795,-1207.87)">
+			<title>position_failure_end</title>
+			<ellipse cx="12.0024" cy="1764.75" rx="12.0024" ry="12.0024" class="st20"/>
+		</g>
+		<g id="shape104-396" v:mID="104" v:groupContext="shape" transform="translate(217.877,-1211.96)">
+			<title>position_failure_end_inner</title>
+			<ellipse cx="7.92" cy="1768.83" rx="7.92" ry="7.92" class="st15"/>
+		</g>
+		<g id="shape105-398" v:mID="105" v:groupContext="shape" transform="translate(117.797,-1180.64)">
+			<title>position_failure_caption</title>
+			<desc>位置/授权失败结束</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="108" cy="1767.75" width="216" height="18"/>
+			<rect x="0" y="1758.75" width="216" height="18" class="st5"/>
+			<text x="60.6" y="1770.84" class="st18" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>位置/授权失败结束</text>		</g>
+		<g id="shape112-401" v:mID="112" v:groupContext="shape" transform="translate(276.449,-1195.35)">
+			<title>microphone_failure_guard</title>
+			<desc>[麦克风拒绝/异常]</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="61.2" cy="1767.75" width="122.4" height="18"/>
+			<rect x="0" y="1758.75" width="122.4" height="18" class="st5"/>
+			<text x="21.74" y="1770.43" class="st21" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[麦克风拒绝/异常]</text>		</g>
+		<g id="shape113-404" v:mID="113" v:groupContext="shape" transform="translate(285.464,-1090.96)">
+			<title>record_authorized_guard</title>
+			<desc>[授权可用]</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="50.4" cy="1767.75" width="100.8" height="18"/>
+			<rect x="0" y="1758.75" width="100.8" height="18" class="st5"/>
+			<text x="27.64" y="1770.43" class="st21" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[授权可用]</text>		</g>
+		<g id="shape114-407" v:mID="114" v:groupContext="shape" transform="translate(213.795,-891.598)">
+			<title>upload_failure_end</title>
+			<ellipse cx="12.0024" cy="1764.75" rx="12.0024" ry="12.0024" class="st20"/>
+		</g>
+		<g id="shape115-409" v:mID="115" v:groupContext="shape" transform="translate(217.877,-895.68)">
+			<title>upload_failure_end_inner</title>
+			<ellipse cx="7.92" cy="1768.83" rx="7.92" ry="7.92" class="st15"/>
+		</g>
+		<g id="shape116-411" v:mID="116" v:groupContext="shape" transform="translate(88.9973,-865.8)">
+			<title>upload_failure_caption</title>
+			<desc>录音/上传失败展示原因并结束</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="136.8" cy="1767.75" width="273.6" height="18"/>
+			<rect x="0" y="1758.75" width="273.6" height="18" class="st5"/>
+			<text x="55.65" y="1770.84" class="st18" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>录音/上传失败：展示原因并结束</text>		</g>
+		<g id="shape119-414" v:mID="119" v:groupContext="shape" transform="translate(59.7473,-945)">
+			<title>recording_failure_guard</title>
+			<desc>[录音失败]</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="54" cy="1767.75" width="108" height="18"/>
+			<rect x="0" y="1758.75" width="108" height="18" class="st5"/>
+			<text x="29.49" y="1770.64" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[录音失败]</text>		</g>
+		<g id="shape120-417" v:mID="120" v:groupContext="shape" transform="translate(568.928,-923.4)">
+			<title>upload_failure_guard</title>
+			<desc>[上传失败]</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="64.8" cy="1767.75" width="129.6" height="18"/>
+			<rect x="0" y="1758.75" width="129.6" height="18" class="st5"/>
+			<text x="40.29" y="1770.64" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[上传失败]</text>		</g>
+		<g id="shape121-420" v:mID="121" v:groupContext="shape" transform="translate(851.259,-999)">
+			<title>upload_success_guard</title>
+			<desc>[录音有效且上传成功]</desc>
+			<v:textBlock v:margins="rect(1.8,1.8,1.8,1.8)" v:tabSpace="42.5197"/>
+			<v:textRect cx="72" cy="1767.75" width="144" height="18"/>
+			<rect x="0" y="1758.75" width="144" height="18" class="st5"/>
+			<text x="24.87" y="1770.43" class="st21" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>[录音有效且上传成功]</text>		</g>
+		<g id="shape125-423" v:mID="125" v:groupContext="shape" transform="translate(679.549,-1489.88) rotate(4.81224E-05)">
+			<title>authorized_no</title>
+			<path d="M0 1776.75 L28.13 1776.75" class="st22"/>
+		</g>
+		<g id="shape126-426" v:mID="126" v:groupContext="shape" transform="translate(900,-398.48)">
+			<title>工作表.126</title>
+			<path d="M70.87 1733.61 L70.87 1776.68 L8.48 1776.74" class="st4"/>
+		</g>
+		<g id="shape127-431" v:mID="127" v:groupContext="shape" transform="translate(1048.82,-590.699)">
+			<title>工作表.127</title>
+			<path d="M193.23 1776.75 L0 1776.75 L0 1573.46" class="st4"/>
+		</g>
+	</g>
+</svg>
