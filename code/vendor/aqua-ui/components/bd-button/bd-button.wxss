@@ -1,3 +1,5 @@
+/* Source: https://github.com/getaskclaw/aqua-weapp-ui (Apache-2.0).
+ * Local changes: circle shape, plain surface and centered circle loading indicator. */
 .bd-btn {
   display: inline-flex;
   align-items: center;
@@ -38,6 +40,33 @@
   min-height: 76rpx;
   padding: 14rpx 28rpx;
   font-size: 27rpx;
+}
+
+.bd-btn-circle {
+  width: 88rpx;
+  height: 88rpx;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 48rpx;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.bd-btn-circle.bd-btn-ghost {
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+.bd-btn-plain {
+  color: #191919;
+  background: #fff;
+  box-shadow: 0 2rpx 12rpx #0002;
+}
+
+.bd-btn-hover-plain {
+  background: #f7f7f7;
+  transform: scale(.985);
 }
 
 .bd-btn-primary {
@@ -93,6 +122,8 @@
   animation: bd-btn-spin 0.8s linear infinite;
   animation-play-state: var(--motion-play-state, running);
 }
+
+.bd-btn-circle .bd-btn-spinner { margin-right: 0; }
 
 @keyframes bd-btn-spin {
   from { transform: rotate(0deg); }

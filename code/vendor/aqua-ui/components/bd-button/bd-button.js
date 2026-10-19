@@ -1,11 +1,12 @@
-// Premium action primitive. Backwards compatible with v0.1 variants.
+// Source: https://github.com/getaskclaw/aqua-weapp-ui (Apache-2.0).
+// Local changes: circle shape and plain surface for map actions.
 'use strict'
 
 Component({
   properties: {
-    variant: { type: String, value: 'primary' }, // primary | ghost | danger
+    variant: { type: String, value: 'primary' }, // primary | ghost | danger | plain
     size: { type: String, value: 'lg' }, // lg | md
-    shape: { type: String, value: 'soft' }, // soft | pill
+    shape: { type: String, value: 'soft' }, // soft | pill | circle
     block: { type: Boolean, value: true },
     ariaLabel: { type: String, value: '' },
     loading: { type: Boolean, value: false },
