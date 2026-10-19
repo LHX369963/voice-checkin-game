@@ -3,7 +3,7 @@
   <view class="map-container">
     <map wx:if="{{hasCenter}}" id="game-map" class="world-map" latitude="{{latitude}}" longitude="{{longitude}}" scale="16" markers="{{markers}}" show-location="{{hasLocation}}" bindmarkertap="selectTask" bindcallouttap="selectTask" />
     <view wx:else class="map-placeholder hint">{{locating ? '正在获取位置…' : '点击定位按钮查看地图'}}</view>
-    <button class="locate-button glass-button" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="{{locating ? '正在定位' : '定位到我'}}"><text wx:if="{{!locating}}" class="locate-symbol">⌖</text></button>
+    <bd-button class="locate-button" variant="{{glassTheme ? 'ghost' : 'plain'}}" shape="circle" size="md" block="{{false}}" bind:tap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="{{locating ? '正在定位' : '定位到我'}}"><text>⌖</text></bd-button>
   </view>
   <view class="toolbar map-header {{glassTheme ? 'glass' : ''}}">
     <view><view class="title">{{glassTheme ? '念咒，开启下一站' : '到达地点，念咒打卡'}}</view><view class="hint">发现附近的声控挑战</view></view>

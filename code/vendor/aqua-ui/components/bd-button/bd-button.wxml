@@ -1,3 +1,5 @@
+<!-- Source: https://github.com/getaskclaw/aqua-weapp-ui (Apache-2.0).
+     Local change: circle actions show a centered spinner while loading. -->
 <view
   class="bd-btn bd-btn-{{variant}} bd-btn-{{size}} bd-btn-{{shape}} {{block ? 'bd-btn-block' : 'bd-btn-inline'}} {{disabled || loading ? 'bd-btn-off' : ''}}"
   hover-class="{{disabled || loading ? 'none' : 'bd-btn-hover-' + variant}}"
@@ -7,5 +9,5 @@
   aria-disabled="{{disabled || loading}}"
 >
   <view wx:if="{{loading}}" class="bd-btn-spinner"></view>
-  <view class="bd-btn-content"><slot /></view>
+  <view wx:if="{{!loading || shape !== 'circle'}}" class="bd-btn-content"><slot /></view>
 </view>
