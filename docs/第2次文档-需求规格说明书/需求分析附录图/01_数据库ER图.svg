@@ -1,0 +1,927 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- 由 Microsoft Visio, SVG Export 生成 01_数据库ER图.svg ER图 -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ev="http://www.w3.org/2001/xml-events"
+		xmlns:v="http://schemas.microsoft.com/visio/2003/SVGExtensions/" width="18.2188in" height="12.8021in"
+		viewBox="0 0 1311.75 921.75" xml:space="preserve" color-interpolation-filters="sRGB" class="st19">
+	<v:documentProperties v:langID="2052" v:metric="true" v:viewMarkup="false"/>
+
+	<style type="text/css">
+	<![CDATA[
+		.st1 {fill:#ffffff;stroke:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.75}
+		.st2 {marker-end:url(#mrkr30-12);marker-start:url(#mrkr25-10);stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:1}
+		.st3 {fill:#15386a;fill-opacity:1;stroke:#15386a;stroke-opacity:1;stroke-width:0.23584905660377}
+		.st4 {marker-end:url(#mrkr29-20);marker-start:url(#mrkr25-10);stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:1}
+		.st5 {marker-end:url(#mrkr29-28);marker-start:url(#mrkr25-10);stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:1}
+		.st6 {fill:none;stroke:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st7 {fill:#07193d;font-family:微软雅黑;font-size:1.99999em;font-weight:bold}
+		.st8 {fill:#07193d;font-family:微软雅黑;font-size:1.125em}
+		.st9 {font-size:1em}
+		.st10 {fill:#f3f8fd;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st11 {fill:#07193d;font-family:微软雅黑;font-size:1.00001em}
+		.st12 {fill:#07193d;font-family:微软雅黑;font-size:0.9375em}
+		.st13 {fill:#ffffff;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st14 {fill:#e3f1fe;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st15 {fill:#07193d;font-family:微软雅黑;font-size:1.43749em;font-weight:bold}
+		.st16 {fill:#f3f8fd;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.5}
+		.st17 {fill:#07193d;font-family:微软雅黑;font-size:1.00001em;font-weight:bold}
+		.st18 {fill:#ffffff;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.5}
+		.st19 {fill:none;fill-rule:evenodd;font-size:12px;overflow:visible;stroke-linecap:square;stroke-miterlimit:3}
+	]]>
+	</style>
+
+	<defs id="Markers">
+		<g id="lend25">
+			<path d="M 1.5 -0.75 L 1.5 0.75 M 2.25 -0.75 L 2.25 0.75 " style="stroke-linecap:round;stroke-linejoin:round;fill:none"/>
+		</g>
+		<marker id="mrkr25-10" class="st3" v:arrowType="25" v:arrowSize="3" orient="auto" markerUnits="strokeWidth"
+				overflow="visible">
+			<use xlink:href="#lend25" transform="scale(4.24) "/>
+		</marker>
+		<g id="lend30">
+			<path
+					d="M 2.25 0.75 C 1.83579 0.75 1.5 0.414214 1.5 0 1.5 -0.414214 1.83579 -0.75 2.25 -0.75 2.66421 -0.75 3 -0.414214 3 0 3 0.414214 2.66421 0.75 2.25 0.75 Z M 0.75 -0.75 L 0.75 0.75 M 1.5 0 L 0 0 "
+					style="stroke-linecap:round;stroke-linejoin:round;fill:none"/>
+		</g>
+		<marker id="mrkr30-12" class="st3" v:arrowType="30" v:arrowSize="3" v:setback="12.72" refX="-12.72" orient="auto"
+				markerUnits="strokeWidth" overflow="visible">
+			<use xlink:href="#lend30" transform="scale(-4.24,-4.24) "/>
+		</marker>
+		<g id="lend29">
+			<path
+					d="M 2.25 0.75 C 1.83579 0.75 1.5 0.414214 1.5 0 1.5 -0.414214 1.83579 -0.75 2.25 -0.75 2.66421 -0.75 3 -0.414214 3 0 3 0.414214 2.66421 0.75 2.25 0.75 Z M 0 -0.75 L 1.5 0 L 0 0.75 M 1.5 0 L 0 0 "
+					style="stroke-linecap:round;stroke-linejoin:round;fill:none"/>
+		</g>
+		<marker id="mrkr29-20" class="st3" v:arrowType="29" v:arrowSize="3" v:setback="12.36" refX="-12.36" orient="auto"
+				markerUnits="strokeWidth" overflow="visible">
+			<use xlink:href="#lend29" transform="scale(-4.24,-4.24) "/>
+		</marker>
+		<marker id="mrkr29-28" class="st3" v:arrowType="29" v:arrowSize="3" v:setback="12.72" refX="-12.72" orient="auto"
+				markerUnits="strokeWidth" overflow="visible">
+			<use xlink:href="#lend29" transform="scale(-4.24,-4.24) "/>
+		</marker>
+	</defs>
+	<g v:mID="5" v:index="1" v:groupContext="foregroundPage">
+		<title>ER图</title>
+		<v:pageProperties v:drawingScale="0.0393701" v:pageScale="0.0393701" v:drawingUnits="24" v:shadowOffsetX="8.50394"
+				v:shadowOffsetY="-8.50394"/>
+		<g id="group1-1" transform="translate(18.375,-18.375)" v:mID="1" v:groupContext="group">
+			<title>工作表.1</title>
+			<g id="shape2-2" v:mID="2" v:groupContext="shape">
+				<title>Page_Background</title>
+				<rect x="0" y="36.75" width="1275" height="885" class="st1"/>
+			</g>
+			<g id="shape146-4" v:mID="146" v:groupContext="shape" transform="translate(607.5,-274.2)">
+				<title>records</title>
+				<path d="M0 921.75 L174.78 921.75" class="st2"/>
+			</g>
+			<g id="shape145-13" v:mID="145" v:groupContext="shape" transform="translate(1168.96,1241.14) rotate(155.378)">
+				<title>contains</title>
+				<path d="M0 879.58 L92.02 921.75 L129.25 840.51 L214.5 879.58 L214.5 879.58" class="st4"/>
+			</g>
+			<g id="shape144-21" v:mID="144" v:groupContext="shape" transform="translate(1195.5,307.5) rotate(90)">
+				<title>receives</title>
+				<path d="M0 921.75 L181.53 921.75" class="st5"/>
+			</g>
+			<g id="shape143-29" v:mID="143" v:groupContext="shape" transform="translate(465.024,-739.05) rotate(0.00147696)">
+				<title>publishes</title>
+				<path d="M0 921.75 L324.78 921.75" class="st5"/>
+			</g>
+			<g id="shape7-36" v:mID="7" v:groupContext="shape" transform="translate(75,-832.5)">
+				<title>title</title>
+				<desc>声控打卡小程序 数据库 ER 图</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="562.5" cy="903" width="1125" height="37.5"/>
+				<rect x="0" y="884.25" width="1125" height="37.5" class="st6"/>
+				<text x="404.54" y="909.6" class="st7" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>声控打卡小程序 数据库 ER 图</text>			</g>
+			<g id="shape8-39" v:mID="8" v:groupContext="shape" transform="translate(570,-748.5)">
+				<title>publishes_text</title>
+				<desc>发布</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="67.5" cy="909.75" width="135" height="24"/>
+				<rect x="0" y="897.75" width="135" height="24" class="st6"/>
+				<text x="54" y="913.46" class="st8" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>发布</text>			</g>
+			<g id="shape9-42" v:mID="9" v:groupContext="shape" transform="translate(292.5,-512.25)">
+				<title>receives_text</title>
+				<desc>参与 / 接收</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="75" cy="909.75" width="150.01" height="24"/>
+				<rect x="0" y="897.75" width="150" height="24" class="st6"/>
+				<text x="41.12" y="913.46" class="st8" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>参与 / 接收</text>			</g>
+			<g id="shape10-45" v:mID="10" v:groupContext="shape" transform="translate(607.5,-423.75)">
+				<title>contains_text</title>
+				<desc>包含 参与记录</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="45" cy="897.375" width="90" height="48.75"/>
+				<rect x="0" y="873" width="90" height="48.75" class="st6"/>
+				<text x="31.5" y="893.66" class="st8" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>包含<v:newlineChar/><tspan
+							x="18" dy="1.1em" class="st9">参与记录</tspan></text>			</g>
+			<g id="shape11-49" v:mID="11" v:groupContext="shape" transform="translate(611.25,-277.5)">
+				<title>records_text</title>
+				<desc>产生打卡记录</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="90" cy="909.75" width="180" height="24"/>
+				<rect x="0" y="897.75" width="180" height="24" class="st6"/>
+				<text x="49.5" y="913.46" class="st8" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>产生打卡记录</text>			</g>
+			<g id="shape12-52" v:mID="12" v:groupContext="shape" transform="translate(41.25,-30)">
+				<title>constraints</title>
+				<desc>关键约束与范围User.wechat_openid UNIQUETaskAssignment(task_id, recei...</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="596.25" cy="873" width="1192.5" height="97.5"/>
+				<rect x="0" y="824.25" width="1192.5" height="97.5" class="st10"/>
+				<text x="7.2" y="856.5" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>关键约束与范围：User.wechat_openid UNIQUE；TaskAssignment(task_id, receiver_id) UNIQUE；CheckinRecord.assignment_id UNIQUE。<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st9">P0 </tspan>地点：保存 place_name、address 和坐标；原始录音仅临时处理，验证后清理，不建长期档案（NFR-04）。<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st9">P2 </tspan>规则：max_success_count 为正整数，=1 / &#62;1 均支持；不擅定默认值（FR-15/32）。<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st9">ASSIGNED / JOINED </tspan>保留为参与来源设计；接受/拒绝状态流程未获 SRS 明确规定，待团队确认。</text>			</g>
+			<g id="shape13-58" v:mID="13" v:groupContext="shape" transform="translate(120,-3.75)">
+				<title>legend</title>
+				<desc>Crow’s Foot|| = 1○&#60; = 0..*○| = 0..1端点均为基数符号无方向箭头/菱形</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="517.5" cy="912.375" width="1035" height="18.75"/>
+				<rect x="0" y="903" width="1035" height="18.75" class="st6"/>
+				<text x="301.73" y="915.47" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>Crow’s Foot：|| = 1；○&#60; = 0..*；○| = 0..1（端点均为基数符号，无方向箭头/菱形）</text>			</g>
+			<g id="group14-61" transform="translate(82.5,-614.25)" v:mID="14" v:groupContext="group">
+				<title>User</title>
+				<g id="shape15-62" v:mID="15" v:groupContext="shape">
+					<title>User</title>
+					<rect x="0" y="729.75" width="382.5" height="192" class="st13"/>
+				</g>
+				<g id="shape16-64" v:mID="16" v:groupContext="shape" transform="translate(0,-154.5)">
+					<title>User_header</title>
+					<desc>User用户</desc>
+					<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+					<v:textRect cx="191.25" cy="903" width="382.5" height="37.5"/>
+					<rect x="0" y="884.25" width="382.5" height="37.5" class="st14"/>
+					<text x="137.12" y="907.74" class="st15" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>User（用户）</text>				</g>
+				<g id="shape17-67" v:mID="17" v:groupContext="shape" transform="translate(0,-127.5)">
+					<title>User_r0_c0</title>
+					<desc>字段名</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="91.8" cy="908.25" width="183.6" height="27"/>
+					<rect x="0" y="894.75" width="183.6" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>字段名</text>				</g>
+				<g id="shape18-70" v:mID="18" v:groupContext="shape" transform="translate(183.6,-127.5)">
+					<title>User_r0_c1</title>
+					<desc>数据类型</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="61.2" cy="908.25" width="122.4" height="27"/>
+					<rect x="0" y="894.75" width="122.4" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>数据类型</text>				</g>
+				<g id="shape19-73" v:mID="19" v:groupContext="shape" transform="translate(306,-127.5)">
+					<title>User_r0_c2</title>
+					<desc>约束</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="38.25" cy="908.25" width="76.5" height="27"/>
+					<rect x="0" y="894.75" width="76.5" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>约束</text>				</g>
+				<g id="shape20-76" v:mID="20" v:groupContext="shape" transform="translate(0,-102)">
+					<title>User_r1_c0</title>
+					<desc>user_id</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="91.8" cy="909" width="183.6" height="25.5"/>
+					<rect x="0" y="896.25" width="183.6" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>user_id</text>				</g>
+				<g id="shape21-79" v:mID="21" v:groupContext="shape" transform="translate(183.6,-102)">
+					<title>User_r1_c1</title>
+					<desc>BIGINT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="61.2" cy="909" width="122.4" height="25.5"/>
+					<rect x="0" y="896.25" width="122.4" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>BIGINT</text>				</g>
+				<g id="shape22-82" v:mID="22" v:groupContext="shape" transform="translate(306,-102)">
+					<title>User_r1_c2</title>
+					<desc>PK</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="38.25" cy="909" width="76.5" height="25.5"/>
+					<rect x="0" y="896.25" width="76.5" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>PK</text>				</g>
+				<g id="shape23-85" v:mID="23" v:groupContext="shape" transform="translate(0,-76.5)">
+					<title>User_r2_c0</title>
+					<desc>wechat_openid</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="91.8" cy="909" width="183.6" height="25.5"/>
+					<rect x="0" y="896.25" width="183.6" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>wechat_openid</text>				</g>
+				<g id="shape24-88" v:mID="24" v:groupContext="shape" transform="translate(183.6,-76.5)">
+					<title>User_r2_c1</title>
+					<desc>VARCHAR(64)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="61.2" cy="909" width="122.4" height="25.5"/>
+					<rect x="0" y="896.25" width="122.4" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(64)</text>				</g>
+				<g id="shape25-91" v:mID="25" v:groupContext="shape" transform="translate(306,-76.5)">
+					<title>User_r2_c2</title>
+					<desc>UNIQUE</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="38.25" cy="909" width="76.5" height="25.5"/>
+					<rect x="0" y="896.25" width="76.5" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>UNIQUE</text>				</g>
+				<g id="shape26-94" v:mID="26" v:groupContext="shape" transform="translate(0,-51)">
+					<title>User_r3_c0</title>
+					<desc>nickname</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="91.8" cy="909" width="183.6" height="25.5"/>
+					<rect x="0" y="896.25" width="183.6" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>nickname</text>				</g>
+				<g id="shape27-97" v:mID="27" v:groupContext="shape" transform="translate(183.6,-51)">
+					<title>User_r3_c1</title>
+					<desc>VARCHAR(50)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="61.2" cy="909" width="122.4" height="25.5"/>
+					<rect x="0" y="896.25" width="122.4" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(50)</text>				</g>
+				<g id="shape28-100" v:mID="28" v:groupContext="shape" transform="translate(306,-51)">
+					<title>User_r3_c2</title>
+					<rect x="0" y="896.25" width="76.5" height="25.5" class="st18"/>
+				</g>
+				<g id="shape29-102" v:mID="29" v:groupContext="shape" transform="translate(0,-25.5)">
+					<title>User_r4_c0</title>
+					<desc>avatar_url</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="91.8" cy="909" width="183.6" height="25.5"/>
+					<rect x="0" y="896.25" width="183.6" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>avatar_url</text>				</g>
+				<g id="shape30-105" v:mID="30" v:groupContext="shape" transform="translate(183.6,-25.5)">
+					<title>User_r4_c1</title>
+					<desc>VARCHAR(255)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="61.2" cy="909" width="122.4" height="25.5"/>
+					<rect x="0" y="896.25" width="122.4" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(255)</text>				</g>
+				<g id="shape31-108" v:mID="31" v:groupContext="shape" transform="translate(306,-25.5)">
+					<title>User_r4_c2</title>
+					<rect x="0" y="896.25" width="76.5" height="25.5" class="st18"/>
+				</g>
+				<g id="shape32-110" v:mID="32" v:groupContext="shape">
+					<title>User_r5_c0</title>
+					<desc>created_at</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="91.8" cy="909" width="183.6" height="25.5"/>
+					<rect x="0" y="896.25" width="183.6" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>created_at</text>				</g>
+				<g id="shape33-113" v:mID="33" v:groupContext="shape" transform="translate(183.6,1.13687E-13)">
+					<title>User_r5_c1</title>
+					<desc>DATETIME</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="61.2" cy="909" width="122.4" height="25.5"/>
+					<rect x="0" y="896.25" width="122.4" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DATETIME</text>				</g>
+				<g id="shape34-116" v:mID="34" v:groupContext="shape" transform="translate(306,1.13687E-13)">
+					<title>User_r5_c2</title>
+					<rect x="0" y="896.25" width="76.5" height="25.5" class="st18"/>
+				</g>
+			</g>
+			<g id="group35-118" transform="translate(802.5,-435.75)" v:mID="35" v:groupContext="group">
+				<title>Task</title>
+				<g id="shape36-119" v:mID="36" v:groupContext="shape">
+					<title>Task</title>
+					<rect x="0" y="551.25" width="397.5" height="370.5" class="st13"/>
+				</g>
+				<g id="shape37-121" v:mID="37" v:groupContext="shape" transform="translate(6.39488E-14,-333)">
+					<title>Task_header</title>
+					<desc>Task任务</desc>
+					<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+					<v:textRect cx="198.75" cy="903" width="397.51" height="37.5"/>
+					<rect x="0" y="884.25" width="397.5" height="37.5" class="st14"/>
+					<text x="144.47" y="907.74" class="st15" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>Task（任务）</text>				</g>
+				<g id="shape38-124" v:mID="38" v:groupContext="shape" transform="translate(0,-306)">
+					<title>Task_r0_c0</title>
+					<desc>字段名</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="908.25" width="190.8" height="27"/>
+					<rect x="0" y="894.75" width="190.8" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>字段名</text>				</g>
+				<g id="shape39-127" v:mID="39" v:groupContext="shape" transform="translate(190.8,-306)">
+					<title>Task_r0_c1</title>
+					<desc>数据类型</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="908.25" width="127.2" height="27"/>
+					<rect x="0" y="894.75" width="127.2" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>数据类型</text>				</g>
+				<g id="shape40-130" v:mID="40" v:groupContext="shape" transform="translate(318,-306)">
+					<title>Task_r0_c2</title>
+					<desc>约束</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="39.75" cy="908.25" width="79.51" height="27"/>
+					<rect x="0" y="894.75" width="79.5" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>约束</text>				</g>
+				<g id="shape41-133" v:mID="41" v:groupContext="shape" transform="translate(0,-285.6)">
+					<title>Task_r1_c0</title>
+					<desc>task_id</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>task_id</text>				</g>
+				<g id="shape42-136" v:mID="42" v:groupContext="shape" transform="translate(190.8,-285.6)">
+					<title>Task_r1_c1</title>
+					<desc>BIGINT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>BIGINT</text>				</g>
+				<g id="shape43-139" v:mID="43" v:groupContext="shape" transform="translate(318,-285.6)">
+					<title>Task_r1_c2</title>
+					<desc>PK</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="39.75" cy="911.55" width="79.51" height="20.4"/>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>PK</text>				</g>
+				<g id="shape44-142" v:mID="44" v:groupContext="shape" transform="translate(0,-265.2)">
+					<title>Task_r2_c0</title>
+					<desc>creator_id</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>creator_id</text>				</g>
+				<g id="shape45-145" v:mID="45" v:groupContext="shape" transform="translate(190.8,-265.2)">
+					<title>Task_r2_c1</title>
+					<desc>BIGINT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>BIGINT</text>				</g>
+				<g id="shape46-148" v:mID="46" v:groupContext="shape" transform="translate(318,-265.2)">
+					<title>Task_r2_c2</title>
+					<desc>FK</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="39.75" cy="911.55" width="79.51" height="20.4"/>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>FK</text>				</g>
+				<g id="shape47-151" v:mID="47" v:groupContext="shape" transform="translate(0,-244.8)">
+					<title>Task_r3_c0</title>
+					<desc>title</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>title</text>				</g>
+				<g id="shape48-154" v:mID="48" v:groupContext="shape" transform="translate(190.8,-244.8)">
+					<title>Task_r3_c1</title>
+					<desc>VARCHAR(100)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(100)</text>				</g>
+				<g id="shape49-157" v:mID="49" v:groupContext="shape" transform="translate(318,-244.8)">
+					<title>Task_r3_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape50-159" v:mID="50" v:groupContext="shape" transform="translate(0,-224.4)">
+					<title>Task_r4_c0</title>
+					<desc>description</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>description</text>				</g>
+				<g id="shape51-162" v:mID="51" v:groupContext="shape" transform="translate(190.8,-224.4)">
+					<title>Task_r4_c1</title>
+					<desc>TEXT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>TEXT</text>				</g>
+				<g id="shape52-165" v:mID="52" v:groupContext="shape" transform="translate(318,-224.4)">
+					<title>Task_r4_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape53-167" v:mID="53" v:groupContext="shape" transform="translate(0,-204)">
+					<title>Task_r5_c0</title>
+					<desc>place_name</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>place_name</text>				</g>
+				<g id="shape54-170" v:mID="54" v:groupContext="shape" transform="translate(190.8,-204)">
+					<title>Task_r5_c1</title>
+					<desc>VARCHAR(100)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(100)</text>				</g>
+				<g id="shape55-173" v:mID="55" v:groupContext="shape" transform="translate(318,-204)">
+					<title>Task_r5_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape56-175" v:mID="56" v:groupContext="shape" transform="translate(0,-183.6)">
+					<title>Task_r6_c0</title>
+					<desc>address</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>address</text>				</g>
+				<g id="shape57-178" v:mID="57" v:groupContext="shape" transform="translate(190.8,-183.6)">
+					<title>Task_r6_c1</title>
+					<desc>VARCHAR(255)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(255)</text>				</g>
+				<g id="shape58-181" v:mID="58" v:groupContext="shape" transform="translate(318,-183.6)">
+					<title>Task_r6_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape59-183" v:mID="59" v:groupContext="shape" transform="translate(0,-163.2)">
+					<title>Task_r7_c0</title>
+					<desc>location_lat</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>location_lat</text>				</g>
+				<g id="shape60-186" v:mID="60" v:groupContext="shape" transform="translate(190.8,-163.2)">
+					<title>Task_r7_c1</title>
+					<desc>DECIMAL(10,7)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DECIMAL(10,7)</text>				</g>
+				<g id="shape61-189" v:mID="61" v:groupContext="shape" transform="translate(318,-163.2)">
+					<title>Task_r7_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape62-191" v:mID="62" v:groupContext="shape" transform="translate(0,-142.8)">
+					<title>Task_r8_c0</title>
+					<desc>location_lng</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>location_lng</text>				</g>
+				<g id="shape63-194" v:mID="63" v:groupContext="shape" transform="translate(190.8,-142.8)">
+					<title>Task_r8_c1</title>
+					<desc>DECIMAL(10,7)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DECIMAL(10,7)</text>				</g>
+				<g id="shape64-197" v:mID="64" v:groupContext="shape" transform="translate(318,-142.8)">
+					<title>Task_r8_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape65-199" v:mID="65" v:groupContext="shape" transform="translate(0,-122.4)">
+					<title>Task_r9_c0</title>
+					<desc>radius</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>radius</text>				</g>
+				<g id="shape66-202" v:mID="66" v:groupContext="shape" transform="translate(190.8,-122.4)">
+					<title>Task_r9_c1</title>
+					<desc>INT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>INT</text>				</g>
+				<g id="shape67-205" v:mID="67" v:groupContext="shape" transform="translate(318,-122.4)">
+					<title>Task_r9_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape68-207" v:mID="68" v:groupContext="shape" transform="translate(0,-102)">
+					<title>Task_r10_c0</title>
+					<desc>magic_phrase</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>magic_phrase</text>				</g>
+				<g id="shape69-210" v:mID="69" v:groupContext="shape" transform="translate(190.8,-102)">
+					<title>Task_r10_c1</title>
+					<desc>VARCHAR(100)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(100)</text>				</g>
+				<g id="shape70-213" v:mID="70" v:groupContext="shape" transform="translate(318,-102)">
+					<title>Task_r10_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape71-215" v:mID="71" v:groupContext="shape" transform="translate(0,-81.6)">
+					<title>Task_r11_c0</title>
+					<desc>is_public</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>is_public</text>				</g>
+				<g id="shape72-218" v:mID="72" v:groupContext="shape" transform="translate(190.8,-81.6)">
+					<title>Task_r11_c1</title>
+					<desc>BOOLEAN</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>BOOLEAN</text>				</g>
+				<g id="shape73-221" v:mID="73" v:groupContext="shape" transform="translate(318,-81.6)">
+					<title>Task_r11_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape74-223" v:mID="74" v:groupContext="shape" transform="translate(0,-61.2)">
+					<title>Task_r12_c0</title>
+					<desc>status</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>status</text>				</g>
+				<g id="shape75-226" v:mID="75" v:groupContext="shape" transform="translate(190.8,-61.2)">
+					<title>Task_r12_c1</title>
+					<desc>VARCHAR(20)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(20)</text>				</g>
+				<g id="shape76-229" v:mID="76" v:groupContext="shape" transform="translate(318,-61.2)">
+					<title>Task_r12_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape134-231" v:mID="134" v:groupContext="shape" transform="translate(0,-40.8)">
+					<title>Task_r13_c0</title>
+					<desc>created_at</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>created_at</text>				</g>
+				<g id="shape135-234" v:mID="135" v:groupContext="shape" transform="translate(190.8,-40.8)">
+					<title>Task_r13_c1</title>
+					<desc>DATETIME</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DATETIME</text>				</g>
+				<g id="shape136-237" v:mID="136" v:groupContext="shape" transform="translate(318,-40.8)">
+					<title>Task_r13_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape137-239" v:mID="137" v:groupContext="shape" transform="translate(0,-20.4)">
+					<title>Task_r14_c0</title>
+					<desc>deadline</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>deadline</text>				</g>
+				<g id="shape138-242" v:mID="138" v:groupContext="shape" transform="translate(190.8,-20.4)">
+					<title>Task_r14_c1</title>
+					<desc>DATETIME</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DATETIME</text>				</g>
+				<g id="shape139-245" v:mID="139" v:groupContext="shape" transform="translate(318,-20.4)">
+					<title>Task_r14_c2</title>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+				</g>
+				<g id="shape140-247" v:mID="140" v:groupContext="shape">
+					<title>Task_r15_c0</title>
+					<desc>max_success_count</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="95.4" cy="911.55" width="190.8" height="20.4"/>
+					<rect x="0" y="901.35" width="190.8" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>max_success_count</text>				</g>
+				<g id="shape141-250" v:mID="141" v:groupContext="shape" transform="translate(190.8,-3.5925E-11)">
+					<title>Task_r15_c1</title>
+					<desc>INT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="63.6" cy="911.55" width="127.2" height="20.4"/>
+					<rect x="0" y="901.35" width="127.2" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>INT</text>				</g>
+				<g id="shape142-253" v:mID="142" v:groupContext="shape" transform="translate(318,-3.5925E-11)">
+					<title>Task_r15_c2</title>
+					<desc>P2; &#62;=1</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="39.75" cy="911.55" width="79.51" height="20.4"/>
+					<rect x="0" y="901.35" width="79.5" height="20.4" class="st18"/>
+					<text x="7.2" y="914.85" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>P2; &#62;=1</text>				</g>
+			</g>
+			<g id="group77-256" transform="translate(180,-177)" v:mID="77" v:groupContext="group">
+				<title>TaskAssignment</title>
+				<g id="shape78-257" v:mID="78" v:groupContext="shape">
+					<title>TaskAssignment</title>
+					<rect x="0" y="678.75" width="427.5" height="243" class="st13"/>
+				</g>
+				<g id="shape79-259" v:mID="79" v:groupContext="shape" transform="translate(0,-205.5)">
+					<title>TaskAssignment_header</title>
+					<desc>TaskAssignment任务参与记录</desc>
+					<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+					<v:textRect cx="213.75" cy="903" width="427.5" height="37.5"/>
+					<rect x="0" y="884.25" width="427.5" height="37.5" class="st14"/>
+					<text x="73.45" y="907.74" class="st15" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>TaskAssignment（任务参与记录）</text>				</g>
+				<g id="shape80-262" v:mID="80" v:groupContext="shape" transform="translate(0,-178.5)">
+					<title>TaskAssignment_r0_c0</title>
+					<desc>字段名</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="102.6" cy="908.25" width="205.2" height="27"/>
+					<rect x="0" y="894.75" width="205.2" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>字段名</text>				</g>
+				<g id="shape81-265" v:mID="81" v:groupContext="shape" transform="translate(205.2,-178.5)">
+					<title>TaskAssignment_r0_c1</title>
+					<desc>数据类型</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="68.4" cy="908.25" width="136.8" height="27"/>
+					<rect x="0" y="894.75" width="136.8" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>数据类型</text>				</g>
+				<g id="shape82-268" v:mID="82" v:groupContext="shape" transform="translate(342,-178.5)">
+					<title>TaskAssignment_r0_c2</title>
+					<desc>约束</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="42.75" cy="908.25" width="85.5" height="27"/>
+					<rect x="0" y="894.75" width="85.5" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>约束</text>				</g>
+				<g id="shape83-271" v:mID="83" v:groupContext="shape" transform="translate(0,-153)">
+					<title>TaskAssignment_r1_c0</title>
+					<desc>assignment_id</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="102.6" cy="909" width="205.2" height="25.5"/>
+					<rect x="0" y="896.25" width="205.2" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>assignment_id</text>				</g>
+				<g id="shape84-274" v:mID="84" v:groupContext="shape" transform="translate(205.2,-153)">
+					<title>TaskAssignment_r1_c1</title>
+					<desc>BIGINT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="68.4" cy="909" width="136.8" height="25.5"/>
+					<rect x="0" y="896.25" width="136.8" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>BIGINT</text>				</g>
+				<g id="shape85-277" v:mID="85" v:groupContext="shape" transform="translate(342,-153)">
+					<title>TaskAssignment_r1_c2</title>
+					<desc>PK</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="42.75" cy="909" width="85.5" height="25.5"/>
+					<rect x="0" y="896.25" width="85.5" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>PK</text>				</g>
+				<g id="shape86-280" v:mID="86" v:groupContext="shape" transform="translate(0,-127.5)">
+					<title>TaskAssignment_r2_c0</title>
+					<desc>task_id</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="102.6" cy="909" width="205.2" height="25.5"/>
+					<rect x="0" y="896.25" width="205.2" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>task_id</text>				</g>
+				<g id="shape87-283" v:mID="87" v:groupContext="shape" transform="translate(205.2,-127.5)">
+					<title>TaskAssignment_r2_c1</title>
+					<desc>BIGINT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="68.4" cy="909" width="136.8" height="25.5"/>
+					<rect x="0" y="896.25" width="136.8" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>BIGINT</text>				</g>
+				<g id="shape88-286" v:mID="88" v:groupContext="shape" transform="translate(342,-127.5)">
+					<title>TaskAssignment_r2_c2</title>
+					<desc>FK</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="42.75" cy="909" width="85.5" height="25.5"/>
+					<rect x="0" y="896.25" width="85.5" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>FK</text>				</g>
+				<g id="shape89-289" v:mID="89" v:groupContext="shape" transform="translate(0,-102)">
+					<title>TaskAssignment_r3_c0</title>
+					<desc>receiver_id</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="102.6" cy="909" width="205.2" height="25.5"/>
+					<rect x="0" y="896.25" width="205.2" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>receiver_id</text>				</g>
+				<g id="shape90-292" v:mID="90" v:groupContext="shape" transform="translate(205.2,-102)">
+					<title>TaskAssignment_r3_c1</title>
+					<desc>BIGINT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="68.4" cy="909" width="136.8" height="25.5"/>
+					<rect x="0" y="896.25" width="136.8" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>BIGINT</text>				</g>
+				<g id="shape91-295" v:mID="91" v:groupContext="shape" transform="translate(342,-102)">
+					<title>TaskAssignment_r3_c2</title>
+					<desc>FK</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="42.75" cy="909" width="85.5" height="25.5"/>
+					<rect x="0" y="896.25" width="85.5" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>FK</text>				</g>
+				<g id="shape92-298" v:mID="92" v:groupContext="shape" transform="translate(0,-76.5)">
+					<title>TaskAssignment_r4_c0</title>
+					<desc>assignment_source</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="102.6" cy="909" width="205.2" height="25.5"/>
+					<rect x="0" y="896.25" width="205.2" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>assignment_source</text>				</g>
+				<g id="shape93-301" v:mID="93" v:groupContext="shape" transform="translate(205.2,-76.5)">
+					<title>TaskAssignment_r4_c1</title>
+					<desc>VARCHAR(20)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="68.4" cy="909" width="136.8" height="25.5"/>
+					<rect x="0" y="896.25" width="136.8" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(20)</text>				</g>
+				<g id="shape94-304" v:mID="94" v:groupContext="shape" transform="translate(342,-76.5)">
+					<title>TaskAssignment_r4_c2</title>
+					<rect x="0" y="896.25" width="85.5" height="25.5" class="st18"/>
+				</g>
+				<g id="shape95-306" v:mID="95" v:groupContext="shape" transform="translate(0,-51)">
+					<title>TaskAssignment_r5_c0</title>
+					<desc>assignment_status</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="102.6" cy="909" width="205.2" height="25.5"/>
+					<rect x="0" y="896.25" width="205.2" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>assignment_status</text>				</g>
+				<g id="shape96-309" v:mID="96" v:groupContext="shape" transform="translate(205.2,-51)">
+					<title>TaskAssignment_r5_c1</title>
+					<desc>VARCHAR(20)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="68.4" cy="909" width="136.8" height="25.5"/>
+					<rect x="0" y="896.25" width="136.8" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(20)</text>				</g>
+				<g id="shape97-312" v:mID="97" v:groupContext="shape" transform="translate(342,-51)">
+					<title>TaskAssignment_r5_c2</title>
+					<rect x="0" y="896.25" width="85.5" height="25.5" class="st18"/>
+				</g>
+				<g id="shape98-314" v:mID="98" v:groupContext="shape" transform="translate(0,-25.5)">
+					<title>TaskAssignment_r6_c0</title>
+					<desc>accept_time</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="102.6" cy="909" width="205.2" height="25.5"/>
+					<rect x="0" y="896.25" width="205.2" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>accept_time</text>				</g>
+				<g id="shape99-317" v:mID="99" v:groupContext="shape" transform="translate(205.2,-25.5)">
+					<title>TaskAssignment_r6_c1</title>
+					<desc>DATETIME</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="68.4" cy="909" width="136.8" height="25.5"/>
+					<rect x="0" y="896.25" width="136.8" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DATETIME</text>				</g>
+				<g id="shape100-320" v:mID="100" v:groupContext="shape" transform="translate(342,-25.5)">
+					<title>TaskAssignment_r6_c2</title>
+					<rect x="0" y="896.25" width="85.5" height="25.5" class="st18"/>
+				</g>
+				<g id="shape101-322" v:mID="101" v:groupContext="shape">
+					<title>TaskAssignment_r7_c0</title>
+					<desc>created_at</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="102.6" cy="909" width="205.2" height="25.5"/>
+					<rect x="0" y="896.25" width="205.2" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>created_at</text>				</g>
+				<g id="shape102-325" v:mID="102" v:groupContext="shape" transform="translate(205.2,1.13687E-13)">
+					<title>TaskAssignment_r7_c1</title>
+					<desc>DATETIME</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="68.4" cy="909" width="136.8" height="25.5"/>
+					<rect x="0" y="896.25" width="136.8" height="25.5" class="st18"/>
+					<text x="7.2" y="912.3" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DATETIME</text>				</g>
+				<g id="shape103-328" v:mID="103" v:groupContext="shape" transform="translate(342,1.13687E-13)">
+					<title>TaskAssignment_r7_c2</title>
+					<rect x="0" y="896.25" width="85.5" height="25.5" class="st18"/>
+				</g>
+			</g>
+			<g id="group104-330" transform="translate(795,-129)" v:mID="104" v:groupContext="group">
+				<title>CheckinRecord</title>
+				<g id="shape105-331" v:mID="105" v:groupContext="shape">
+					<title>CheckinRecord</title>
+					<rect x="0" y="653.25" width="412.5" height="268.5" class="st13"/>
+				</g>
+				<g id="shape106-333" v:mID="106" v:groupContext="shape" transform="translate(1.27898E-13,-231)">
+					<title>CheckinRecord_header</title>
+					<desc>CheckinRecord打卡记录</desc>
+					<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+					<v:textRect cx="206.25" cy="903" width="412.5" height="37.5"/>
+					<rect x="0" y="884.25" width="412.5" height="37.5" class="st14"/>
+					<text x="89.81" y="907.74" class="st15" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>CheckinRecord（打卡记录）</text>				</g>
+				<g id="shape107-336" v:mID="107" v:groupContext="shape" transform="translate(0,-204)">
+					<title>CheckinRecord_r0_c0</title>
+					<desc>字段名</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="99" cy="908.25" width="198" height="27"/>
+					<rect x="0" y="894.75" width="198" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>字段名</text>				</g>
+				<g id="shape108-339" v:mID="108" v:groupContext="shape" transform="translate(198,-204)">
+					<title>CheckinRecord_r0_c1</title>
+					<desc>数据类型</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="66" cy="908.25" width="132.01" height="27"/>
+					<rect x="0" y="894.75" width="132" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>数据类型</text>				</g>
+				<g id="shape109-342" v:mID="109" v:groupContext="shape" transform="translate(330,-204)">
+					<title>CheckinRecord_r0_c2</title>
+					<desc>约束</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="41.25" cy="908.25" width="82.5" height="27"/>
+					<rect x="0" y="894.75" width="82.5" height="27" class="st16"/>
+					<text x="7.2" y="911.55" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>约束</text>				</g>
+				<g id="shape110-345" v:mID="110" v:groupContext="shape" transform="translate(0,-174.857)">
+					<title>CheckinRecord_r1_c0</title>
+					<desc>record_id</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="99" cy="907.179" width="198" height="29.1429"/>
+					<rect x="0" y="892.607" width="198" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st17" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>record_id</text>				</g>
+				<g id="shape111-348" v:mID="111" v:groupContext="shape" transform="translate(198,-174.857)">
+					<title>CheckinRecord_r1_c1</title>
+					<desc>BIGINT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="66" cy="907.179" width="132.01" height="29.1429"/>
+					<rect x="0" y="892.607" width="132" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>BIGINT</text>				</g>
+				<g id="shape112-351" v:mID="112" v:groupContext="shape" transform="translate(330,-174.857)">
+					<title>CheckinRecord_r1_c2</title>
+					<desc>PK</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="41.25" cy="907.179" width="82.5" height="29.1429"/>
+					<rect x="0" y="892.607" width="82.5" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>PK</text>				</g>
+				<g id="shape113-354" v:mID="113" v:groupContext="shape" transform="translate(0,-145.714)">
+					<title>CheckinRecord_r2_c0</title>
+					<desc>assignment_id</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="99" cy="907.179" width="198" height="29.1429"/>
+					<rect x="0" y="892.607" width="198" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>assignment_id</text>				</g>
+				<g id="shape114-357" v:mID="114" v:groupContext="shape" transform="translate(198,-145.714)">
+					<title>CheckinRecord_r2_c1</title>
+					<desc>BIGINT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="66" cy="907.179" width="132.01" height="29.1429"/>
+					<rect x="0" y="892.607" width="132" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>BIGINT</text>				</g>
+				<g id="shape115-360" v:mID="115" v:groupContext="shape" transform="translate(330,-145.714)">
+					<title>CheckinRecord_r2_c2</title>
+					<desc>FK, UNIQUE</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="41.25" cy="907.179" width="82.5" height="29.1429"/>
+					<rect x="0" y="892.607" width="82.5" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>FK, UNIQUE</text>				</g>
+				<g id="shape116-363" v:mID="116" v:groupContext="shape" transform="translate(0,-116.571)">
+					<title>CheckinRecord_r3_c0</title>
+					<desc>checkin_lat</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="99" cy="907.179" width="198" height="29.1429"/>
+					<rect x="0" y="892.607" width="198" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>checkin_lat</text>				</g>
+				<g id="shape117-366" v:mID="117" v:groupContext="shape" transform="translate(198,-116.571)">
+					<title>CheckinRecord_r3_c1</title>
+					<desc>DECIMAL(10,7)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="66" cy="907.179" width="132.01" height="29.1429"/>
+					<rect x="0" y="892.607" width="132" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DECIMAL(10,7)</text>				</g>
+				<g id="shape118-369" v:mID="118" v:groupContext="shape" transform="translate(330,-116.571)">
+					<title>CheckinRecord_r3_c2</title>
+					<rect x="0" y="892.607" width="82.5" height="29.1429" class="st18"/>
+				</g>
+				<g id="shape119-371" v:mID="119" v:groupContext="shape" transform="translate(0,-87.4286)">
+					<title>CheckinRecord_r4_c0</title>
+					<desc>checkin_lng</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="99" cy="907.179" width="198" height="29.1429"/>
+					<rect x="0" y="892.607" width="198" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>checkin_lng</text>				</g>
+				<g id="shape120-374" v:mID="120" v:groupContext="shape" transform="translate(198,-87.4286)">
+					<title>CheckinRecord_r4_c1</title>
+					<desc>DECIMAL(10,7)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="66" cy="907.179" width="132.01" height="29.1429"/>
+					<rect x="0" y="892.607" width="132" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DECIMAL(10,7)</text>				</g>
+				<g id="shape121-377" v:mID="121" v:groupContext="shape" transform="translate(330,-87.4286)">
+					<title>CheckinRecord_r4_c2</title>
+					<rect x="0" y="892.607" width="82.5" height="29.1429" class="st18"/>
+				</g>
+				<g id="shape122-379" v:mID="122" v:groupContext="shape" transform="translate(0,-58.2857)">
+					<title>CheckinRecord_r5_c0</title>
+					<desc>transcript</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="99" cy="907.179" width="198" height="29.1429"/>
+					<rect x="0" y="892.607" width="198" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>transcript</text>				</g>
+				<g id="shape123-382" v:mID="123" v:groupContext="shape" transform="translate(198,-58.2857)">
+					<title>CheckinRecord_r5_c1</title>
+					<desc>TEXT</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="66" cy="907.179" width="132.01" height="29.1429"/>
+					<rect x="0" y="892.607" width="132" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>TEXT</text>				</g>
+				<g id="shape124-385" v:mID="124" v:groupContext="shape" transform="translate(330,-58.2857)">
+					<title>CheckinRecord_r5_c2</title>
+					<rect x="0" y="892.607" width="82.5" height="29.1429" class="st18"/>
+				</g>
+				<g id="shape125-387" v:mID="125" v:groupContext="shape" transform="translate(0,-29.1429)">
+					<title>CheckinRecord_r6_c0</title>
+					<desc>matched_text</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="99" cy="907.179" width="198" height="29.1429"/>
+					<rect x="0" y="892.607" width="198" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>matched_text</text>				</g>
+				<g id="shape126-390" v:mID="126" v:groupContext="shape" transform="translate(198,-29.1429)">
+					<title>CheckinRecord_r6_c1</title>
+					<desc>VARCHAR(255)</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="66" cy="907.179" width="132.01" height="29.1429"/>
+					<rect x="0" y="892.607" width="132" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>VARCHAR(255)</text>				</g>
+				<g id="shape127-393" v:mID="127" v:groupContext="shape" transform="translate(330,-29.1429)">
+					<title>CheckinRecord_r6_c2</title>
+					<rect x="0" y="892.607" width="82.5" height="29.1429" class="st18"/>
+				</g>
+				<g id="shape128-395" v:mID="128" v:groupContext="shape">
+					<title>CheckinRecord_r7_c0</title>
+					<desc>created_at</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="99" cy="907.179" width="198" height="29.1429"/>
+					<rect x="0" y="892.607" width="198" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>created_at</text>				</g>
+				<g id="shape129-398" v:mID="129" v:groupContext="shape" transform="translate(198,1.13687E-13)">
+					<title>CheckinRecord_r7_c1</title>
+					<desc>DATETIME</desc>
+					<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+					<v:textRect cx="66" cy="907.179" width="132.01" height="29.1429"/>
+					<rect x="0" y="892.607" width="132" height="29.1429" class="st18"/>
+					<text x="7.2" y="910.48" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>DATETIME</text>				</g>
+				<g id="shape130-401" v:mID="130" v:groupContext="shape" transform="translate(330,1.13687E-13)">
+					<title>CheckinRecord_r7_c2</title>
+					<rect x="0" y="892.607" width="82.5" height="29.1429" class="st18"/>
+				</g>
+			</g>
+		</g>
+	</g>
+</svg>

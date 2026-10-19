@@ -1,0 +1,338 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- 由 Microsoft Visio, SVG Export 生成 02_UML类图.svg 类图 -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ev="http://www.w3.org/2001/xml-events"
+		xmlns:v="http://schemas.microsoft.com/visio/2003/SVGExtensions/" width="18.95in" height="15.3875in"
+		viewBox="0 0 1364.4 1107.9" xml:space="preserve" color-interpolation-filters="sRGB" class="st15">
+	<v:documentProperties v:langID="2052" v:metric="true" v:viewMarkup="false"/>
+
+	<style type="text/css">
+	<![CDATA[
+		.st1 {stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:1}
+		.st2 {fill:none;stroke:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st3 {fill:#07193d;font-family:微软雅黑;font-size:2.12501em;font-weight:bold}
+		.st4 {fill:#07193d;font-family:微软雅黑;font-size:1.99999em}
+		.st5 {fill:#07193d;font-family:微软雅黑;font-size:0.9375em}
+		.st6 {font-size:1em}
+		.st7 {fill:#ffffff;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st8 {fill:#e3f1fe;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.9}
+		.st9 {fill:#07193d;font-family:微软雅黑;font-size:1.56251em;font-weight:bold}
+		.st10 {fill:#ffffff;stroke:#15386a;stroke-linecap:round;stroke-linejoin:round;stroke-width:0.5}
+		.st11 {fill:#07193d;font-family:微软雅黑;font-size:1.18751em}
+		.st12 {fill:#07193d;font-family:微软雅黑;font-size:1.125em}
+		.st13 {fill:#07193d;font-family:微软雅黑;font-size:1.06249em}
+		.st14 {fill:#07193d;font-family:微软雅黑;font-size:1.43749em;font-weight:bold}
+		.st15 {fill:none;fill-rule:evenodd;font-size:12px;overflow:visible;stroke-linecap:square;stroke-miterlimit:3}
+	]]>
+	</style>
+
+	<g v:mID="4" v:index="1" v:groupContext="foregroundPage">
+		<title>类图</title>
+		<v:pageProperties v:drawingScale="0.0393701" v:pageScale="0.0393701" v:drawingUnits="24" v:shadowOffsetX="8.50394"
+				v:shadowOffsetY="-8.50394"/>
+		<g id="shape1-1" v:mID="1" v:groupContext="shape" transform="translate(652.2,-421.485)">
+			<title>records</title>
+			<path d="M0 1107.9 L210 1107.9" class="st1"/>
+		</g>
+		<g id="shape2-4" v:mID="2" v:groupContext="shape" transform="translate(1415.89,1323.79) rotate(147.98)">
+			<title>contains</title>
+			<path d="M0 1044.27 L101.74 1107.9 L171.37 996.55 L247.68 1044.27" class="st1"/>
+		</g>
+		<g id="shape3-7" v:mID="3" v:groupContext="shape" transform="translate(1396.35,355.2) rotate(90)">
+			<title>receives</title>
+			<path d="M0 1107.9 L162 1107.9" class="st1"/>
+		</g>
+		<g id="shape4-10" v:mID="4" v:groupContext="shape" transform="translate(535.95,-946.56)">
+			<title>publishes</title>
+			<path d="M0 1107.9 L326.25 1107.9" class="st1"/>
+		</g>
+		<g id="shape5-13" v:mID="5" v:groupContext="shape" transform="translate(44.7,-1051.95)">
+			<title>title</title>
+			<desc>声控打卡小程序 UML 类图</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="637.5" cy="1089.15" width="1275" height="37.5"/>
+			<rect x="0" y="1070.4" width="1275" height="37.5" class="st2"/>
+			<text x="485.17" y="1096.16" class="st3" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>声控打卡小程序 UML 类图</text>		</g>
+		<g id="shape6-16" v:mID="6" v:groupContext="shape" transform="translate(637.2,-964.2)">
+			<title>publishes_label</title>
+			<desc>发布</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="60" cy="1095.9" width="120" height="24"/>
+			<rect x="0" y="1083.9" width="120" height="24" class="st2"/>
+			<text x="36" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>发布</text>		</g>
+		<g id="shape7-19" v:mID="7" v:groupContext="shape" transform="translate(543.45,-950.7)">
+			<title>publishes_1</title>
+			<desc>1</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="18.75" cy="1097.4" width="37.51" height="21"/>
+			<rect x="0" y="1086.9" width="37.5" height="21" class="st2"/>
+			<text x="11.71" y="1104" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>1</text>		</g>
+		<g id="shape8-22" v:mID="8" v:groupContext="shape" transform="translate(802.2,-950.7)">
+			<title>publishes_many</title>
+			<desc>0..*</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="26.25" cy="1097.4" width="52.5" height="21"/>
+			<rect x="0" y="1086.9" width="52.5" height="21" class="st2"/>
+			<text x="7.97" y="1104" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>0..*</text>		</g>
+		<g id="shape9-25" v:mID="9" v:groupContext="shape" transform="translate(303.45,-679.2)">
+			<title>receives_label</title>
+			<desc>参与 / 接收</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="82.5" cy="1095.9" width="165.01" height="24"/>
+			<rect x="0" y="1083.9" width="165" height="24" class="st2"/>
+			<text x="22.27" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>参与 / 接收</text>		</g>
+		<g id="shape10-28" v:mID="10" v:groupContext="shape" transform="translate(295.95,-721.95)">
+			<title>receives_1</title>
+			<desc>1</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="16.875" cy="1095.9" width="33.75" height="24"/>
+			<rect x="0" y="1083.9" width="33.75" height="24" class="st2"/>
+			<text x="9.84" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>1</text>		</g>
+		<g id="shape11-31" v:mID="11" v:groupContext="shape" transform="translate(297.45,-595.95)">
+			<title>receives_many</title>
+			<desc>0..*</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="28.125" cy="1095.9" width="56.25" height="24"/>
+			<rect x="0" y="1083.9" width="56.25" height="24" class="st2"/>
+			<text x="9.85" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>0..*</text>		</g>
+		<g id="shape12-34" v:mID="12" v:groupContext="shape" transform="translate(749.7,-607.95)">
+			<title>contains_label</title>
+			<desc>包含</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="46.875" cy="1095.9" width="93.76" height="24"/>
+			<rect x="0" y="1083.9" width="93.75" height="24" class="st2"/>
+			<text x="22.87" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>包含</text>		</g>
+		<g id="shape13-37" v:mID="13" v:groupContext="shape" transform="translate(820.95,-686.7)">
+			<title>contains_1</title>
+			<desc>1</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="16.875" cy="1095.9" width="33.75" height="24"/>
+			<rect x="0" y="1083.9" width="33.75" height="24" class="st2"/>
+			<text x="9.84" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>1</text>		</g>
+		<g id="shape14-40" v:mID="14" v:groupContext="shape" transform="translate(663.45,-544.95)">
+			<title>contains_many</title>
+			<desc>0..*</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="30" cy="1095.9" width="60.01" height="24"/>
+			<rect x="0" y="1083.9" width="60" height="24" class="st2"/>
+			<text x="11.72" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>0..*</text>		</g>
+		<g id="shape15-43" v:mID="15" v:groupContext="shape" transform="translate(653.44,-388.95)">
+			<title>records_label</title>
+			<desc>产生打卡记录</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="93.75" cy="1095.9" width="187.5" height="24"/>
+			<rect x="0" y="1083.9" width="187.5" height="24" class="st2"/>
+			<text x="21.75" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>产生打卡记录</text>		</g>
+		<g id="shape16-46" v:mID="16" v:groupContext="shape" transform="translate(656.7,-431.7)">
+			<title>records_1</title>
+			<desc>1</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="15" cy="1095.9" width="30" height="24"/>
+			<rect x="0" y="1083.9" width="30" height="24" class="st2"/>
+			<text x="7.96" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>1</text>		</g>
+		<g id="shape17-49" v:mID="17" v:groupContext="shape" transform="translate(798.45,-431.7)">
+			<title>records_optional</title>
+			<desc>0..1</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="29.25" cy="1095.9" width="58.5" height="24"/>
+			<rect x="0" y="1083.9" width="58.5" height="24" class="st2"/>
+			<text x="9.4" y="1102.5" class="st4" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>0..1</text>		</g>
+		<g id="shape18-52" v:mID="18" v:groupContext="shape" transform="translate(44.7,-8.64)">
+			<title>class_note</title>
+			<desc>P0accuracy 以米计d ≤ radius + accuracytempAudioRef 仅为临时录音输入验证后清理...</desc>
+			<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+			<v:textRect cx="637.5" cy="1089.18" width="1275" height="37.44"/>
+			<rect x="0" y="1070.46" width="1275" height="37.44" class="st2"/>
+			<text x="343.68" y="1086.09" class="st5" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>P0：accuracy 以米计，d ≤ radius + accuracy；tempAudioRef 仅为临时录音输入，验证后清理，不进入成功记录。<v:newlineChar/><tspan
+						x="359.17" dy="1.1em" class="st6">P2</tspan>：maxSuccessCount 对应 max_success_count；accept/refuse 为既有待确认设计，FR-10 未规定其流程。</text>		</g>
+		<g id="group19-56" transform="translate(40.95,-752.7)" v:mID="19" v:groupContext="group">
+			<title>User</title>
+			<g id="shape20-57" v:mID="20" v:groupContext="shape">
+				<title>User</title>
+				<rect x="0" y="838.65" width="495" height="269.25" class="st7"/>
+			</g>
+			<g id="shape21-59" v:mID="21" v:groupContext="shape" transform="translate(0,-228.75)">
+				<title>User_header</title>
+				<desc>User用户</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="247.5" cy="1087.65" width="495" height="40.5"/>
+				<rect x="0" y="1067.4" width="495" height="40.5" class="st8"/>
+				<text x="188.66" y="1092.81" class="st9" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>User（用户）</text>			</g>
+			<g id="shape22-62" v:mID="22" v:groupContext="shape" transform="translate(0,-106.5)">
+				<title>User_attrs</title>
+				<desc>- userId : Long - wechatOpenId : String - nickname : String -...</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="247.5" cy="1046.77" width="495" height="122.25"/>
+				<rect x="0" y="985.65" width="495" height="122.25" class="st10"/>
+				<text x="7.2" y="1019.34" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>- userId : Long<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> wechatOpenId : String<v:newlineChar/><tspan x="7.2" dy="1.1em"
+							class="st6">-</tspan> nickname : String<v:newlineChar/><tspan x="7.2" dy="1.1em" class="st6">-</tspan> avatarUrl : String<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> createdAt : LocalDateTime</text>			</g>
+			<g id="shape23-69" v:mID="23" v:groupContext="shape">
+				<title>User_methods</title>
+				<desc>+ loginByWeChat(code: String) : User + updateProfile(nickname...</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="247.5" cy="1054.65" width="495" height="106.5"/>
+				<rect x="0" y="1001.4" width="495" height="106.5" class="st10"/>
+				<text x="7.2" y="1036.09" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>+ loginByWeChat(code: String) : User<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">+ updateProfile(nickname: String,<v:newlineChar/></tspan><tspan x="7.2"
+							dy="1.1em" class="st6">    </tspan>avatarUrl: String) : void<v:newlineChar/><tspan x="7.2" dy="1.1em"
+							class="st6">+ getProfile() : User</tspan></text>			</g>
+		</g>
+		<g id="group24-75" transform="translate(862.2,-621.45)" v:mID="24" v:groupContext="group">
+			<title>Task</title>
+			<g id="shape25-76" v:mID="25" v:groupContext="shape">
+				<title>Task</title>
+				<rect x="0" y="707.4" width="457.5" height="400.5" class="st7"/>
+			</g>
+			<g id="shape26-78" v:mID="26" v:groupContext="shape" transform="translate(-6.39488E-14,-360)">
+				<title>Task_header</title>
+				<desc>Task任务</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="228.75" cy="1087.65" width="457.5" height="40.5"/>
+				<rect x="0" y="1067.4" width="457.5" height="40.5" class="st8"/>
+				<text x="169.75" y="1092.81" class="st9" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>Task（任务）</text>			</g>
+			<g id="shape27-81" v:mID="27" v:groupContext="shape" transform="translate(-6.39488E-14,-85.5)">
+				<title>Task_attrs</title>
+				<desc>- taskId : Long - creatorId : Long - title : String - descrip...</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="228.75" cy="970.65" width="457.5" height="274.5"/>
+				<rect x="0" y="833.4" width="457.5" height="274.5" class="st10"/>
+				<text x="7.2" y="864.84" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>- taskId : Long<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> creatorId : Long<v:newlineChar/><tspan x="7.2" dy="1.1em"
+							class="st6">-</tspan> title : String<v:newlineChar/><tspan x="7.2" dy="1.1em" class="st6">-</tspan> description : String<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> placeName : String<v:newlineChar/><tspan x="7.2" dy="1.1em"
+							class="st6">-</tspan> address : String<v:newlineChar/><tspan x="7.2" dy="1.1em" class="st6">-</tspan> locationLat : BigDecimal<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> locationLng : BigDecimal<v:newlineChar/><tspan x="7.2"
+							dy="1.1em" class="st6">-</tspan> radius : Integer<v:newlineChar/><tspan x="7.2" dy="1.1em" class="st6">-</tspan> magicPhrase : String<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> isPublic : Boolean<v:newlineChar/><tspan x="7.2" dy="1.1em"
+							class="st6">-</tspan> status : String<v:newlineChar/><tspan x="7.2" dy="1.1em" class="st6">-</tspan> createdAt : LocalDateTime<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> deadline : LocalDateTime<v:newlineChar/><tspan x="7.2"
+							dy="1.1em" class="st6">-</tspan> maxSuccessCount : Integer {P2}</text>			</g>
+			<g id="shape28-98" v:mID="28" v:groupContext="shape">
+				<title>Task_methods</title>
+				<desc>+ publish() : Task + update() : void + close() : void</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="228.75" cy="1065.15" width="457.5" height="85.5"/>
+				<rect x="0" y="1022.4" width="457.5" height="85.5" class="st10"/>
+				<text x="7.2" y="1054.01" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>+ publish() : Task<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">+ update() : void<v:newlineChar/></tspan><tspan x="7.2" dy="1.1em"
+							class="st6">+ close() : void</tspan></text>			</g>
+		</g>
+		<g id="group29-103" transform="translate(142.2,-298.95)" v:mID="29" v:groupContext="group">
+			<title>TaskAssignment</title>
+			<g id="shape30-104" v:mID="30" v:groupContext="shape">
+				<title>TaskAssignment</title>
+				<rect x="0" y="816.15" width="510" height="291.75" class="st7"/>
+			</g>
+			<g id="shape31-106" v:mID="31" v:groupContext="shape" transform="translate(0,-251.25)">
+				<title>TaskAssignment_header</title>
+				<desc>TaskAssignment任务参与记录</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="255" cy="1087.65" width="510" height="40.5"/>
+				<rect x="0" y="1067.4" width="510" height="40.5" class="st8"/>
+				<text x="102.5" y="1092.81" class="st9" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>TaskAssignment（任务参与记录）</text>			</g>
+			<g id="shape32-109" v:mID="32" v:groupContext="shape" transform="translate(0,-85.5)">
+				<title>TaskAssignment_attrs</title>
+				<desc>- assignmentId : Long - taskId : Long - receiverId : Long - a...</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="255" cy="1025.02" width="510" height="165.75"/>
+				<rect x="0" y="942.15" width="510" height="165.75" class="st10"/>
+				<text x="7.2" y="981.92" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>- assignmentId : Long<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> taskId : Long<v:newlineChar/><tspan x="7.2" dy="1.1em"
+							class="st6">-</tspan> receiverId : Long<v:newlineChar/><tspan x="7.2" dy="1.1em" class="st6">-</tspan> assignmentSource : String<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> assignmentStatus : String<v:newlineChar/><tspan x="7.2"
+							dy="1.1em" class="st6">-</tspan> acceptTime : LocalDateTime<v:newlineChar/><tspan x="7.2" dy="1.1em"
+							class="st6">-</tspan> createdAt : LocalDateTime</text>			</g>
+			<g id="shape33-118" v:mID="33" v:groupContext="shape">
+				<title>TaskAssignment_methods</title>
+				<desc>+ accept() : void + refuse() : void + markCompleted() : void</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="255" cy="1065.15" width="510" height="85.5"/>
+				<rect x="0" y="1022.4" width="510" height="85.5" class="st10"/>
+				<text x="7.2" y="1054.01" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>+ accept() : void<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">+ refuse() : void<v:newlineChar/></tspan><tspan x="7.2" dy="1.1em"
+							class="st6">+ markCompleted() : void</tspan></text>			</g>
+		</g>
+		<g id="group34-123" transform="translate(862.2,-256.2)" v:mID="34" v:groupContext="group">
+			<title>CheckinRecord</title>
+			<g id="shape35-124" v:mID="35" v:groupContext="shape">
+				<title>CheckinRecord</title>
+				<rect x="0" y="818.4" width="457.5" height="289.5" class="st7"/>
+			</g>
+			<g id="shape36-126" v:mID="36" v:groupContext="shape" transform="translate(-6.39488E-14,-249)">
+				<title>CheckinRecord_header</title>
+				<desc>CheckinRecord打卡记录</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="228.75" cy="1087.65" width="457.5" height="40.5"/>
+				<rect x="0" y="1067.4" width="457.5" height="40.5" class="st8"/>
+				<text x="102.19" y="1092.81" class="st9" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>CheckinRecord（打卡记录）</text>			</g>
+			<g id="shape37-129" v:mID="37" v:groupContext="shape" transform="translate(-6.39488E-14,-61.5)">
+				<title>CheckinRecord_attrs</title>
+				<desc>- recordId : Long - assignmentId : Long - checkinLat : BigDec...</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="228.75" cy="1014.15" width="457.5" height="187.5"/>
+				<rect x="0" y="920.4" width="457.5" height="187.5" class="st10"/>
+				<text x="7.2" y="971.04" class="st11" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>- recordId : Long<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> assignmentId : Long<v:newlineChar/><tspan x="7.2" dy="1.1em"
+							class="st6">-</tspan> checkinLat : BigDecimal<v:newlineChar/><tspan x="7.2" dy="1.1em" class="st6">-</tspan> checkinLng : BigDecimal<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">-</tspan> transcript : String<v:newlineChar/><tspan x="7.2" dy="1.1em"
+							class="st6">-</tspan> matchedText : String<v:newlineChar/><tspan x="7.2" dy="1.1em" class="st6">-</tspan> createdAt : LocalDateTime</text>			</g>
+			<g id="shape38-138" v:mID="38" v:groupContext="shape">
+				<title>CheckinRecord_methods</title>
+				<desc>+ save() : CheckinRecord + summary() : Map&#60;String, Object&#62;</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="228.75" cy="1077.15" width="457.5" height="61.5"/>
+				<rect x="0" y="1046.4" width="457.5" height="61.5" class="st10"/>
+				<text x="7.2" y="1073.44" class="st12" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>+ save() : CheckinRecord<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">+ summary() : Map&#60;String, Object&#62;</tspan></text>			</g>
+		</g>
+		<g id="group39-142" transform="translate(18.45,-58.95)" v:mID="39" v:groupContext="group">
+			<title>MapService</title>
+			<g id="shape40-143" v:mID="40" v:groupContext="shape">
+				<title>MapService</title>
+				<rect x="0" y="984.9" width="637.5" height="123" class="st7"/>
+			</g>
+			<g id="shape41-145" v:mID="41" v:groupContext="shape" transform="translate(0,-82.5)">
+				<title>MapService_header</title>
+				<desc>MapService辅助服务</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="318.75" cy="1087.65" width="637.5" height="40.5"/>
+				<rect x="0" y="1067.4" width="637.5" height="40.5" class="st8"/>
+				<text x="207.65" y="1092.81" class="st9" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>MapService（辅助服务）</text>			</g>
+			<g id="shape42-148" v:mID="42" v:groupContext="shape">
+				<title>MapService_methods</title>
+				<desc>+ validateDistance(lat1: BigDecimal, lng1: BigDecimal, lat2: ...</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="318.75" cy="1066.65" width="637.5" height="82.5"/>
+				<rect x="0" y="1025.4" width="637.5" height="82.5" class="st10"/>
+				<text x="7.2" y="1049.12" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>+ validateDistance(lat1: BigDecimal, lng1: BigDecimal,<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">    </tspan>lat2: BigDecimal, lng2: BigDecimal, radius: Integer,<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">    </tspan>accuracy: BigDecimal) : boolean<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">+ getAddress(lat: BigDecimal, lng: BigDecimal) : String</tspan></text>			</g>
+		</g>
+		<g id="group43-154" transform="translate(708.45,-58.95)" v:mID="43" v:groupContext="group">
+			<title>VoiceVerificationService</title>
+			<g id="shape44-155" v:mID="44" v:groupContext="shape">
+				<title>VoiceVerificationService</title>
+				<rect x="0" y="984.9" width="637.5" height="123" class="st7"/>
+			</g>
+			<g id="shape45-157" v:mID="45" v:groupContext="shape" transform="translate(-6.39488E-14,-82.5)">
+				<title>VoiceVerificationService_header</title>
+				<desc>VoiceVerificationService辅助服务</desc>
+				<v:textBlock v:margins="rect(1.8,2.16,1.8,2.16)" v:tabSpace="42.5197"/>
+				<v:textRect cx="318.75" cy="1087.65" width="637.5" height="40.5"/>
+				<rect x="0" y="1067.4" width="637.5" height="40.5" class="st8"/>
+				<text x="162.01" y="1092.39" class="st14" v:langID="2052"><v:paragraph v:spLine="-1.1" v:horizAlign="1"/><v:tabList/>VoiceVerificationService（辅助服务）</text>			</g>
+			<g id="shape46-160" v:mID="46" v:groupContext="shape">
+				<title>VoiceVerificationService_methods</title>
+				<desc>+ transcribe(tempAudioRef: String) : String + matchMagicPhras...</desc>
+				<v:textBlock v:margins="rect(1.8,7.2,1.8,7.2)" v:tabSpace="42.5197"/>
+				<v:textRect cx="318.75" cy="1066.65" width="637.5" height="82.5"/>
+				<rect x="0" y="1025.4" width="637.5" height="82.5" class="st10"/>
+				<text x="7.2" y="1056.13" class="st13" v:langID="2052"><v:paragraph v:spLine="-1.1"/><v:tabList/>+ transcribe(tempAudioRef: String) : String<v:newlineChar/><tspan
+							x="7.2" dy="1.1em" class="st6">+ matchMagicPhrase(transcript: String,<v:newlineChar/></tspan><tspan
+							x="7.2" dy="1.1em" class="st6">    </tspan>magicPhrase: String) : boolean</text>			</g>
+		</g>
+	</g>
+</svg>
