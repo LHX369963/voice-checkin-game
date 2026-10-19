@@ -11,6 +11,7 @@
 .locate-button {
   position: absolute; right: 24rpx; bottom: 24rpx; z-index: 1;
 }
+.locate-icon { display: block; width: 48rpx; height: 48rpx; flex-shrink: 0; }
 .glass-theme.map-page { position: relative; display: block; height: 100vh; min-height: 0; padding: 0; overflow: hidden; }
 .glass-theme .map-container { position: absolute; inset: 0; height: 100%; border-radius: 0; background: #dfefe9; }
 .glass-theme .map-header { position: absolute; top: 24rpx; left: 24rpx; right: 24rpx; margin: 0; padding: 22rpx 24rpx; border-radius: 32rpx; background: rgba(250,255,252,.72); -webkit-backdrop-filter: blur(24px) saturate(150%); backdrop-filter: blur(24px) saturate(150%); }
