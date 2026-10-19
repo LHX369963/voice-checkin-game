@@ -19,7 +19,7 @@ Page({
       this._initialLoad = this.loadTask()
     }
   },
-  onShow() { this._visible = true },
+  onShow() { api.applyTheme(this); this._visible = true },
   onHide() { this._visible = false },
   onUnload() { this._visible = false; this._destroyed = true },
   async loadTask() {

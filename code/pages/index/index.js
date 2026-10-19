@@ -10,6 +10,7 @@ Page({
   // 任务刷新和定位各用一个计数器，较早返回的请求不能覆盖新结果。
   onLoad() { this._visible = true; this._load = 0; this._locate = 0 },
   onShow() {
+    api.applyTheme(this)
     this._visible = true
     return this.refresh()
   },

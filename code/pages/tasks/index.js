@@ -7,7 +7,7 @@ Page({
   data: { loading: false, error: '', locationError: '', locating: false, hasLocation: false,
     mode: 'public', tasks: [], allTasks: [], hasMore: false, totalCount: 0 },
   onLoad() { this._visible = true; this._load = 0; this._locate = 0; this._visibleCount = PAGE_SIZE },
-  onShow() { this._visible = true; return this.refresh() },
+  onShow() { api.applyTheme(this); this._visible = true; return this.refresh() },
   onHide() { this._visible = false; this._load += 1; this._locate += 1; this.setData({ locating: false }) },
   onUnload() { this.onHide() },
   refresh() { return Promise.all([this.loadTasks(), this.locate()]) },

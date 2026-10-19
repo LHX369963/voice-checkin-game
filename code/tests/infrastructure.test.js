@@ -76,6 +76,8 @@ function fixture(t, overrides = {}) {
     uploadFile: network('uploadFile', () => JSON.stringify({ text: '芝麻开门' })),
     getStorageSync: key => storage.get(key),
     setStorageSync: (key, value) => storage.set(key, value),
+    setNavigationBarColor: options => calls.push({ name: 'setNavigationBarColor', options }),
+    setTabBarStyle: options => calls.push({ name: 'setTabBarStyle', options }),
     requirePrivacyAuthorize: api('privacy', {}),
     getSetting: api('getSetting', { authSetting }),
     authorize: options => {

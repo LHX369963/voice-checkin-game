@@ -4,7 +4,7 @@ const api = require('../../utils/api')
 Page({
   data: { loading: false, saving: false, avatarSaving: false, avatarSrc: '', error: '', player: null, nickname: '', records: [], editingNickname: false },
   onLoad() { this._visible = true; this._destroyed = false; this._load = 0 },
-  onShow() { this._visible = true; this.loadProfile() },
+  onShow() { api.applyTheme(this); this._visible = true; this.loadProfile() },
   onHide() { this._visible = false; this._load += 1 },
   onUnload() { this._destroyed = true; this.onHide() },
   onPullDownRefresh() { return this.loadProfile().finally(() => wx.stopPullDownRefresh()) },

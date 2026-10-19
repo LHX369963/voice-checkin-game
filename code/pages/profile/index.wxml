@@ -1,15 +1,15 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
-<view class="page">
-  <view class="toolbar page-intro"><view class="title">我的</view><button class="toolbar-button" size="mini" bindtap="openSettings">设置</button></view>
+<view class="page {{glassTheme ? 'glass-theme' : ''}}">
+  <view class="toolbar page-intro"><view class="title">我的</view><button class="toolbar-button glass-button" size="mini" bindtap="openSettings">设置</button></view>
   <view class="hint" wx:if="{{loading}}">正在读取玩家信息…</view>
-  <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadProfile">重试</button></view>
+  <view class="error" wx:if="{{error}}">{{error}}<button class="glass-button" size="mini" bindtap="loadProfile">重试</button></view>
   <view class="card" wx:if="{{player}}">
     <view class="profile-heading">
-      <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{avatarSaving || saving || loading}}" aria-label="更换头像"><image wx:if="{{avatarSrc}}" class="avatar-image" src="{{avatarSrc}}" mode="aspectFill" /><view wx:else class="avatar-placeholder">头像</view></button>
+      <button class="avatar-button glass-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{avatarSaving || saving || loading}}" aria-label="更换头像"><image wx:if="{{avatarSrc}}" class="avatar-image" src="{{avatarSrc}}" mode="aspectFill" /><view wx:else class="avatar-placeholder">头像</view></button>
       <view class="profile-name"><view class="title">{{player.nickname}}</view><view class="hint">玩家 #{{player.id}} · {{avatarSaving ? '正在保存头像…' : '点击头像更换'}}</view></view>
-      <button class="toolbar-button" size="mini" bindtap="editNickname" disabled="{{saving || loading || avatarSaving}}">{{editingNickname ? '取消' : '编辑'}}</button>
+      <button class="toolbar-button glass-button" size="mini" bindtap="editNickname" disabled="{{saving || loading || avatarSaving}}">{{editingNickname ? '取消' : '编辑'}}</button>
     </view>
-    <view wx:if="{{editingNickname}}" class="nickname-editor"><input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading || avatarSaving}}" placeholder="给自己起个昵称" /><button size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || avatarSaving || !nickname}}">保存昵称</button></view>
+    <view wx:if="{{editingNickname}}" class="nickname-editor"><input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading || avatarSaving}}" placeholder="给自己起个昵称" /><button class="glass-button" size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || avatarSaving || !nickname}}">保存昵称</button></view>
   </view>
   <view class="card profile-counts" wx:if="{{player}}"><view><view class="count-value">{{player.published_count}}</view><view class="hint">已发布任务</view></view><view><view class="count-value">{{player.completed_count}}</view><view class="hint">已成功打卡</view></view></view>
   <view class="card"><view class="title">我的打卡记录</view>

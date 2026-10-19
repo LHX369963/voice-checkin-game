@@ -13,3 +13,7 @@
 button.avatar-button { width: 112rpx; height: 112rpx; margin: 0; padding: 0; border-radius: 50%; flex-shrink: 0; }
 .avatar-image { display: block; width: 100%; height: 100%; }
 .avatar-placeholder { background: #eee; color: #666; font-size: 28rpx; line-height: 112rpx; }
+
+.glass-theme .count-value { font-size: 56rpx; color: #155f4b; }
+.glass-theme .avatar-button { box-shadow: 0 0 0 6rpx rgba(255,255,255,.84), 0 8rpx 24rpx rgba(21,73,63,.12); }
+.glass-theme .profile-counts > view + view { border-left: 1rpx solid rgba(8,61,79,.08); }

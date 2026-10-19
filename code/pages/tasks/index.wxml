@@ -1,16 +1,16 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
-<view class="page">
-  <view class="toolbar page-intro"><view class="title">发现声控挑战</view><button class="toolbar-button" size="mini" type="primary" bindtap="createTask">发布任务</button></view>
+<view class="page {{glassTheme ? 'glass-theme' : ''}}">
+  <view class="toolbar page-intro"><view class="title">发现声控挑战</view><button class="toolbar-button glass-button glass-primary" size="mini" type="primary" bindtap="createTask">发布任务</button></view>
   <view class="toolbar filters">
-    <button class="toolbar-button" size="mini" type="{{mode === 'public' ? 'primary' : 'default'}}" data-mode="public" bindtap="setMode">公开任务</button>
-    <button class="toolbar-button" size="mini" type="{{mode === 'mine' ? 'primary' : 'default'}}" data-mode="mine" bindtap="setMode">我发布的</button>
-    <button class="toolbar-button locate-list" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}">更新定位</button>
+    <button class="glass-button {{mode === 'public' ? 'glass-primary' : ''}} toolbar-button" size="mini" type="{{mode === 'public' ? 'primary' : 'default'}}" data-mode="public" bindtap="setMode">公开任务</button>
+    <button class="glass-button {{mode === 'mine' ? 'glass-primary' : ''}} toolbar-button" size="mini" type="{{mode === 'mine' ? 'primary' : 'default'}}" data-mode="mine" bindtap="setMode">我发布的</button>
+    <button class="toolbar-button glass-button locate-list" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}">更新定位</button>
   </view>
   <view class="hint sort-caption">{{hasLocation ? '进行中按距离 · 已结束按结束时间' : '进行中优先 · 定位后按距离排序'}}</view>
   <view class="error" wx:if="{{locationError}}">{{locationError}}</view>
   <view class="hint" wx:if="{{loading}}">正在加载…</view>
-  <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
-  <view class="card empty" wx:if="{{!loading && !tasks.length}}"><view class="title">暂无任务</view><view class="hint">{{mode === 'mine' ? '你还没有发布任务。' : '发布一个地点和咒语，让大家来挑战。'}}</view><button type="primary" bindtap="createTask">发布任务</button></view>
+  <view class="error" wx:if="{{error}}">{{error}}<button class="glass-button" size="mini" bindtap="loadTasks">重试</button></view>
+  <view class="card empty" wx:if="{{!loading && !tasks.length}}"><view class="title">暂无任务</view><view class="hint">{{mode === 'mine' ? '你还没有发布任务。' : '发布一个地点和咒语，让大家来挑战。'}}</view><button class="glass-button glass-primary" type="primary" bindtap="createTask">发布任务</button></view>
   <!-- 整张卡片进入详情，状态与个人完成标记分别展示。 -->
   <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask">
     <view class="row"><view class="title">{{item.place_name}}</view><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.statusText}}</text></view>

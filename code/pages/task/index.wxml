@@ -1,5 +1,5 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
-<view class="page task-page">
+<view class="page task-page {{glassTheme ? 'glass-theme' : ''}}">
   <view class="hint" wx:if="{{loading}}">正在加载…</view>
   <view wx:if="{{task}}">
     <view class="card task-overview">
@@ -10,16 +10,16 @@
         <view>{{task.creator_name}} 发布 · 公开任务</view>
       </view>
       <map class="map task-map" latitude="{{task.latitude}}" longitude="{{task.longitude}}" scale="17" markers="{{markers}}" />
-      <view class="location-row"><view class="hint">{{task.address}}</view><button class="toolbar-button" size="mini" bindtap="openLocation">查看地点</button></view>
+      <view class="location-row"><view class="hint">{{task.address}}</view><button class="toolbar-button glass-button" size="mini" bindtap="openLocation">查看地点</button></view>
       <view class="rules-summary"><view class="progress-number">{{task.success_count}}<text> / {{task.max_success_count}} 人已打卡</text></view><view class="hint">半径 {{task.radius}} 米 · {{task.deadline ? task.deadlineText + ' 截止' : '不限时间'}}</view></view>
-      <button wx:if="{{canEdit}}" class="edit-task" size="mini" bindtap="editTask" disabled="{{phase !== 'idle' || loading}}">编辑任务</button>
+      <button wx:if="{{canEdit}}" class="glass-button edit-task" size="mini" bindtap="editTask" disabled="{{phase !== 'idle' || loading}}">编辑任务</button>
     </view>
     <view class="card challenge-card" wx:if="{{task.canChallenge}}">
       <view class="hint">到达地点，说出咒语</view><view class="spell">{{task.spell}}</view>
       <view class="hint" wx:if="{{distanceText}}">{{distanceText}}</view>
       <view class="hint" wx:if="{{isDevtools}}">语音打卡需要手机测试。</view>
       <view class="recording-status" wx:if="{{statusText}}">{{statusText}}<text wx:if="{{phase === 'recording'}}"> · {{seconds}} 秒</text></view>
-      <button type="primary" bindtap="action" loading="{{phase === 'preparing' || phase === 'submitting'}}" disabled="{{phase === 'preparing' || phase === 'submitting'}}">{{phase === 'recording' ? '结束并打卡' : phase === 'submitting' ? '正在验证' : phase === 'preparing' ? '正在准备' : '开始念咒打卡'}}</button>
+      <button class="glass-button glass-primary" type="primary" bindtap="action" loading="{{phase === 'preparing' || phase === 'submitting'}}" disabled="{{phase === 'preparing' || phase === 'submitting'}}">{{phase === 'recording' ? '结束并打卡' : phase === 'submitting' ? '正在验证' : phase === 'preparing' ? '正在准备' : '开始念咒打卡'}}</button>
       <view class="hint challenge-caption">每名玩家可成功一次</view>
     </view>
     <view class="card result-card" wx:else>
@@ -33,8 +33,8 @@
     <view class="card">
       <view class="section-heading"><view class="title">成功打卡记录</view><text class="hint">{{visibleRecords.length}} 条</text></view>
       <view class="toolbar record-filters">
-        <button size="mini" class="toolbar-button" type="{{recordScope === 'task' ? 'primary' : 'default'}}" data-scope="task" bindtap="setRecordScope">本任务</button>
-        <button size="mini" class="toolbar-button" type="{{recordScope === 'place' ? 'primary' : 'default'}}" data-scope="place" bindtap="setRecordScope">同地点全部</button>
+        <button size="mini" class="glass-button {{recordScope === 'task' ? 'glass-primary' : ''}} toolbar-button" type="{{recordScope === 'task' ? 'primary' : 'default'}}" data-scope="task" bindtap="setRecordScope">本任务</button>
+        <button size="mini" class="glass-button {{recordScope === 'place' ? 'glass-primary' : ''}} toolbar-button" type="{{recordScope === 'place' ? 'primary' : 'default'}}" data-scope="place" bindtap="setRecordScope">同地点全部</button>
       </view>
       <view class="hint" wx:if="{{!visibleRecords.length}}">还没有成功记录，来留下第一条吧。</view>
       <view class="record record-player" wx:for="{{visibleRecords}}" wx:key="id">
@@ -44,5 +44,5 @@
     </view>
   </view>
   <view class="error" wx:if="{{error && !task}}">{{error}}</view>
-  <button wx:if="{{!task && !loading}}" bindtap="loadTask">重新加载</button>
+  <button class="glass-button" wx:if="{{!task && !loading}}" bindtap="loadTask">重新加载</button>
 </view>
