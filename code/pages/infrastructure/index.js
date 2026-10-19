@@ -6,7 +6,7 @@
  * 录音与游戏共用 RecorderManager，播放器属于本页，卸载时必须销毁。
  */
 const { CHECKIN_RADIUS_METERS, isCoordinate, assessLocation } = require('../../utils/location')
-const { getRecorder, getRecorderOwner, startRecorder, releaseRecorder } = require('../../utils/api')
+const { getRecorder, getRecorderOwner, startRecorder, releaseRecorder, applyTheme } = require('../../utils/api')
 
 const TARGET_STORAGE_KEY = 'infrastructure.target'
 // 基础验证保留较高码率用于听感检查；游戏打卡页面采用更小的上传码率。
@@ -200,6 +200,7 @@ Page({
   },
 
   onShow() {
+    applyTheme(this)
     this._visible = true
     this.refreshPermissions()
   },

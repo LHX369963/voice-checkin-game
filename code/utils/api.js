@@ -6,6 +6,7 @@
  */
 const SERVICE_URL = 'https://spell.haarry.top'
 const PLAYER_KEY = 'game.player'
+const THEME_KEY = 'game.glassTheme'
 // 一个运行周期共用登录 Promise，避免多个页面同时用不同 code 重复创建登录请求。
 let pendingPlayer
 let loggedIn = false
@@ -48,6 +49,19 @@ function invoke(name, options = {}) {
 }
 function player() { return wx.getStorageSync(PLAYER_KEY) || null }
 function savePlayer(value) { wx.setStorageSync(PLAYER_KEY, value) }
+
+/** 外观偏好保存在当前设备，未设置时使用简洁样式；页面显示时同步读取。 */
+function isGlassTheme() { return wx.getStorageSync(THEME_KEY) === true }
+function applyTheme(page) {
+  const glassTheme = isGlassTheme()
+  page.setData({ glassTheme })
+  wx.setNavigationBarColor({ frontColor: '#000000', backgroundColor: glassTheme ? '#eff8f6' : '#ffffff' })
+  wx.setTabBarStyle({ backgroundColor: glassTheme ? '#f4faf8' : '#ffffff' })
+}
+function setGlassTheme(enabled, page) {
+  wx.setStorageSync(THEME_KEY, enabled)
+  applyTheme(page)
+}
 
 /**
  * wx.request 的 HTTP 非 2xx 也进入 success，因此在这里统一检查状态码。
@@ -154,6 +168,6 @@ function formatTime(value) {
   const date = new Date(value)
   return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
 }
-module.exports = { SERVICE_URL, errorText, invoke, player, savePlayer, ensurePlayer,
+module.exports = { SERVICE_URL, errorText, invoke, player, savePlayer, ensurePlayer, isGlassTheme, applyTheme, setGlassTheme,
   request, authorize, location, chooseLocation, upload, uploadAvatar, taskView, recordView, formatTime,
   getRecorder, getRecorderOwner, startRecorder, releaseRecorder }

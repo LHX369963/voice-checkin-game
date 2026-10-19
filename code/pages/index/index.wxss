@@ -1,9 +1,14 @@
 /** index.wxss **/
-.map-page { padding-bottom: 24rpx; }
-.map-container { position: relative; height: 48vh; background: #fff; border-radius: 16rpx; overflow: hidden; }
+.map-page { display: flex; flex-direction: column; }
+.map-header { order: -2; margin-bottom: 20rpx; }
+.map-header .hint { margin-top: 4rpx; }
+.map-messages { order: -1; }
+.map-container { position: relative; height: 48vh; flex-shrink: 0; background: #fff; border-radius: 16rpx; overflow: hidden; }
 .world-map { width: 100%; height: 100%; }
 .map-placeholder { height: 100%; margin: 0; display: flex; align-items: center; justify-content: center; }
-button.locate-button {
+.map-tools { margin: 16rpx 0; display: flex; justify-content: flex-end; }
+.rule-caption { margin: 8rpx 0 20rpx; }
+.locate-button {
   position: absolute; right: 24rpx; bottom: 24rpx; z-index: 1;
   display: flex; align-items: center; justify-content: center;
   width: 88rpx; min-width: 0; height: 88rpx; margin: 0; padding: 0; border-radius: 50%;
@@ -11,5 +16,20 @@ button.locate-button {
 }
 .locate-button::after { border: 0; }
 .locate-symbol { font-size: 48rpx; line-height: 1; }
-.map-tools { margin: 16rpx 0; justify-content: flex-end; }
-.selected-task { margin-bottom: 0; }
+.glass-theme.map-page { position: relative; display: block; height: 100vh; min-height: 0; padding: 0; overflow: hidden; }
+.glass-theme .map-container { position: absolute; inset: 0; height: 100%; border-radius: 0; background: #dfefe9; }
+.glass-theme .map-header { position: absolute; top: 24rpx; left: 24rpx; right: 24rpx; margin: 0; padding: 22rpx 24rpx; border-radius: 32rpx; background: rgba(250,255,252,.72); -webkit-backdrop-filter: blur(24px) saturate(150%); backdrop-filter: blur(24px) saturate(150%); }
+.glass-theme .map-header .title { margin: 0; font-size: 34rpx; letter-spacing: -1rpx; }
+.glass-theme .map-header .hint { margin: 4rpx 0 0; font-size: 24rpx; }
+.glass-theme .map-tools { position: absolute; top: 160rpx; right: 24rpx; margin: 0; }
+.glass-theme .map-tools .toolbar-button { background: rgba(255,255,255,.78); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.glass-theme .map-sheet { position: absolute; left: 24rpx; right: 24rpx; bottom: 0; }
+.glass-theme .map-sheet .title { font-size: 32rpx; line-height: 1.35; }
+.glass-theme .map-sheet .publisher { margin: 16rpx 0 8rpx; font-size: 24rpx; }
+.glass-theme .map-sheet .task-progress { margin: 12rpx 0; font-size: 26rpx; }
+.glass-theme .rule-caption { font-size: 24rpx; }
+.sheet-handle { width: 56rpx; height: 7rpx; margin: -8rpx auto 20rpx; border-radius: 999rpx; background: rgba(54,92,80,.18); }
+.glass-theme .recommendation { font-size: 22rpx; color: #07883e; margin-top: 0; }
+.glass-theme .map-messages { position: absolute; left: 24rpx; right: 24rpx; top: 230rpx; }
+.glass-theme .map-messages .hint, .glass-theme .map-messages .error { padding: 16rpx 24rpx; border-radius: 24rpx; background: rgba(255,255,255,.88); }
+.glass-theme .locate-button { bottom: 480rpx; background: rgba(255,255,255,.78); border: 1rpx solid #fff; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 6rpx 24rpx rgba(21,73,63,.12), inset 0 2rpx 0 #fff; }

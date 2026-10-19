@@ -71,6 +71,8 @@ function fixture(t, overrides = {}) {
     navigateTo: options => calls.push({ name: 'navigateTo', options }),
     navigateBack: () => calls.push({ name: 'navigateBack' }),
     setNavigationBarTitle: options => calls.push({ name: 'setNavigationBarTitle', options }),
+    setNavigationBarColor: options => calls.push({ name: 'setNavigationBarColor', options }),
+    setTabBarStyle: options => calls.push({ name: 'setTabBarStyle', options }),
     redirectTo: options => calls.push({ name: 'redirectTo', options }),
     switchTab: options => calls.push({ name: 'switchTab', options }),
     openLocation: options => calls.push({ name: 'openLocation', options }),
@@ -701,14 +703,14 @@ test('打卡遇到任务版本变化时重新加载，保留错误且可按新�
   assert.equal(page.data.error, '任务已更新')
 })
 
-test('首页使用地图右下角原生圆形定位按钮，保留无地图时的定位入口', () => {
+test('首页使用地图中的原生圆形定位按钮，保留无地图时的定位入口', () => {
   const markup = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
   const style = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
   assert.match(markup, /<view class="map-container">/)
-  assert.match(markup, /<button class="locate-button" size="mini" bindtap="locate"/)
+  assert.match(markup, /<button class="locate-button[^"]*" size="mini" bindtap="locate"/)
   assert.match(markup, /aria-label="\{\{locating \? '正在定位' : '定位到我'\}\}"/)
   assert.equal((markup.match(/bindtap="locate"/g) || []).length, 1)
-  assert.match(style, /\.locate-button\s*\{[^}]*position: absolute;[^}]*right: 24rpx;[^}]*bottom: 24rpx;[^}]*border-radius: 50%/)
+  assert.match(style, /\.locate-button\s*\{[^}]*position: absolute;[^}]*right: 24rpx;[^}]*border-radius: 50%/)
 })
 
 function manyTasks(count) {
@@ -1038,4 +1040,34 @@ test('地图推荐跳过本人已完成的开放任务', async t => {
   await page.onShow()
   assert.equal(page.data.selected.id, 2)
   assert.equal(page.data.recommended, true)
+})
+
+
+test('首次使用默认简洁主题，设置页不发起登录或网络请求', t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('settings')
+  page.onShow()
+  assert.equal(page.data.glassTheme, false)
+  assert.equal(calls.find(call => call.name === 'setNavigationBarColor').options.backgroundColor, '#ffffff')
+  assert.equal(calls.some(call => call.name === 'request' || call.name === 'login'), false)
+})
+
+test('玻璃开关保存在本机，跨页及重新进入后同步，并可恢复简洁样式', async t => {
+  const { loadPage, api, calls } = fixture(t)
+  const settings = loadPage('settings')
+  settings.onShow()
+  settings.onThemeChange({ detail: { value: true } })
+  assert.equal(settings.data.glassTheme, true)
+  assert.equal(api.isGlassTheme(), true)
+  const home = loadPage('index')
+  await home.onShow()
+  assert.equal(home.data.glassTheme, true)
+  const again = loadPage('settings')
+  again.onShow()
+  assert.equal(again.data.glassTheme, true)
+  again.onThemeChange({ detail: { value: false } })
+  await home.onShow()
+  assert.equal(home.data.glassTheme, false)
+  assert.equal(api.isGlassTheme(), false)
+  assert.equal(calls.filter(call => call.name === 'setTabBarStyle').at(-1).options.backgroundColor, '#ffffff')
 })

@@ -1,13 +1,17 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
-<view class="page">
+<view class="page {{glassTheme ? 'glass-theme' : ''}}">
+  <view class="card">
+    <view class="theme-row"><view><view class="title">玻璃风格</view><view class="hint">{{glassTheme ? '通透面板与悬浮卡片' : '简洁清晰的默认样式'}}</view></view><switch checked="{{glassTheme}}" bindchange="onThemeChange" /></view>
+    <view class="hint">选择保存在本机，重新打开仍然生效。</view>
+  </view>
   <!-- 平台权限设置与功能验证使用独立入口，复用微信原生设置界面。 -->
   <view class="card">
     <view class="title">设置</view>
-    <button bindtap="openPermissions">微信权限设置</button>
+    <button class="glass-button" bindtap="openPermissions">微信权限设置</button>
     <view class="hint">管理定位与麦克风权限。</view>
   </view>
   <view class="card">
-    <button bindtap="openInfrastructure">基础验证</button>
+    <button class="glass-button" bindtap="openInfrastructure">基础验证</button>
     <view class="hint">地图、定位、录音回放、转写与咒语核对。</view>
   </view>
 </view>

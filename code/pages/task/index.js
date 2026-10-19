@@ -25,7 +25,7 @@ Page({
     }
     this.setData({ isDevtools: wx.getDeviceInfo().platform === 'devtools' })
   },
-  onShow() { this._visible = true; this.loadTask() },
+  onShow() { api.applyTheme(this); this._visible = true; this.loadTask() },
   onHide() {
     // 离开页面终止本次操作，录音停止回调可以到达，但该段录音会被丢弃。
     this._visible = false

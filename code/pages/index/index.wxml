@@ -1,38 +1,36 @@
 <!-- index.wxml -->
-<view class="page map-page">
-  <view class="toolbar">
-    <view><view class="title">到达地点，念咒打卡</view><view class="hint">发现附近的公开声控挑战</view></view>
-    <button class="toolbar-button" size="mini" type="primary" bindtap="createTask">发布</button>
-  </view>
-  <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
-  <view class="hint" wx:if="{{loading}}">正在加载任务…</view>
-  <!-- 原生地图和定位按钮独立于任务列表，空任务或定位失败时也保留操作入口。 -->
+<view class="page map-page {{glassTheme ? 'glass-theme' : ''}}">
   <view class="map-container">
-    <map wx:if="{{hasCenter}}" id="game-map" class="world-map" latitude="{{latitude}}" longitude="{{longitude}}"
-      scale="16" markers="{{markers}}" show-location="{{hasLocation}}" bindmarkertap="selectTask" bindcallouttap="selectTask" />
+    <map wx:if="{{hasCenter}}" id="game-map" class="world-map" latitude="{{latitude}}" longitude="{{longitude}}" scale="16" markers="{{markers}}" show-location="{{hasLocation}}" bindmarkertap="selectTask" bindcallouttap="selectTask" />
     <view wx:else class="map-placeholder hint">{{locating ? '正在获取位置…' : '点击定位按钮查看地图'}}</view>
-    <button class="locate-button" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}"
-      aria-label="{{locating ? '正在定位' : '定位到我'}}"><text wx:if="{{!locating}}" class="locate-symbol">⌖</text></button>
+    <button class="locate-button glass-button" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="{{locating ? '正在定位' : '定位到我'}}"><text wx:if="{{!locating}}" class="locate-symbol">⌖</text></button>
   </view>
-  <view class="card empty" wx:if="{{!loading && !tasks.length}}">
-    <view class="title">这里还没有任务</view><view class="hint">选一个地点，留下一句咒语，邀请大家来挑战。</view>
-    <button type="primary" bindtap="createTask">发布第一个任务</button>
+  <view class="toolbar map-header {{glassTheme ? 'glass' : ''}}">
+    <view><view class="title">{{glassTheme ? '念咒，开启下一站' : '到达地点，念咒打卡'}}</view><view class="hint">发现附近的声控挑战</view></view>
+    <button wx:if="{{!glassTheme}}" class="toolbar-button glass-button glass-primary" size="mini" type="primary" bindtap="createTask">发布</button>
+    <bd-button wx:else size="md" shape="pill" block="{{false}}" bind:tap="createTask">发布</bd-button>
   </view>
-  <view class="toolbar map-tools">
-    <button class="toolbar-button" size="mini" bindtap="showTasks">任务列表 · {{tasks.length}}</button>
+  <view class="map-tools"><button class="toolbar-button glass-button" size="mini" bindtap="showTasks">任务列表 · {{tasks.length}}</button></view>
+  <view class="map-messages">
+    <view class="error glass" wx:if="{{error}}">{{error}}<button class="glass-button" size="mini" bindtap="loadTasks">重试</button></view>
+    <view class="hint glass" wx:if="{{loading}}">正在加载任务…</view>
+    <view class="error glass" wx:if="{{locationError}}">{{locationError}}</view>
   </view>
-  <view class="error" wx:if="{{locationError}}">{{locationError}}</view>
-  <view class="card selected-task" wx:if="{{selected}}">
-    <!-- marker 选择对应的任务卡片；推荐标识由当前位置与待打卡任务共同决定。 -->
-    <view class="hint" wx:if="{{recommended}}">离你最近的待打卡任务 · 直线距离</view>
-    <view class="row"><view class="title">{{selected.place_name}}</view><text class="badge {{selected.status === 'open' ? 'active' : ''}}">{{selected.statusText}}</text></view>
-    <view class="row task-progress"><view>{{selected.progressText}}</view><text wx:if="{{selected.myCompleted}}" class="success">你已打卡</text></view>
-    <view class="hint publisher">
-      <image wx:if="{{selected.creatorAvatarSrc}}" class="publisher-avatar" src="{{selected.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" />
-      <view wx:else class="publisher-avatar publisher-placeholder">头像</view>
-      <view>{{selected.creator_name}} 发布<text wx:if="{{selected.distanceText}}"> · 距你 {{selected.distanceText}}</text></view>
-    </view>
-    <view class="hint">{{selected.deadline ? selected.deadlineText + ' 截止' : '不限时间'}} · 半径 {{selected.radius}} 米</view>
-    <button type="primary" bindtap="openTask">{{selected.canChallenge ? '查看并打卡' : '查看任务与记录'}}</button>
+  <view class="map-sheet" wx:if="{{selected}}">
+    <bd-card tone="{{glassTheme ? 'glass' : 'plain'}}" padding="compact">
+      <view wx:if="{{glassTheme}}" class="sheet-handle"></view>
+      <view class="hint recommendation" wx:if="{{recommended}}">离你最近的待打卡任务 · 直线距离</view>
+      <view class="row"><view class="title">{{selected.place_name}}</view><text class="badge {{selected.status === 'open' ? 'active' : ''}}">{{selected.statusText}}</text></view>
+      <view class="row task-progress"><view>{{selected.progressText}}</view><text wx:if="{{selected.myCompleted}}" class="success">你已打卡</text></view>
+      <view class="hint publisher">
+        <image wx:if="{{selected.creatorAvatarSrc}}" class="publisher-avatar" src="{{selected.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" />
+        <view wx:else class="publisher-avatar publisher-placeholder">头像</view>
+        <view>{{selected.creator_name}} 发布<text wx:if="{{selected.distanceText}}"> · 距你 {{selected.distanceText}}</text></view>
+      </view>
+      <view class="hint rule-caption">{{selected.deadline ? selected.deadlineText + ' 截止' : '不限时间'}} · 半径 {{selected.radius}} 米</view>
+      <button class="glass-button glass-primary" wx:if="{{!glassTheme}}" type="primary" bindtap="openTask">{{selected.canChallenge ? '查看并打卡' : '查看任务与记录'}}</button>
+      <bd-button wx:else shape="pill" bind:tap="openTask">{{selected.canChallenge ? '查看并打卡' : '查看任务与记录'}}</bd-button>
+    </bd-card>
   </view>
+  <view class="map-sheet" wx:elif="{{!loading && !tasks.length}}"><bd-card tone="{{glassTheme ? 'glass' : 'plain'}}"><view class="title">这里还没有任务</view><view class="hint">选一个地点，留下一句咒语，邀请大家来挑战。</view><button class="glass-button glass-primary" wx:if="{{!glassTheme}}" type="primary" bindtap="createTask">发布第一个任务</button><bd-button wx:else shape="pill" bind:tap="createTask">发布第一个任务</bd-button></bd-card></view>
 </view>

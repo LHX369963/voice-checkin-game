@@ -1,7 +1,7 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <!-- index.wxml -->
 <!-- 各硬件和服务阶段分别展示状态；测试结果不会写成游戏任务的完成记录。 -->
-<view class="page">
+<view class="page {{glassTheme ? 'glass-theme' : ''}}">
   <view class="card">
     <view class="title">基础能力验证</view>
     <view class="hint">{{environment}}</view>
@@ -22,14 +22,14 @@
       <view class="hint" wx:if="{{target.address}}">{{target.address}}</view>
       <view class="hint">GCJ-02：{{targetCoordinates}}</view>
     </view>
-    <button class="block-button" type="primary" bindtap="chooseTarget" loading="{{choosing}}" disabled="{{choosing || locating}}">{{target ? '更换地点' : '选择地点'}}</button>
+    <button class="glass-button glass-primary block-button" type="primary" bindtap="chooseTarget" loading="{{choosing}}" disabled="{{choosing || locating}}">{{target ? '更换地点' : '选择地点'}}</button>
     <view class="hint">{{storageStatus}}</view>
   </view>
 
   <view class="card">
     <view class="title">2. 定位与距离</view>
     <view class="hint">位置权限：{{locationPermission}}</view>
-    <button class="block-button" type="primary" bindtap="locate" loading="{{locating}}" disabled="{{locating || choosing}}">获取位置并检查范围</button>
+    <button class="glass-button glass-primary block-button" type="primary" bindtap="locate" loading="{{locating}}" disabled="{{locating || choosing}}">获取位置并检查范围</button>
     <view class="detail" wx:if="{{hasLocation}}">
       <view class="hint">本次坐标（GCJ-02）：{{locationCoordinates}}</view>
       <view>报告的水平精度：{{accuracyText}}</view>
@@ -49,17 +49,17 @@
     <view class="hint">点击开始后录音，最长 60 秒，真机按 MP3 配置采集。切到后台或遇到中断会停止并丢弃本次录音。</view>
     <view class="hint" wx:if="{{isDevtools}}">开发者工具生成的音频格式与手机不同，适用于工具内回放调试。工具内跳过不支持的扬声器路由设置；MP3 编码、采样率及声音输出需要真机确认。</view>
     <view class="actions">
-      <button class="action-button" type="primary" bindtap="startRecording" disabled="{{recordState !== 'idle' || aiBusy}}"
+      <button class="glass-button glass-primary action-button" type="primary" bindtap="startRecording" disabled="{{recordState !== 'idle' || aiBusy}}"
         loading="{{recordState === 'authorizing' || recordState === 'starting'}}">开始录音</button>
-      <button class="action-button" bindtap="stopRecording" disabled="{{recordState !== 'recording'}}" loading="{{recordState === 'stopping' || recordState === 'checking'}}">结束录音</button>
+      <button class="glass-button action-button" bindtap="stopRecording" disabled="{{recordState !== 'recording'}}" loading="{{recordState === 'stopping' || recordState === 'checking'}}">结束录音</button>
     </view>
     <view class="status">{{recordStatus}}<text wx:if="{{recordState === 'recording'}}"> · {{recordSeconds}} 秒</text></view>
     <view class="error" wx:if="{{recordError}}">{{recordError}}</view>
     <view class="detail" wx:if="{{hasRecording}}">{{recordingInfo}}</view>
     <view class="hint">录制文件检查：{{fileStatus}}</view>
     <view class="actions">
-      <button class="action-button" bindtap="playRecording" disabled="{{!hasRecording || recordState !== 'idle' || playState !== 'idle'}}">回放录音</button>
-      <button class="action-button" bindtap="stopPlayback" disabled="{{playState === 'idle'}}">停止回放</button>
+      <button class="glass-button action-button" bindtap="playRecording" disabled="{{!hasRecording || recordState !== 'idle' || playState !== 'idle'}}">回放录音</button>
+      <button class="glass-button action-button" bindtap="stopPlayback" disabled="{{playState === 'idle'}}">停止回放</button>
     </view>
     <view class="status">{{playStatus}}</view>
     <view class="hint">播放器：{{audioStatus}} · 进度 {{playSeconds}} 秒</view>
@@ -72,16 +72,16 @@
     <view class="title">4. 转写与咒语核对</view>
     <view class="hint">HTTPS 服务根地址</view>
     <input class="phrase" value="{{serviceUrl}}" bindinput="onServiceUrlInput" disabled="{{aiBusy}}" maxlength="200" placeholder="https://spell.haarry.top" />
-    <button class="block-button" bindtap="checkAiService" disabled="{{aiBusy || recordState !== 'idle'}}">检查语音服务</button>
+    <button class="glass-button block-button" bindtap="checkAiService" disabled="{{aiBusy || recordState !== 'idle'}}">检查语音服务</button>
     <view class="hint" wx:if="{{aiModels}}">{{aiModels}}</view>
     <view class="notice" wx:if="{{isDevtools}}">录音上传需使用手机测试。开发者工具中可检查服务、输入文本独立验证咒语核对。</view>
     <view class="hint">服务接受 2 MB 以内的请求，最多处理录音前 60 秒。</view>
-    <button class="block-button" type="primary" bindtap="transcribeRecording" loading="{{aiBusy}}"
+    <button class="glass-button glass-primary block-button" type="primary" bindtap="transcribeRecording" loading="{{aiBusy}}"
       disabled="{{aiBusy || recordState !== 'idle' || !hasRecording || isDevtools}}">上传录音并核对</button>
     <view class="detail" wx:if="{{rawTranscript}}">STT 原始转写：{{rawTranscript}}</view>
     <view class="hint">待核对文本：可编辑以模拟同音字、漏字及错误咒语；编辑不会改变上方原始转写。点击核对会将此文本和目标咒语发送到上述服务器。</view>
     <textarea class="phrase" value="{{transcriptText}}" bindinput="onTranscriptInput" disabled="{{aiBusy}}" maxlength="500" auto-height placeholder="输入或修改待核对文本" />
-    <button class="block-button" bindtap="judgeTranscript" disabled="{{aiBusy || recordState !== 'idle' || !transcriptText || !phrase}}">核对文本</button>
+    <button class="glass-button block-button" bindtap="judgeTranscript" disabled="{{aiBusy || recordState !== 'idle' || !transcriptText || !phrase}}">核对文本</button>
     <view class="status" wx:if="{{aiStatus}}">{{aiStatus}}</view>
     <view class="error" wx:if="{{aiError}}">{{aiError}}</view>
     <view class="detail" wx:if="{{judgeResult}}">
@@ -97,8 +97,8 @@
     <view class="title">权限与隐私</view>
     <view class="hint">首次调用会请求相应授权。拒绝后可从设置重新开启；系统级定位或麦克风关闭时，也需要在手机系统设置中开启。</view>
     <view class="actions">
-      <button class="action-button" bindtap="openSettings">权限设置</button>
-      <button class="action-button" bindtap="openPrivacyContract">查看隐私指引</button>
+      <button class="glass-button action-button" bindtap="openSettings">权限设置</button>
+      <button class="glass-button action-button" bindtap="openPrivacyContract">查看隐私指引</button>
     </view>
     <view class="hint">真机使用前，需要在小程序后台核对位置、录音及上传处理的隐私声明，并将服务域名配置到 request 与 uploadFile 合法域名。</view>
   </view>

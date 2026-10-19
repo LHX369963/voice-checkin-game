@@ -9,3 +9,10 @@
 .publisher-name { flex: 1; min-width: 0; }
 .task-card .publisher { margin-bottom: 0; }
 .card-footer { margin: 12rpx 0 0; font-size: 24rpx; }
+
+.glass-theme .filters { padding: 8rpx; border: 1rpx solid rgba(255,255,255,.9); border-radius: 999rpx; background: rgba(255,255,255,.48); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.glass-theme .page-intro .title { font-size: 44rpx; letter-spacing: -1rpx; }
+.glass-theme .task-card { padding: 30rpx; }
+.glass-theme .task-card .title { font-size: 32rpx; }
+.glass-theme .task-spell { color: #355c50; font-weight: 500; }
+.glass-theme .task-card .publisher { padding-top: 18rpx; border-top: 1rpx solid rgba(8,61,79,.07); }
