@@ -1,5 +1,13 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
-.profile-counts { margin-top: 24rpx; }
+.profile-counts { display: flex; text-align: center; }
+.profile-counts > view { flex: 1; }
+.profile-counts .hint { margin: 8rpx 0 0; }
+.count-value { font-size: 48rpx; font-weight: 600; }
+.profile-name { flex: 1; min-width: 0; }
+.profile-name .hint { margin: 8rpx 0 0; font-size: 24rpx; }
+.nickname-editor { display: flex; align-items: center; gap: 16rpx; margin-top: 24rpx; }
+.nickname-editor .input { flex: 1; min-width: 0; }
+.nickname-editor button { flex-shrink: 0; }
 /* 原生 button 承载 chooseAvatar，显式覆盖默认宽度与内边距以保持圆形头像。 */
 .profile-heading { display: flex; align-items: center; gap: 24rpx; }
 button.avatar-button { width: 112rpx; height: 112rpx; margin: 0; padding: 0; border-radius: 50%; flex-shrink: 0; }

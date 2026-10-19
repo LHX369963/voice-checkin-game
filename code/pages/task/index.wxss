@@ -1,2 +1,16 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
 .spell { margin: 24rpx 0; font-size: 48rpx; font-weight: 600; line-height: 1.5; }
+.task-map { height: 240rpx; border-radius: 12rpx; }
+.location-row { display: flex; gap: 16rpx; align-items: center; }
+.location-row .hint { flex: 1; min-width: 0; }
+.rules-summary { border-top: 1rpx solid #eee; padding-top: 20rpx; }
+.rules-summary .hint { margin: 8rpx 0 0; font-size: 24rpx; }
+.progress-number { font-size: 40rpx; font-weight: 600; }
+.progress-number text { color: #666; font-size: 28rpx; font-weight: 400; }
+.edit-task { margin: 16rpx 0 0 auto; display: block; width: fit-content; }
+.challenge-card .hint:first-child { margin-top: 0; }
+.challenge-caption { margin-bottom: 0; text-align: center; font-size: 24rpx; }
+.recording-status { margin: 20rpx 0; color: #07883e; }
+.record-filters { margin: 24rpx 0 8rpx; justify-content: flex-start; }
+.record-player { display: flex; gap: 20rpx; align-items: center; }
+.record-player .hint { margin: 8rpx 0 0; font-size: 24rpx; }

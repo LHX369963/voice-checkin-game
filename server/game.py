@@ -3,7 +3,7 @@
 
 身份由微信 code2Session 的 OpenID 确定，玩家会话用于后续请求。
 发布阶段检查咒语内容安全；打卡阶段依次验证版本、位置、录音和咒语。
-SQLite 事务保证首位成功者完成任务，头像与业务记录共用现有数据库。
+SQLite 事务控制成功名额和个人重复打卡，头像与业务记录共用现有数据库。
 微信凭证从服务器环境加载，接口响应与日志不得暴露这些凭证。
 """
 
@@ -63,7 +63,7 @@ def init_database():
     if not DATABASE.startswith("file:"):
         Path(DATABASE).parent.mkdir(parents=True, exist_ok=True)
     with database() as db:
-        # OpenID 唯一；头像每人一条；任务版本用于并发控制；成功记录每个任务一条。
+        # OpenID 唯一；任务版本用于编辑冲突；同一玩家在同一任务下成功一次。
         db.executescript("""
             CREATE TABLE IF NOT EXISTS players (
                 id INTEGER PRIMARY KEY,
@@ -86,17 +86,40 @@ def init_database():
                 spell TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 closed_at TEXT,
-                version INTEGER NOT NULL DEFAULT 1
+                version INTEGER NOT NULL DEFAULT 1,
+                radius INTEGER NOT NULL DEFAULT 10,
+                max_success_count INTEGER NOT NULL DEFAULT 1,
+                deadline TEXT
             );
             CREATE TABLE IF NOT EXISTS checkins (
                 id INTEGER PRIMARY KEY,
-                task_id INTEGER NOT NULL UNIQUE REFERENCES tasks(id),
+                task_id INTEGER NOT NULL REFERENCES tasks(id),
                 player_id INTEGER NOT NULL REFERENCES players(id),
                 transcript TEXT NOT NULL,
                 reason TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                UNIQUE(task_id, player_id)
             );
         """)
+        # 在原数据库中升级结构，保留玩家、任务、头像与成功记录的编号及内容。
+        db.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}
+        for name, definition in (("radius", "INTEGER NOT NULL DEFAULT 10"),
+                                 ("max_success_count", "INTEGER NOT NULL DEFAULT 1"), ("deadline", "TEXT")):
+            if name not in columns:
+                db.execute(f"ALTER TABLE tasks ADD COLUMN {name} {definition}")
+        single_task_index = any(
+            row["unique"] and [column["name"] for column in db.execute(f"PRAGMA index_info('{row['name']}')")] == ["task_id"]
+            for row in db.execute("PRAGMA index_list(checkins)")
+        )
+        if single_task_index:
+            db.execute("ALTER TABLE checkins RENAME TO checkins_single")
+            db.execute("""CREATE TABLE checkins (
+                id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id),
+                player_id INTEGER NOT NULL REFERENCES players(id), transcript TEXT NOT NULL,
+                reason TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(task_id, player_id))""")
+            db.execute("INSERT INTO checkins SELECT * FROM checkins_single")
+            db.execute("DROP TABLE checkins_single")
 
 
 @asynccontextmanager
@@ -146,6 +169,11 @@ def current_player(authorization: str | None = Header(default=None)):
     return dict(row)
 
 
+def optional_player(authorization: str | None = Header(default=None)):
+    """游客可浏览，携带会话时同时返回当前玩家的任务完成状态。"""
+    return current_player(authorization) if authorization else None
+
+
 class Nickname(BaseModel):
     """个人资料写入边界：去首尾空白，限制长度，并拒绝额外字段。"""
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
@@ -166,6 +194,19 @@ class TaskInput(BaseModel):
     latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
     longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
     spell: str = Field(min_length=1, max_length=20)
+    radius: int = Field(default=10, ge=1, le=9007199254740991, strict=True)
+    max_success_count: int = Field(default=1, ge=1, le=9007199254740991, strict=True)
+    deadline: datetime | None = None
+
+    @field_validator("deadline")
+    @classmethod
+    def future_deadline(cls, value):
+        """截止时间包含时区，统一保存 UTC；未设置时任务没有时间限制。"""
+        if value is not None:
+            if value.tzinfo is None or value <= datetime.now(timezone.utc):
+                raise ValueError("请选择带时区的未来截止时间")
+            return value.astimezone(timezone.utc)
+        return value
 
     @field_validator("spell")
     @classmethod
@@ -183,30 +224,32 @@ class TaskUpdate(TaskInput):
 
 # 任务公共查询关联当前昵称与头像版本，避免复制资料快照或携带图片 BLOB。
 TASK_SELECT = """
-    SELECT t.*, p.nickname AS creator_name, c.player_id AS winner_id,
-           w.nickname AS winner_name, a.version AS creator_avatar_version
+    SELECT t.*, p.nickname AS creator_name, a.version AS creator_avatar_version,
+           (SELECT COUNT(*) FROM checkins c WHERE c.task_id = t.id) AS success_count,
+           (SELECT c.created_at FROM checkins c WHERE c.task_id = t.id AND c.player_id = ?) AS my_checkin_at
     FROM tasks t JOIN players p ON p.id = t.creator_id
     LEFT JOIN avatars a ON a.player_id = t.creator_id
-    LEFT JOIN checkins c ON c.task_id = t.id
-    LEFT JOIN players w ON w.id = c.player_id
 """
 
 
 def task_value(row):
     """生成公开任务对象，头像按当前版本取地址，不暴露账户凭证或图片原始内容。"""
+    expired = bool(row["deadline"] and datetime.fromisoformat(row["deadline"]) <= datetime.fromisoformat(now()))
+    status = "completed" if row["closed_at"] else "expired" if expired else "open"
     return {"id": row["id"], "creator_id": row["creator_id"], "creator_name": row["creator_name"],
             "creator_avatar_url": avatar_url(row["creator_id"], row["creator_avatar_version"]) if row["creator_avatar_version"] else "",
             "place_name": row["place_name"], "address": row["address"],
             "latitude": row["latitude"], "longitude": row["longitude"], "spell": row["spell"],
-            "created_at": row["created_at"], "closed_at": row["closed_at"], "version": row["version"],
-            "status": "completed" if row["closed_at"] else "open",
-            "winner_id": row["winner_id"], "winner_name": row["winner_name"]}
+            "created_at": row["created_at"], "closed_at": row["closed_at"] or (row["deadline"] if expired else None),
+            "version": row["version"], "status": status, "radius": row["radius"],
+            "deadline": row["deadline"], "max_success_count": row["max_success_count"],
+            "success_count": row["success_count"], "my_checkin_at": row["my_checkin_at"]}
 
 
-def find_task(task_id):
+def find_task(task_id, player_id=None):
     """统一的任务读取入口，使详情、发布、编辑及打卡响应使用相同字段。"""
     with database() as db:
-        row = db.execute(TASK_SELECT + " WHERE t.id = ?", (task_id,)).fetchone()
+        row = db.execute(TASK_SELECT + " WHERE t.id = ?", (player_id, task_id)).fetchone()
     if row is None:
         raise HTTPException(404, "任务不存在")
     return task_value(row)
@@ -219,18 +262,22 @@ def place_records(task):
     """
     with database() as db:
         rows = db.execute("""
-            SELECT c.id, c.task_id, c.player_id, p.nickname, c.created_at, t.spell, t.place_name
+            SELECT c.id, c.task_id, c.player_id, p.nickname, c.created_at, t.spell, t.place_name,
+                   a.version AS avatar_version
             FROM checkins c JOIN players p ON p.id = c.player_id JOIN tasks t ON t.id = c.task_id
+            LEFT JOIN avatars a ON a.player_id = c.player_id
             WHERE ROUND(t.latitude, 6) = ROUND(?, 6) AND ROUND(t.longitude, 6) = ROUND(?, 6)
             ORDER BY c.id DESC
         """, (task["latitude"], task["longitude"])).fetchall()
-    return [dict(row) for row in rows]
+    return [{key: row[key] for key in ("id", "task_id", "player_id", "nickname", "created_at", "spell", "place_name")}
+            | {"avatar_url": avatar_url(row["player_id"], row["avatar_version"]) if row["avatar_version"] else ""}
+            for row in rows]
 
 
 @app.get("/api/health")
 def health():
     """轻量健康检查，便于区分游戏 API、微信身份模式及任务完成规则。"""
-    return {"ok": True, "identity_mode": "wechat", "completion_rule": "first_success"}
+    return {"ok": True, "identity_mode": "wechat", "completion_rule": "success_limit"}
 
 
 def exchange_wechat_code(code):
@@ -436,10 +483,10 @@ def rename(body: Nickname, player=Depends(current_player)):
 
 
 @app.get("/api/tasks")
-def list_tasks():
+def list_tasks(player=Depends(optional_player)):
     """公开返回完整任务列表，距离与状态排序、可见批次由客户端处理。"""
     with database() as db:
-        rows = db.execute(TASK_SELECT + " ORDER BY t.id DESC").fetchall()
+        rows = db.execute(TASK_SELECT + " ORDER BY t.id DESC", (player["id"] if player else None,)).fetchall()
     return {"tasks": [task_value(row) for row in rows]}
 
 
@@ -449,16 +496,18 @@ def create_task(body: TaskInput, player=Depends(current_player)):
     check_spell(body.spell, player["id"])
     with database() as db:
         task_id = db.execute("""
-            INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (player["id"], body.place_name, body.address, body.latitude, body.longitude, body.spell, now())).lastrowid
-    return find_task(task_id)
+            INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at,
+                              radius, max_success_count, deadline)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (player["id"], body.place_name, body.address, body.latitude, body.longitude, body.spell, now(),
+              body.radius, body.max_success_count, body.deadline.isoformat() if body.deadline else None)).lastrowid
+    return find_task(task_id, player["id"])
 
 
 @app.get("/api/tasks/{task_id}")
-def task_detail(task_id: int):
+def task_detail(task_id: int, player=Depends(optional_player)):
     """任务详情与同地点成功记录在同一个响应中返回，减少页面额外网络请求。"""
-    task = find_task(task_id)
+    task = find_task(task_id, player["id"] if player else None)
     return {"task": task, "records": place_records(task)}
 
 
@@ -468,23 +517,27 @@ def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
     task = find_task(task_id)
     if task["creator_id"] != player["id"]:
         raise HTTPException(403, "当前玩家无法编辑这项任务")
-    if task["status"] != "open" or task["version"] != body.version:
-        raise HTTPException(409, "任务已更新或结束，请重新加载后再编辑")
+    if task["status"] != "open" or task["version"] != body.version or task["success_count"]:
+        raise HTTPException(409, "任务已有成功记录、已更新或结束，请重新加载")
     check_spell(body.spell, player["id"])
     with database() as db:
         # 内容检测期间他人可能完成或编辑任务，条件 UPDATE 再确认状态和版本。
         updated = db.execute("""
-            UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?, version = version + 1
+            UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?,
+                radius = ?, max_success_count = ?, deadline = ?, version = version + 1
             WHERE id = ? AND creator_id = ? AND closed_at IS NULL AND version = ?
+                AND (deadline IS NULL OR deadline > ?)
+                AND NOT EXISTS (SELECT 1 FROM checkins WHERE task_id = tasks.id)
         """, (body.place_name, body.address, body.latitude, body.longitude, body.spell,
-              task_id, player["id"], body.version))
+              body.radius, body.max_success_count, body.deadline.isoformat() if body.deadline else None,
+              task_id, player["id"], body.version, now()))
         if updated.rowcount != 1:
             raise HTTPException(409, "任务已更新或结束，请重新加载后再编辑")
-    return find_task(task_id)
+    return find_task(task_id, player["id"])
 
 
 def assess_position(latitude, longitude, accuracy, task):
-    """与前端相同的 Haversine 判定：距离不超过报告精度加 10 米。
+    """与前端相同的 Haversine 判定：距离不超过报告精度加任务半径。
 
     坐标与精度来自客户端，服务器重复计算业务边界，但未提供设备位置防伪。
     """
@@ -497,7 +550,7 @@ def assess_position(latitude, longitude, accuracy, task):
     delta_lon = math.radians(task["longitude"] - longitude)
     haversine = math.sin(delta_lat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(delta_lon / 2) ** 2
     distance = 2 * 6371008.8 * math.asin(math.sqrt(min(1, max(0, haversine))))
-    if distance > accuracy + 10:
+    if distance > accuracy + task["radius"]:
         raise HTTPException(400, "尚未到达任务地点，请靠近后再打卡")
 
 
@@ -529,21 +582,27 @@ def verify_audio(raw, spell):
 
 
 def complete_task(task, player, transcript, reason):
-    """原子地结束任务并记录首位成功玩家，任一写入失败均回滚整个事务。
+    """写事务内复核版本、截止时间、剩余名额与个人记录，达到上限后结束任务。
 
-    语音推理在事务外完成，此处再次检查录音对应的版本与未结束状态。
-    两人同时通过推理时，条件 UPDATE 配合 checkins.task_id 唯一约束确定首位完成者。
+    语音推理在事务外进行；BEGIN IMMEDIATE 将名额检查和记录写入串行化，
+    成功打卡不递增内容版本，其他玩家可继续使用同一版本争取剩余名额。
     """
     task_id = task["id"]
-    completed_at = now()
     with database() as db:
-        updated = db.execute("UPDATE tasks SET closed_at = ? WHERE id = ? AND closed_at IS NULL AND version = ?",
-                             (completed_at, task_id, task["version"]))
-        if updated.rowcount != 1:
+        db.execute("BEGIN IMMEDIATE")
+        current = db.execute(TASK_SELECT + " WHERE t.id = ?", (player["id"], task_id)).fetchone()
+        if current is None or current["version"] != task["version"] or task_value(current)["status"] != "open":
             raise HTTPException(409, "任务已更新或结束，请刷新后再打卡")
+        if current["my_checkin_at"]:
+            raise HTTPException(409, "你已完成这项任务，每名玩家可成功一次")
+        if current["success_count"] >= current["max_success_count"]:
+            raise HTTPException(409, "任务成功名额已满")
+        completed_at = now()
         record_id = db.execute("""
             INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, ?, ?, ?)
         """, (task_id, player["id"], transcript, reason, completed_at)).lastrowid
+        if current["success_count"] + 1 == current["max_success_count"]:
+            db.execute("UPDATE tasks SET closed_at = ? WHERE id = ?", (completed_at, task_id))
     return {"id": record_id, "task_id": task_id, "player_id": player["id"],
             "nickname": player["nickname"], "created_at": completed_at}
 
@@ -557,9 +616,11 @@ def checkin(task_id: int, response: Response, file: UploadFile = File(...), lati
     最终响应携带新任务和地点记录；原始录音不建立持久档案，成功转写与说明保存在
     checkins 中。阶段耗时放在 Server-Timing，供客户端外的性能诊断使用。
     """
-    task = find_task(task_id)
-    if task["status"] == "completed":
+    task = find_task(task_id, player["id"])
+    if task["status"] != "open":
         raise HTTPException(409, "这项任务已经结束")
+    if task["my_checkin_at"]:
+        raise HTTPException(409, "你已完成这项任务，每名玩家可成功一次")
     if task["version"] != version:
         raise HTTPException(409, "任务已更新，请刷新后再打卡")
     assess_position(latitude, longitude, accuracy, task)
@@ -570,7 +631,7 @@ def checkin(task_id: int, response: Response, file: UploadFile = File(...), lati
     transcript, reason = verify_audio(raw, task["spell"])
     verified_at = perf_counter()
     record = complete_task(task, player, transcript, reason)
-    completed_task = find_task(task_id)
+    completed_task = find_task(task_id, player["id"])
     records = place_records(completed_task)
     response.headers["Server-Timing"] = f"verify;dur={(verified_at - started) * 1000:.1f}, database;dur={(perf_counter() - verified_at) * 1000:.1f}"
     return {"record": record, "task": completed_task, "records": records}

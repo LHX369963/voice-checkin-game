@@ -31,7 +31,7 @@ Page({
       const { tasks } = await api.request('/tasks')
       if (!this._visible || request !== this._load) return
       this.setData({ allTasks: tasks.map(task => ({ ...api.taskView(task), timeText: api.formatTime(task.created_at),
-        completedTimeText: task.status === 'completed' ? api.formatTime(task.closed_at) : '' })) })
+        completedTimeText: task.status !== 'open' ? api.formatTime(task.closed_at) : '' })) })
       this.applyFilter()
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
@@ -66,8 +66,8 @@ Page({
     const player = api.player()
     // 先形成距离顺序，再用稳定排序把已结束任务放到底部并按完成时间倒序排列。
     const tasks = sortTasksByDistance(this.data.allTasks, this._position).sort((a, b) => {
-      const aCompleted = a.status === 'completed'
-      const bCompleted = b.status === 'completed'
+      const aCompleted = a.status !== 'open'
+      const bCompleted = b.status !== 'open'
       if (aCompleted !== bCompleted) return aCompleted ? 1 : -1
       return aCompleted ? Date.parse(b.closed_at) - Date.parse(a.closed_at) || b.id - a.id : 0
     })

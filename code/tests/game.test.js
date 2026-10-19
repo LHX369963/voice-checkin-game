@@ -21,7 +21,8 @@ function fixture(t, overrides = {}) {
   for (const name of listeners.keys()) recorder['on' + name] = callback => listeners.get(name).add(callback)
   let task = { id: 1, creator_id: 1, creator_name: '甲', place_name: '测试地点', address: '测试地址',
     latitude: 0, longitude: 0, spell: '芝麻开门', status: 'open', version: 1,
-    winner_name: null, created_at: '2026-01-01T00:00:00Z', ...overrides.task }
+    radius: 10, max_success_count: 1, success_count: 0, my_checkin_at: null, deadline: null,
+    created_at: '2026-01-01T00:00:00Z', ...overrides.task }
   const player = { id: 1, nickname: '甲', token: 'test-player-token', identity_mode: 'wechat' }
   const invoke = (name, data) => options => { calls.push({ name, options }); options.success(data) }
   const wx = {
@@ -49,7 +50,8 @@ function fixture(t, overrides = {}) {
       const data = route === '/login' ? player : route === '/me'
         ? (options.method === 'PATCH' ? { id: player.id, nickname: options.data.nickname }
           : { ...player, published_count: 1, completed_count: 0, records: [] })
-        : route === '/tasks' ? (options.method === 'POST' ? task : { tasks: overrides.tasks || [task] })
+        : route === '/tasks' ? (options.method === 'POST' ? task : { tasks: overrides.tasks
+          ? overrides.tasks.map(value => ({ ...task, ...value })) : [task] })
           : { task, records: [] }
       options.success({ statusCode: 200, data })
     },
@@ -61,7 +63,8 @@ function fixture(t, overrides = {}) {
         options.success({ statusCode: 200, data: JSON.stringify(result) })
         return
       }
-      task = { ...task, status: 'completed', winner_name: '甲', winner_id: 1 }
+      task = { ...task, success_count: task.success_count + 1, my_checkin_at: '2026-01-01T00:00:00Z' }
+      task.status = task.success_count >= task.max_success_count ? 'completed' : 'open'
       options.success({ statusCode: 200, data: JSON.stringify({ task, record: { id: 1, created_at: '2026-01-01T00:00:00Z' },
         records: [{ id: 1, task_id: task.id, nickname: '甲', spell: task.spell, created_at: '2026-01-01T00:00:00Z' }] }) })
     },
@@ -209,7 +212,7 @@ test('公开任务与我发布的使用同一真实任务列表', async t => {
 })
 
 test('已结束的任务无法再次开始录音', async t => {
-  const { loadPage, calls } = fixture(t, { task: { status: 'completed', winner_name: '乙' } })
+  const { loadPage, calls } = fixture(t, { task: { status: 'completed', success_count: 1 } })
   const page = loadPage('task', { id: '1' })
   await page.loadTask()
   await page.action()
@@ -914,4 +917,125 @@ test('录音编码期间定位失败，停止录音后提示错误并阻止上�
   await page._submission
   assert.equal(page.data.error, '定位失败')
   assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+})
+
+
+test('多人任务个人成功后仍开放，重新进入也不能重复录音', async t => {
+  const { loadPage, calls } = fixture(t, { task: { max_success_count: 3 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  await page.action()
+  await page._submission
+  assert.equal(page.data.task.status, 'open')
+  assert.equal(page.data.task.success_count, 1)
+  assert.equal(page.data.task.myCompleted, true)
+  assert.equal(page.data.task.canChallenge, false)
+  assert.equal(page.data.success, true)
+  assert.equal(page.data.canEdit, false)
+  assert.equal(page.data.phase, 'completed')
+  await page.loadTask()
+  await page.action()
+  assert.equal(calls.filter(call => call.name === 'record.start').length, 1)
+  assert.equal(page.data.task.status, 'open')
+})
+
+test('其他玩家已成功仍有名额时，当前玩家可继续打卡', async t => {
+  const { loadPage, calls } = fixture(t, { task: { max_success_count: 3, success_count: 1 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  assert.equal(page.data.task.progressText, '1 / 3 人已打卡')
+  assert.equal(page.data.canEdit, false)
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+  assert.equal(calls.filter(call => call.name === 'record.start').length, 1)
+})
+
+test('自定义任务半径用于录音前位置预检查', async t => {
+  const { loadPage } = fixture(t, { task: { radius: 50 }, wx: {
+    getLocation: options => options.success({ latitude: 40 / 6371008.8 * 180 / Math.PI, longitude: 0, accuracy: 5 })
+  } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+  assert.equal(page.data.error, '')
+})
+
+test('本地到达截止时间后停止挑战，保留记录入口', async t => {
+  const { loadPage, calls } = fixture(t, { task: { deadline: '2000-01-01T00:00:00Z' } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  assert.equal(page.data.task.status, 'expired')
+  assert.equal(page.data.task.statusText, '已截止')
+  assert.equal(page.data.phase, 'completed')
+  assert.equal(page.data.canEdit, false)
+  assert.equal(calls.some(call => call.name === 'record.start'), false)
+})
+
+test('发布表单提交名额半径与带时区截止时间，编辑时正确回填', async t => {
+  const { loadPage, calls } = fixture(t, { task: { radius: 50, max_success_count: 5, deadline: '2099-01-01T12:00:00Z' } })
+  const edit = loadPage('create', { id: '1' })
+  await edit._initialLoad
+  assert.equal(edit.data.maxSuccessCount, '5')
+  assert.equal(edit.data.radius, '50')
+  assert.equal(edit.data.hasDeadline, true)
+  await edit.publish()
+  const patch = calls.find(call => call.name === 'request' && call.options.method === 'PATCH')
+  assert.equal(patch.options.data.max_success_count, 5)
+  assert.equal(patch.options.data.radius, 50)
+  assert.equal(patch.options.data.deadline, '2099-01-01T12:00:00.000Z')
+  const create = loadPage('create')
+  await create.choosePlace()
+  create.onSpellInput({ detail: { value: '芝麻开门' } })
+  create.onCountInput({ detail: { value: '10' } })
+  create.onRadiusInput({ detail: { value: '30' } })
+  await create.publish()
+  const post = calls.find(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks'))
+  assert.equal(post.options.data.max_success_count, 10)
+  assert.equal(post.options.data.radius, 30)
+  assert.equal(post.options.data.deadline, null)
+})
+
+test('无效名额半径和截止时间在提交前提示，不发起发布请求', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  for (const change of [{ maxSuccessCount: '0' }, { maxSuccessCount: '1.5' }, { radius: '0' },
+    { hasDeadline: true, deadlineDate: '2000-01-01', deadlineTime: '12:00' },
+    { hasDeadline: true, deadlineDate: '2099-01-01', deadlineTime: '' }]) {
+    page.setData({ maxSuccessCount: '1', radius: '10', hasDeadline: false, ...change })
+    await page.publish()
+    assert.ok(page.data.error)
+  }
+  assert.equal(calls.some(call => call.name === 'request' && call.options.url.endsWith('/tasks')), false)
+})
+
+test('详情按本任务和同地点切换多人记录，展示玩家当前头像', async t => {
+  const { loadPage, api } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const records = [
+    { id: 3, task_id: 2, nickname: '丙', created_at: '2026-01-01T00:00:00Z', spell: '一路顺风' },
+    { id: 2, task_id: 1, nickname: '乙', created_at: '2026-01-01T00:00:00Z', spell: '芝麻开门', avatar_url: '/api/players/2/avatar?version=1' },
+    { id: 1, task_id: 1, nickname: '甲', created_at: '2026-01-01T00:00:00Z', spell: '芝麻开门' }
+  ]
+  page.applyResult({ task: page.data.task, records })
+  assert.deepEqual(Array.from(page.data.visibleRecords, record => record.id), [2, 1])
+  assert.equal(page.data.visibleRecords[0].avatarSrc, api.SERVICE_URL + records[1].avatar_url)
+  page.setRecordScope({ currentTarget: { dataset: { scope: 'place' } } })
+  assert.equal(page.data.visibleRecords.length, 3)
+})
+
+test('地图推荐跳过本人已完成的开放任务', async t => {
+  const { loadPage } = fixture(t, { tasks: [
+    { id: 1, latitude: 0, longitude: 0, max_success_count: 3, success_count: 1, my_checkin_at: '2026-01-01T00:00:00Z' },
+    { id: 2, latitude: 0.001, longitude: 0, max_success_count: 3, success_count: 1 }
+  ] })
+  const page = loadPage('index')
+  await page.onShow()
+  assert.equal(page.data.selected.id, 2)
+  assert.equal(page.data.recommended, true)
 })

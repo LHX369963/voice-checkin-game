@@ -4,10 +4,14 @@ const api = require('../../utils/api')
 const { isCoordinate } = require('../../utils/location')
 Page({
   data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '',
-    editing: false, loading: false, loaded: true },
+    editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: '10', moreSettings: false,
+    hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '' },
   onLoad(options = {}) {
     this._visible = true
     this._destroyed = false
+    const today = new Date()
+    const date = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0')
+    this.setData({ today: date, deadlineDate: date })
     if (options.id) {
       this._taskId = Number(options.id)
       this.setData({ editing: true, loaded: false })
@@ -30,10 +34,15 @@ Page({
       const player = api.player()
       if (!player || player.id !== task.creator_id) throw new Error('当前玩家无法编辑这项任务')
       if (task.status !== 'open') throw new Error('这项任务已经结束')
+      if (task.success_count) throw new Error('已有成功记录，任务内容已锁定')
       // 保存读取时的版本，提交后端进行乐观并发控制，避免覆盖其他编辑。
       this._version = task.version
+      const deadline = task.deadline ? new Date(task.deadline) : null
       this.setData({ place: { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address },
-        spell: task.spell, loaded: true,
+        spell: task.spell, loaded: true, maxSuccessCount: String(task.max_success_count), radius: String(task.radius),
+        hasDeadline: !!deadline, moreSettings: task.radius !== 10 || !!deadline,
+        ...(deadline ? { deadlineDate: deadline.getFullYear() + '-' + String(deadline.getMonth() + 1).padStart(2, '0') + '-' + String(deadline.getDate()).padStart(2, '0'),
+          deadlineTime: String(deadline.getHours()).padStart(2, '0') + ':' + String(deadline.getMinutes()).padStart(2, '0') } : {}),
         markers: [{ id: 1, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45 }] })
     } catch (error) {
       if (!this._destroyed) this.setData({ error: api.errorText(error) })
@@ -42,6 +51,12 @@ Page({
     }
   },
   onSpellInput(event) { this.setData({ spell: event.detail.value }) },
+  onCountInput(event) { this.setData({ maxSuccessCount: event.detail.value }) },
+  onRadiusInput(event) { this.setData({ radius: event.detail.value }) },
+  toggleMore() { this.setData({ moreSettings: !this.data.moreSettings }) },
+  onDeadlineSwitch(event) { this.setData({ hasDeadline: event.detail.value }) },
+  onDeadlineDate(event) { this.setData({ deadlineDate: event.detail.value }) },
+  onDeadlineTime(event) { this.setData({ deadlineTime: event.detail.value }) },
   async choosePlace() {
     // 使用微信原生选点界面，返回地点名、地址及 GCJ-02 坐标。
     if (this.data.choosing || this.data.publishing || !this.data.loaded) return
@@ -65,6 +80,18 @@ Page({
     const place = this.data.place
     const spell = this.data.spell.trim()
     if (!place || !spell) { this.setData({ error: '请选择地点并填写咒语' }); return }
+    const maxSuccessCount = Number(this.data.maxSuccessCount)
+    const radius = Number(this.data.radius)
+    if (!Number.isSafeInteger(maxSuccessCount) || maxSuccessCount < 1) { this.setData({ error: '完成名额请输入正整数' }); return }
+    if (!Number.isSafeInteger(radius) || radius < 1) { this.setData({ error: '打卡半径请输入正整数' }); return }
+    let deadline = null
+    if (this.data.hasDeadline) {
+      const date = new Date(this.data.deadlineDate + 'T' + this.data.deadlineTime + ':00')
+      if (!this.data.deadlineTime || !Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
+        this.setData({ error: '请选择未来的截止日期和时间' }); return
+      }
+      deadline = date.toISOString()
+    }
     this.setData({ publishing: true, error: '' })
     try {
       await api.ensurePlayer()
@@ -73,7 +100,7 @@ Page({
       const task = await api.request(this.data.editing ? '/tasks/' + this._taskId : '/tasks', {
         method: this.data.editing ? 'PATCH' : 'POST',
         data: { place_name: place.name, address: place.address,
-          latitude: place.latitude, longitude: place.longitude, spell,
+          latitude: place.latitude, longitude: place.longitude, spell, max_success_count: maxSuccessCount, radius, deadline,
           ...(this.data.editing ? { version: this._version } : {}) } })
       if (!this._destroyed && this._visible) {
         if (this.data.editing) { wx.navigateBack(); wx.showToast({ title: '已保存', icon: 'success' }) }

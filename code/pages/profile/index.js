@@ -2,7 +2,7 @@
 // 个人页：服务器恢复账号资料和打卡记录，头像与昵称分别保存，游戏会话继续保留。
 const api = require('../../utils/api')
 Page({
-  data: { loading: false, saving: false, avatarSaving: false, avatarSrc: '', error: '', player: null, nickname: '', records: [] },
+  data: { loading: false, saving: false, avatarSaving: false, avatarSrc: '', error: '', player: null, nickname: '', records: [], editingNickname: false },
   onLoad() { this._visible = true; this._destroyed = false; this._load = 0 },
   onShow() { this._visible = true; this.loadProfile() },
   onHide() { this._visible = false; this._load += 1 },
@@ -27,6 +27,7 @@ Page({
     }
   },
   onNicknameInput(event) { this.setData({ nickname: event.detail.value }) },
+  editNickname() { this.setData({ editingNickname: !this.data.editingNickname, nickname: this.data.player.nickname }) },
   async onChooseAvatar(event) {
     // 原生 chooseAvatar 返回临时文件路径；取消或未通过组件检测时没有有效图片回调。
     const filePath = event.detail.avatarUrl
@@ -61,7 +62,7 @@ Page({
       const result = await api.request('/me', { method: 'PATCH', data: { nickname } })
       api.savePlayer({ ...api.player(), ...result })
       if (!this._destroyed) {
-        this.setData({ player: { ...this.data.player, nickname: result.nickname } })
+        this.setData({ player: { ...this.data.player, nickname: result.nickname }, editingNickname: false })
         if (this._visible) wx.showToast({ title: '昵称已保存', icon: 'success' })
       }
     } catch (error) {

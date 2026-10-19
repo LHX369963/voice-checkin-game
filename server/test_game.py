@@ -3,6 +3,8 @@
 import sqlite3
 import unittest
 from io import BytesIO
+from datetime import datetime, timedelta, timezone
+from contextlib import closing
 from unittest.mock import patch
 
 import httpx
@@ -244,7 +246,7 @@ class GameTests(unittest.TestCase):
             self.assertEqual(self.checkin().status_code, 409)
             self.assertEqual(verify.call_count, 1)
         detail = self.client.get("/api/tasks/" + str(self.task["id"])).json()
-        self.assertEqual(detail["task"]["winner_name"], "乙")
+        self.assertEqual(detail["task"]["success_count"], 1)
         self.assertEqual(len(detail["records"]), 1)
         self.assertNotIn("transcript", detail["records"][0])
 
@@ -294,6 +296,135 @@ class GameTests(unittest.TestCase):
         game.complete_task(other, self.alice, "一路顺风", "一致")
         detail = self.client.get("/api/tasks/" + str(self.task["id"])).json()
         self.assertEqual(detail["records"][0]["task_id"], other["id"])
+
+    def test_multiple_players_complete_same_task_until_limit(self):
+        self.task = self.edit(max_success_count=3).json()
+        third = self.client.post("/api/login", json={"code": "charlie"}).json()
+        third_header = {"Authorization": "Bearer " + third["token"]}
+        with patch.object(game, "verify_audio", return_value=("芝麻开门", "一致")):
+            first = self.checkin().json()
+            self.assertEqual((first["task"]["status"], first["task"]["success_count"]), ("open", 1))
+            self.assertTrue(first["task"]["my_checkin_at"])
+            self.assertEqual(self.checkin(self.header).json()["task"]["status"], "open")
+            last = self.checkin(third_header).json()
+        self.assertEqual((last["task"]["status"], last["task"]["success_count"]), ("completed", 3))
+        self.assertEqual({record["player_id"] for record in last["records"]}, {self.alice["id"], self.bob["id"], third["id"]})
+        tasks = self.client.get("/api/tasks").json()["tasks"]
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0]["success_count"], 3)
+
+    def test_duplicate_player_is_rejected_before_speech_and_does_not_consume_slot(self):
+        self.task = self.edit(max_success_count=3).json()
+        with patch.object(game, "verify_audio", return_value=("芝麻开门", "一致")) as verify:
+            self.assertEqual(self.checkin().status_code, 200)
+            duplicate = self.checkin()
+            self.assertEqual(duplicate.status_code, 409)
+            self.assertIn("每名玩家", duplicate.json()["detail"])
+            self.assertEqual(verify.call_count, 1)
+        self.assertEqual(game.find_task(self.task["id"])["success_count"], 1)
+
+    def test_last_slot_is_rechecked_after_another_player_finishes(self):
+        self.task = self.edit(max_success_count=2).json()
+        third = self.client.post("/api/login", json={"code": "charlie"}).json()
+        game.complete_task(self.task, self.bob, "芝麻开门", "一致")
+        def verify(raw, spell):
+            game.complete_task(self.task, third, spell, "一致")
+            return spell, "一致"
+        with patch.object(game, "verify_audio", side_effect=verify):
+            self.assertEqual(self.checkin(self.header).status_code, 409)
+        task = game.find_task(self.task["id"])
+        self.assertEqual((task["success_count"], task["status"]), (2, "completed"))
+        self.assertIsNone(game.find_task(task["id"], self.alice["id"])["my_checkin_at"])
+
+    def test_personal_completion_does_not_close_public_task(self):
+        self.task = self.edit(max_success_count=2).json()
+        game.complete_task(self.task, self.bob, "芝麻开门", "一致")
+        for header, completed in (({}, False), (self.header, False), (self.bob_header, True)):
+            listed = self.client.get("/api/tasks", headers=header).json()["tasks"][0]
+            detail = self.client.get("/api/tasks/1", headers=header).json()["task"]
+            for task in (listed, detail):
+                self.assertEqual(task["status"], "open")
+                self.assertEqual(bool(task["my_checkin_at"]), completed)
+
+    def test_task_with_successful_records_is_locked_for_editing(self):
+        self.task = self.edit(max_success_count=3).json()
+        game.complete_task(self.task, self.bob, "芝麻开门", "一致")
+        self.moderation.reset_mock()
+        self.assertEqual(self.edit(spell="一路顺风", version=self.task["version"]).status_code, 409)
+        self.moderation.assert_not_called()
+        self.assertEqual(game.find_task(self.task["id"])["spell"], "芝麻开门")
+
+    def test_task_rule_values_are_validated_before_moderation(self):
+        self.moderation.reset_mock()
+        for changes in ({"radius": 0}, {"radius": 1.5}, {"radius": True}, {"max_success_count": 0},
+                        {"max_success_count": -1}, {"max_success_count": 1.5}, {"max_success_count": True},
+                        {"max_success_count": 2 ** 63}, {"deadline": "2000-01-01T00:00:00Z"},
+                        {"deadline": "2099-01-01T00:00:00"}):
+            with self.subTest(changes=changes):
+                self.assertEqual(self.client.post("/api/tasks", headers=self.header, json={**self.body, **changes}).status_code, 422)
+        self.moderation.assert_not_called()
+
+    def test_custom_radius_is_used_by_server(self):
+        self.task = self.edit(radius=50).json()
+        latitude = 54.9 / 6371008.8 * 180 / game.math.pi
+        with patch.object(game, "verify_audio", return_value=("芝麻开门", "一致")) as verify:
+            self.assertEqual(self.checkin(latitude=str(latitude + 0.00001)).status_code, 400)
+            verify.assert_not_called()
+            self.assertEqual(self.checkin(latitude=str(latitude)).status_code, 200)
+
+    def test_expired_task_is_visible_and_cannot_call_speech(self):
+        deadline = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        self.task = self.edit(deadline=deadline).json()
+        with patch.object(game, "now", return_value=(datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()):
+            with patch.object(game, "verify_audio") as verify:
+                self.assertEqual(self.checkin().status_code, 409)
+                verify.assert_not_called()
+            task = self.client.get("/api/tasks").json()["tasks"][0]
+            self.assertEqual((task["status"], task["closed_at"]), ("expired", deadline))
+            self.assertEqual(self.edit().status_code, 409)
+
+    def test_deadline_is_rechecked_after_speech(self):
+        deadline = datetime.now(timezone.utc) + timedelta(hours=1)
+        self.task = self.edit(deadline=deadline.isoformat()).json()
+        with patch.object(game, "verify_audio", return_value=("芝麻开门", "一致")):
+            def clock():
+                return (deadline + timedelta(seconds=1)).isoformat()
+            with patch.object(game, "now", side_effect=[datetime.now(timezone.utc).isoformat(), clock()]):
+                self.assertEqual(self.checkin().status_code, 409)
+        self.assertEqual(game.find_task(self.task["id"])["success_count"], 0)
+
+    def test_success_record_shows_current_avatar_without_transcript(self):
+        avatar = self.avatar(header=self.bob_header).json()["avatar_url"]
+        game.complete_task(self.task, self.bob, "私有识别结果", "一致")
+        records = self.client.get("/api/tasks/1").json()["records"]
+        self.assertEqual(records[0]["avatar_url"], avatar)
+        self.assertNotIn("transcript", records[0])
+        self.assertNotIn("openid", records[0])
+
+    def test_existing_database_upgrade_preserves_completed_records(self):
+        database = "file:voice-checkin-migration?mode=memory&cache=shared"
+        with closing(sqlite3.connect(database, uri=True)) as anchor, patch.object(game, "DATABASE", database):
+            anchor.executescript("""
+                CREATE TABLE players(id INTEGER PRIMARY KEY, nickname TEXT NOT NULL, token TEXT NOT NULL UNIQUE, openid TEXT NOT NULL UNIQUE);
+                CREATE TABLE tasks(id INTEGER PRIMARY KEY, creator_id INTEGER NOT NULL REFERENCES players(id), place_name TEXT NOT NULL,
+                    address TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL, spell TEXT NOT NULL,
+                    created_at TEXT NOT NULL, closed_at TEXT, version INTEGER NOT NULL DEFAULT 1);
+                CREATE TABLE checkins(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL UNIQUE REFERENCES tasks(id),
+                    player_id INTEGER NOT NULL REFERENCES players(id), transcript TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL);
+                INSERT INTO players VALUES (1, '甲', 'a', 'a'), (2, '乙', 'b', 'b');
+                INSERT INTO tasks VALUES (1, 1, '原地点', '原地址', 0, 0, '芝麻开门', '2020-01-01T00:00:00+00:00', '2020-01-02T00:00:00+00:00', 1);
+                INSERT INTO checkins VALUES (1, 1, 2, '芝麻开门', '一致', '2020-01-02T00:00:00+00:00');
+            """)
+            game.init_database()
+            game.init_database()
+            task = game.find_task(1)
+            self.assertEqual((task["success_count"], task["max_success_count"], task["radius"], task["status"]), (1, 1, 10, "completed"))
+            with game.database() as db:
+                self.assertEqual(db.execute("SELECT transcript FROM checkins WHERE id = 1").fetchone()[0], "芝麻开门")
+                # 升级后的约束允许一个任务有多名不同玩家，重复玩家仍受数据库约束。
+                db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (1, 1, '芝麻开门', '一致', ?)", (game.now(),))
+            with self.assertRaises(sqlite3.IntegrityError), game.database() as db:
+                db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (1, 1, '芝麻开门', '一致', ?)", (game.now(),))
 
     def test_request_size_limit(self):
         response = self.client.post("/api/login", content=b"x" * (game.MAX_UPLOAD_BYTES + 1))
@@ -381,7 +512,7 @@ class GameTests(unittest.TestCase):
         detail = self.client.get("/api/tasks/1").json()
         self.assertEqual(detail["task"]["spell"], "芝麻开门")
         self.assertEqual(detail["records"][0]["spell"], "芝麻开门")
-        self.assertEqual(detail["task"]["winner_id"], self.bob["id"])
+        self.assertEqual(detail["records"][0]["player_id"], self.bob["id"])
 
     def test_stale_edit_cannot_overwrite_new_content(self):
         self.assertEqual(self.edit(spell="一路顺风").status_code, 200)

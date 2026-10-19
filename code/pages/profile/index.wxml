@@ -1,24 +1,17 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page">
-  <view class="toolbar"><view class="title">我的</view><button class="toolbar-button" size="mini" bindtap="openSettings">设置</button></view>
+  <view class="toolbar page-intro"><view class="title">我的</view><button class="toolbar-button" size="mini" bindtap="openSettings">设置</button></view>
   <view class="hint" wx:if="{{loading}}">正在读取玩家信息…</view>
   <view class="error" wx:if="{{error}}">{{error}}<button size="mini" bindtap="loadProfile">重试</button></view>
   <view class="card" wx:if="{{player}}">
     <view class="profile-heading">
-      <!-- chooseAvatar 调用微信原生选择与检测流程，头像保存通过回调上传到游戏服务。 -->
-      <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar"
-        disabled="{{avatarSaving || saving || loading}}" aria-label="更换头像">
-        <image wx:if="{{avatarSrc}}" class="avatar-image" src="{{avatarSrc}}" mode="aspectFill" />
-        <view wx:else class="avatar-placeholder">头像</view>
-      </button>
-      <view><view class="hint">玩家编号 #{{player.id}}</view><view class="hint">{{avatarSaving ? '正在保存头像…' : '点击头像更换'}}</view></view>
+      <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{avatarSaving || saving || loading}}" aria-label="更换头像"><image wx:if="{{avatarSrc}}" class="avatar-image" src="{{avatarSrc}}" mode="aspectFill" /><view wx:else class="avatar-placeholder">头像</view></button>
+      <view class="profile-name"><view class="title">{{player.nickname}}</view><view class="hint">玩家 #{{player.id}} · {{avatarSaving ? '正在保存头像…' : '点击头像更换'}}</view></view>
+      <button class="toolbar-button" size="mini" bindtap="editNickname" disabled="{{saving || loading || avatarSaving}}">{{editingNickname ? '取消' : '编辑'}}</button>
     </view>
-    <!-- nickname 是用户主动填写能力；微信登录不会自动返回昵称和头像。 -->
-    <input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading || avatarSaving}}" placeholder="给自己起个昵称" />
-    <button size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || avatarSaving || !nickname}}">保存昵称</button>
-    <view class="row profile-counts"><view>已发布 {{player.published_count}}</view><view>已打卡 {{player.completed_count}}</view></view>
-    <view class="hint">任务和打卡记录随微信账号保留。</view>
+    <view wx:if="{{editingNickname}}" class="nickname-editor"><input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading || avatarSaving}}" placeholder="给自己起个昵称" /><button size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || avatarSaving || !nickname}}">保存昵称</button></view>
   </view>
+  <view class="card profile-counts" wx:if="{{player}}"><view><view class="count-value">{{player.published_count}}</view><view class="hint">已发布任务</view></view><view><view class="count-value">{{player.completed_count}}</view><view class="hint">已成功打卡</view></view></view>
   <view class="card"><view class="title">我的打卡记录</view>
     <view class="hint" wx:if="{{!records.length}}">到达任务地点，念出咒语，留下第一条记录。</view>
     <view class="record" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask"><view>{{item.place_name}}</view><view class="hint">{{item.timeText}} · {{item.spell}}</view></view>
