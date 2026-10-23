@@ -1,0 +1,97 @@
+// AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-23
+const api = require('../../utils/api')
+Page({
+  data: { loading: false, busy: false, error: '', keyword: '', searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [] },
+  onLoad() { this._destroyed = false; this._load = 0; this._search = 0 },
+  onShow() { api.applyTheme(this); return this.refresh() },
+  onUnload() { this._destroyed = true; this._load += 1; this._search += 1 },
+  onPullDownRefresh() { return this.refresh().finally(() => wx.stopPullDownRefresh()) },
+  onSearchInput(event) {
+    this._search += 1
+    this.setData({ keyword: event.detail.value, results: [], searching: false, searched: false, hasMore: false })
+  },
+  async searchPlayers() {
+    if (this.data.busy || this.data.searching || this._destroyed) return
+    const keyword = this.data.keyword.trim()
+    if (!keyword) { this.setData({ error: '请输入玩家昵称' }); return }
+    const generation = ++this._search
+    this.setData({ searching: true, searched: false, error: '', results: [] })
+    try {
+      await api.ensurePlayer()
+      if (this._destroyed || generation !== this._search) return
+      const result = await api.request('/players/search?q=' + encodeURIComponent(keyword))
+      if (this._destroyed || generation !== this._search) return
+      this.setData({ results: result.players.map(item => ({ ...item,
+        avatarSrc: item.avatar_url ? api.SERVICE_URL + item.avatar_url : '',
+        actionText: { friends: '已是好友', incoming: '请处理收到的申请', outgoing: '已发送申请', none: '添加' }[item.relationship] })),
+      searched: true, hasMore: result.has_more })
+    } catch (error) {
+      if (!this._destroyed && generation === this._search) this.setData({ error: error.statusCode === 404
+        ? '当前服务器未提供玩家搜索接口，请更新后端服务后重试'
+        : api.errorText(error) })
+    } finally {
+      if (!this._destroyed && generation === this._search) this.setData({ searching: false })
+    }
+  },
+  async refresh() {
+    if (this.data.busy || this._destroyed) return
+    const generation = ++this._load
+    this.setData({ loading: true, error: '' })
+    try {
+      await api.ensurePlayer()
+      if (this._destroyed || generation !== this._load) return
+      const result = await api.request('/friends')
+      if (this._destroyed || generation !== this._load) return
+      const view = items => items.map(item => ({ ...item, avatarSrc: item.avatar_url ? api.SERVICE_URL + item.avatar_url : '' }))
+      this.setData({ friends: view(result.friends), incoming: view(result.incoming), outgoing: view(result.outgoing) })
+    } catch (error) {
+      if (!this._destroyed && generation === this._load) this.setData({ error: api.errorText(error) })
+    } finally {
+      if (!this._destroyed && generation === this._load) this.setData({ loading: false })
+    }
+  },
+  async mutate(path, method, data) {
+    if (this.data.busy || this.data.loading || this._destroyed) return
+    this.setData({ busy: true, error: '' })
+    let succeeded = false
+    try {
+      await api.ensurePlayer()
+      if (this._destroyed) return
+      await api.request(path, { method, ...(data ? { data } : {}) })
+      succeeded = true
+    } catch (error) {
+      if (!this._destroyed) this.setData({ error: api.errorText(error) })
+    } finally {
+      if (!this._destroyed) this.setData({ busy: false })
+    }
+    if (succeeded && !this._destroyed) {
+      this._search += 1
+      this.setData({ results: [], searched: false, searching: false })
+      wx.showToast({ title: '操作成功', icon: 'success' })
+      await this.refresh()
+    }
+  },
+  addFriend(event) {
+    const selected = this.data.results.find(item => item.id === Number(event.currentTarget.dataset.id))
+    if (!selected || selected.relationship !== 'none') return
+    return this.mutate('/friends', 'POST', { player_id: selected.id })
+  },
+  openFriend(event) {
+    const id = Number(event.currentTarget.dataset.id)
+    if (this.data.friends.some(friend => friend.id === id)) wx.navigateTo({ url: '/pages/friend-profile/index?id=' + id })
+  },
+  decide(event) {
+    return this.mutate('/friends/' + event.currentTarget.dataset.id, 'PATCH', { accept: event.currentTarget.dataset.accept === 'yes' })
+  },
+  async remove(event) {
+    if (this.data.busy || this.data.loading) return
+    const { id, pending } = event.currentTarget.dataset
+    try {
+      const result = await api.invoke('showModal', { title: pending ? '撤回申请' : '解除好友',
+        content: pending ? '确认撤回这条好友申请？' : '确认解除与该玩家的好友关系？' })
+      if (result.confirm && !this._destroyed) return this.mutate('/friends/' + id, 'DELETE')
+    } catch (error) {
+      if (!this._destroyed) this.setData({ error: api.errorText(error) })
+    }
+  }
+})

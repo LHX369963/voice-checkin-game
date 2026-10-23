@@ -71,6 +71,7 @@ Page({
       if (!this._destroyed) this.setData({ saving: false })
     }
   },
+  openFriends() { wx.navigateTo({ url: '/pages/friends/index' }) },
   openSettings() { wx.navigateTo({ url: '/pages/settings/index' }) },
   openTask(event) { wx.navigateTo({ url: '/pages/task/index?id=' + event.currentTarget.dataset.id }) }
 })

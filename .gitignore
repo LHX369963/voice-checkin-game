@@ -56,6 +56,7 @@ coverage/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+/work/test-dependencies/
 
 # Runtime data, recordings, and logs
 data/

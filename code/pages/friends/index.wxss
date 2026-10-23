@@ -1,0 +1,6 @@
+/* AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-23 */
+.friend { display: flex; align-items: center; gap: 16rpx; padding: 20rpx 0; border-bottom: 1rpx solid #eee; }
+.friend:last-child { border-bottom: 0; }
+.friend-avatar { width: 72rpx; height: 72rpx; border-radius: 50%; flex-shrink: 0; }
+.friend-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.friend button { margin: 0; flex-shrink: 0; }
