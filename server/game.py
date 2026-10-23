@@ -21,7 +21,7 @@ from time import perf_counter
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, Depends, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -70,6 +70,16 @@ def init_database():
                 nickname TEXT NOT NULL,
                 token TEXT NOT NULL UNIQUE,
                 openid TEXT NOT NULL UNIQUE
+            );
+            CREATE TABLE IF NOT EXISTS friendships (
+                low_id INTEGER NOT NULL REFERENCES players(id),
+                high_id INTEGER NOT NULL REFERENCES players(id),
+                requester_id INTEGER NOT NULL REFERENCES players(id),
+                status TEXT NOT NULL CHECK(status IN ('pending', 'accepted')),
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(low_id, high_id),
+                CHECK(low_id < high_id),
+                CHECK(requester_id IN (low_id, high_id))
             );
             CREATE TABLE IF NOT EXISTS avatars (
                 player_id INTEGER PRIMARY KEY REFERENCES players(id),
@@ -172,6 +182,133 @@ def current_player(authorization: str | None = Header(default=None)):
 def optional_player(authorization: str | None = Header(default=None)):
     """游客可浏览，携带会话时同时返回当前玩家的任务完成状态。"""
     return current_player(authorization) if authorization else None
+
+
+class FriendInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    player_id: int = Field(gt=0, le=9007199254740991, strict=True)
+
+
+class FriendDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    accept: bool = Field(strict=True)
+
+
+@app.get("/api/players/search")
+def search_players(q: str = Query(min_length=1, max_length=20), player=Depends(current_player)):
+    """按昵称字面包含匹配，返回最多20位玩家及当前关系。"""
+    keyword = q.strip()
+    if not keyword:
+        raise HTTPException(422, "请输入玩家昵称")
+    with database() as db:
+        rows = db.execute("""
+            SELECT p.id, p.nickname, a.version, f.status, f.requester_id
+            FROM players p LEFT JOIN avatars a ON a.player_id = p.id
+            LEFT JOIN friendships f ON f.low_id = min(p.id, ?) AND f.high_id = max(p.id, ?)
+            WHERE p.id != ? AND instr(lower(p.nickname), lower(?)) > 0
+            ORDER BY CASE WHEN p.nickname = ? THEN 0 ELSE 1 END, p.id LIMIT 21
+        """, (player["id"], player["id"], player["id"], keyword, keyword)).fetchall()
+    return {"has_more": len(rows) > 20, "players": [
+        {"id": row["id"], "nickname": row["nickname"],
+         "avatar_url": avatar_url(row["id"], row["version"]) if row["version"] else "",
+         "relationship": "friends" if row["status"] == "accepted" else (
+             "outgoing" if row["requester_id"] == player["id"] else "incoming") if row["status"] else "none"}
+        for row in rows[:20]]}
+
+
+@app.get("/api/friends")
+def list_friends(player=Depends(current_player)):
+    """查询双方关系并关联当前昵称、头像，响应不包含会话或微信身份。"""
+    with database() as db:
+        rows = db.execute("""
+            SELECT p.id, p.nickname, a.version, f.status, f.requester_id, f.created_at
+            FROM friendships f JOIN players p
+              ON p.id = CASE WHEN f.low_id = ? THEN f.high_id ELSE f.low_id END
+            LEFT JOIN avatars a ON a.player_id = p.id
+            WHERE f.low_id = ? OR f.high_id = ? ORDER BY f.created_at DESC, p.id
+        """, (player["id"], player["id"], player["id"])).fetchall()
+    result = {"friends": [], "incoming": [], "outgoing": []}
+    for row in rows:
+        group = "friends" if row["status"] == "accepted" else (
+            "outgoing" if row["requester_id"] == player["id"] else "incoming")
+        result[group].append({"id": row["id"], "nickname": row["nickname"],
+                              "avatar_url": avatar_url(row["id"], row["version"]) if row["version"] else "",
+                              "created_at": row["created_at"]})
+    return result
+
+
+@app.get("/api/friends/{other_id}/profile")
+def friend_profile(other_id: int, before: int | None = Query(default=None, gt=0), player=Depends(current_player)):
+    """好友可查看成功记录；每次读取重新确认关系，记录按编号倒序分页。"""
+    low, high = sorted((player["id"], other_id))
+    with database() as db:
+        # 同一个读事务内获取关系与记录，维持本次响应的一致性。
+        db.execute("BEGIN")
+        relation = db.execute("SELECT status FROM friendships WHERE low_id = ? AND high_id = ?", (low, high)).fetchone()
+        if not relation or relation["status"] != "accepted":
+            raise HTTPException(403, "成为好友后可查看打卡记录，关系可能已解除")
+        friend = db.execute("""SELECT p.id, p.nickname, a.version FROM players p
+            LEFT JOIN avatars a ON a.player_id = p.id WHERE p.id = ?""", (other_id,)).fetchone()
+        total = db.execute("SELECT COUNT(*) FROM checkins WHERE player_id = ?", (other_id,)).fetchone()[0]
+        records = db.execute("""SELECT c.id, c.task_id, t.place_name, t.spell, c.created_at
+            FROM checkins c JOIN tasks t ON t.id = c.task_id
+            WHERE c.player_id = ? AND (? IS NULL OR c.id < ?)
+            ORDER BY c.id DESC LIMIT 21""", (other_id, before, before)).fetchall()
+    visible = records[:20]
+    return {"id": friend["id"], "nickname": friend["nickname"],
+            "avatar_url": avatar_url(other_id, friend["version"]) if friend["version"] else "",
+            "completed_count": total, "records": [dict(row) for row in visible],
+            "next_cursor": visible[-1]["id"] if len(records) > 20 else None}
+
+
+@app.post("/api/friends", status_code=201)
+def request_friend(body: FriendInput, player=Depends(current_player)):
+    """一个玩家对共享一条关系；反向申请需由接收者明确接受。"""
+    if body.player_id == player["id"]:
+        raise HTTPException(400, "无法添加自己为好友")
+    low, high = sorted((player["id"], body.player_id))
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT id FROM players WHERE id = ?", (body.player_id,)).fetchone():
+            raise HTTPException(404, "玩家不存在，请重新搜索")
+        existing = db.execute("SELECT status, requester_id FROM friendships WHERE low_id = ? AND high_id = ?",
+                              (low, high)).fetchone()
+        if existing:
+            message = "你们已经是好友" if existing["status"] == "accepted" else (
+                "已发送申请，请等待对方处理" if existing["requester_id"] == player["id"] else "对方已申请，请在收到的申请中处理")
+            raise HTTPException(409, message)
+        db.execute("INSERT INTO friendships VALUES (?, ?, ?, 'pending', ?)", (low, high, player["id"], now()))
+    return {"status": "pending"}
+
+
+@app.patch("/api/friends/{other_id}")
+def decide_friend(other_id: int, body: FriendDecision, player=Depends(current_player)):
+    low, high = sorted((player["id"], other_id))
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT status, requester_id FROM friendships WHERE low_id = ? AND high_id = ?",
+                         (low, high)).fetchone()
+        if not row or row["status"] != "pending":
+            raise HTTPException(409, "申请已处理或不存在，请刷新")
+        if row["requester_id"] == player["id"]:
+            raise HTTPException(403, "请由接收者处理申请")
+        if body.accept:
+            db.execute("UPDATE friendships SET status = 'accepted' WHERE low_id = ? AND high_id = ?", (low, high))
+        else:
+            db.execute("DELETE FROM friendships WHERE low_id = ? AND high_id = ?", (low, high))
+    return {"status": "accepted" if body.accept else "rejected"}
+
+
+@app.delete("/api/friends/{other_id}")
+def remove_friend(other_id: int, player=Depends(current_player)):
+    """任一好友可解除关系，申请发起者可撤回待处理申请。"""
+    low, high = sorted((player["id"], other_id))
+    with database() as db:
+        deleted = db.execute("""DELETE FROM friendships WHERE low_id = ? AND high_id = ?
+            AND (status = 'accepted' OR requester_id = ?)""", (low, high, player["id"]))
+        if deleted.rowcount != 1:
+            raise HTTPException(409, "关系已变化，请刷新")
+    return {"status": "removed"}
 
 
 class Nickname(BaseModel):

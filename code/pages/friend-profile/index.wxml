@@ -1,0 +1,20 @@
+<!-- AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-24 -->
+<view class="page {{glassTheme ? 'glass-theme' : ''}}">
+  <view class="hint" wx:if="{{loading}}">正在读取好友主页…</view>
+  <view class="error" wx:if="{{error}}">{{error}}<button class="glass-button" size="mini" bindtap="loadProfile" disabled="{{loading}}">重新加载</button></view>
+  <view class="card profile-heading" wx:if="{{profile}}">
+    <image wx:if="{{profile.avatarSrc}}" class="avatar" src="{{profile.avatarSrc}}" mode="aspectFill" />
+    <view wx:else class="avatar avatar-placeholder">头像</view>
+    <view><view class="title">{{profile.nickname}}</view><view class="hint">已成功打卡 {{profile.completed_count}} 次</view></view>
+  </view>
+  <view class="card" wx:if="{{profile}}">
+    <view class="title">成功打卡记录</view>
+    <view class="hint">按完成顺序展示，点击记录查看任务详情。</view>
+    <view class="hint" wx:if="{{!records.length && !loading}}">这位好友还没有成功打卡记录。</view>
+    <view class="record" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask">
+      <view>{{item.place_name}} ›</view>
+      <view class="hint">{{item.spell}}</view><view class="hint">{{item.timeText}}</view>
+    </view>
+    <view class="hint" wx:if="{{records.length}}">{{hasMore ? '继续上滑查看更多' : '已显示全部记录'}}</view>
+  </view>
+</view>

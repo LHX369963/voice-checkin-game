@@ -58,6 +58,119 @@ class GameTests(unittest.TestCase):
         return self.client.post("/api/me/avatar", headers=header or self.header, data=data,
                                 files={"file": ("avatar.png", raw, "image/png")})
 
+    def test_friend_request_accept_remove_and_restore_identity(self):
+        path = '/api/friends/' + str(self.alice['id'])
+        self.assertEqual(self.client.post('/api/friends', headers=self.header,
+                                         json={'player_id': self.bob['id']}).status_code, 201)
+        self.assertEqual(self.client.get('/api/friends', headers=self.header).json()['outgoing'][0]['id'], self.bob['id'])
+        incoming = self.client.get('/api/friends', headers=self.bob_header).json()['incoming']
+        self.assertEqual(incoming[0]['id'], self.alice['id'])
+        self.assertNotIn('token', str(incoming))
+        self.assertNotIn('openid', str(incoming))
+        self.assertEqual(self.client.patch(path, headers=self.bob_header, json={'accept': True}).status_code, 200)
+        self.client.patch('/api/me', headers=self.header, json={'nickname': '新好友名字'})
+        avatar = self.avatar().json()['avatar_url']
+        game.init_database()
+        restored = self.client.post('/api/login', json={'code': 'bob'}).json()
+        friends = self.client.get('/api/friends', headers={'Authorization': 'Bearer ' + restored['token']}).json()['friends']
+        self.assertEqual(friends[0]['nickname'], '新好友名字')
+        self.assertEqual(friends[0]['avatar_url'], avatar)
+        self.assertEqual(self.client.delete(path, headers=self.bob_header).status_code, 200)
+        self.assertEqual(self.client.get('/api/friends', headers=self.header).json()['friends'], [])
+
+    def test_friend_permissions_duplicates_rejection_and_withdrawal(self):
+        post = lambda value, header=self.header: self.client.post('/api/friends', headers=header, json={'player_id': value})
+        self.assertEqual(self.client.get('/api/friends').status_code, 401)
+        self.assertEqual(self.client.post('/api/friends', json={'player_id': self.bob['id']}).status_code, 401)
+        self.assertEqual(post(self.alice['id']).status_code, 400)
+        self.assertEqual(post(999999).status_code, 404)
+        self.assertEqual(post(True).status_code, 422)
+        self.assertEqual(post(self.bob['id']).status_code, 201)
+        self.assertEqual(post(self.bob['id']).status_code, 409)
+        self.assertEqual(post(self.alice['id'], self.bob_header).status_code, 409)
+        bob_path = '/api/friends/' + str(self.bob['id'])
+        alice_path = '/api/friends/' + str(self.alice['id'])
+        self.assertEqual(self.client.patch(bob_path, headers=self.header, json={'accept': True}).status_code, 403)
+        third = self.client.post('/api/login', json={'code': 'third'}).json()
+        third_header = {'Authorization': 'Bearer ' + third['token']}
+        self.assertEqual(self.client.patch(alice_path, headers=third_header, json={'accept': True}).status_code, 409)
+        self.assertEqual(self.client.delete(alice_path, headers=third_header).status_code, 409)
+        self.assertEqual(self.client.patch(alice_path, headers=self.bob_header, json={'accept': False}).status_code, 200)
+        self.assertEqual(post(self.bob['id']).status_code, 201)
+        self.assertEqual(self.client.delete(bob_path, headers=self.header).status_code, 200)
+        self.assertEqual(self.client.get('/api/friends', headers=self.bob_header).json()['incoming'], [])
+        self.assertEqual(post(self.bob['id']).status_code, 201)
+        self.client.patch(alice_path, headers=self.bob_header, json={'accept': True})
+        self.assertEqual(post(self.bob['id']).status_code, 409)
+        self.assertEqual(self.client.patch(alice_path, headers=self.bob_header, json={'accept': False}).status_code, 409)
+
+    def test_player_search_by_nickname_and_relationship(self):
+        path = '/api/players/search'
+        self.assertEqual(self.client.get(path, params={'q': '甲'}).status_code, 401)
+        self.assertEqual(self.client.get(path, params={'q': ' '}, headers=self.header).status_code, 422)
+        self.client.patch('/api/me', headers=self.bob_header, json={'nickname': '中文好友'})
+        third = self.client.post('/api/login', json={'code': 'same-name'}).json()
+        self.client.patch('/api/me', headers={'Authorization': 'Bearer ' + third['token']}, json={'nickname': '中文好友'})
+        result = self.client.get(path, params={'q': '中文'}, headers=self.header).json()
+        self.assertEqual([p['id'] for p in result['players']], [self.bob['id'], third['id']])
+        self.assertEqual(result['players'][0]['relationship'], 'none')
+        self.assertNotIn('token', str(result))
+        self.assertNotIn('openid', str(result))
+        self.assertEqual(self.client.get(path, params={'q': '%'}, headers=self.header).json()['players'], [])
+        self.assertEqual(self.client.get(path, params={'q': '甲'}, headers=self.header).json()['players'], [])
+        self.client.post('/api/friends', headers=self.header, json={'player_id': self.bob['id']})
+        result = self.client.get(path, params={'q': '中文'}, headers=self.header).json()
+        self.assertEqual(result['players'][0]['relationship'], 'outgoing')
+        self.assertEqual(self.client.get(path, params={'q': '甲'}, headers=self.bob_header).json()['players'][0]['relationship'], 'incoming')
+        self.client.patch('/api/friends/' + str(self.alice['id']), headers=self.bob_header, json={'accept': True})
+        self.assertEqual(self.client.get(path, params={'q': '中文'}, headers=self.header).json()['players'][0]['relationship'], 'friends')
+
+    def test_friend_profile_permissions_records_and_removal(self):
+        path = '/api/friends/' + str(self.bob['id']) + '/profile'
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.get(path, headers=self.header).status_code, 403)
+        self.client.post('/api/friends', headers=self.header, json={'player_id': self.bob['id']})
+        self.assertEqual(self.client.get(path, headers=self.header).status_code, 403)
+        self.client.patch('/api/friends/' + str(self.alice['id']), headers=self.bob_header, json={'accept': True})
+        empty = self.client.get(path, headers=self.header).json()
+        self.assertEqual(empty['records'], [])
+        self.assertEqual(empty['completed_count'], 0)
+        with patch.object(game, 'verify_audio', return_value=('芝麻开门', '匹配')):
+            self.assertEqual(self.checkin().status_code, 200)
+        avatar = self.avatar(header=self.bob_header).json()['avatar_url']
+        self.client.patch('/api/me', headers=self.bob_header, json={'nickname': '好友新昵称'})
+        result = self.client.get(path, headers=self.header).json()
+        self.assertEqual(result['nickname'], '好友新昵称')
+        self.assertEqual(result['avatar_url'], avatar)
+        self.assertEqual(result['completed_count'], 1)
+        self.assertEqual(result['records'][0]['task_id'], self.task['id'])
+        self.assertEqual(result['records'][0]['place_name'], self.body['place_name'])
+        for secret in ['token', 'openid', 'transcript', 'reason']:
+            self.assertNotIn(secret, str(result))
+        self.client.delete('/api/friends/' + str(self.alice['id']), headers=self.bob_header)
+        self.assertEqual(self.client.get(path, headers=self.header).status_code, 403)
+
+    def test_friend_profile_cursor_pagination_and_other_players(self):
+        self.client.post('/api/friends', headers=self.header, json={'player_id': self.bob['id']})
+        self.client.patch('/api/friends/' + str(self.alice['id']), headers=self.bob_header, json={'accept': True})
+        with game.database() as db:
+            for i in range(23):
+                task = db.execute('INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)',
+                                  (self.alice['id'], '地点', '', '咒语', game.now())).lastrowid
+                db.execute('INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, ?, ?, ?)',
+                           (task, self.bob['id'], '咒语', '匹配', game.now()))
+        path = '/api/friends/' + str(self.bob['id']) + '/profile'
+        first = self.client.get(path, headers=self.header).json()
+        second = self.client.get(path, params={'before': first['next_cursor']}, headers=self.header).json()
+        self.assertEqual(len(first['records']), 20)
+        self.assertEqual(len(second['records']), 3)
+        self.assertIsNone(second['next_cursor'])
+        self.assertEqual(len({r['id'] for r in first['records'] + second['records']}), 23)
+        self.assertEqual(first['completed_count'], 23)
+        stranger = self.client.post('/api/login', json={'code': 'stranger'}).json()
+        self.assertEqual(self.client.get(path, headers={'Authorization': 'Bearer ' + stranger['token']}).status_code, 403)
+        self.assertEqual(self.client.get(path, params={'before': 0}, headers=self.header).status_code, 422)
+
     def test_public_listing_needs_no_player(self):
         response = self.client.get("/api/tasks")
         self.assertEqual(response.status_code, 200)

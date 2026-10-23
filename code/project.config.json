@@ -2,7 +2,12 @@
   "compileType": "miniprogram",
   "libVersion": "trial",
   "packOptions": {
-    "ignore": [{ "type": "folder", "value": "tests" }],
+    "ignore": [
+      {
+        "value": "tests",
+        "type": "folder"
+      }
+    ],
     "include": []
   },
   "setting": {
