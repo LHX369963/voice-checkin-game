@@ -68,13 +68,19 @@ function setGlassTheme(enabled, page) {
  * uploadFile 的 data 通常为 JSON 字符串；普通 request 通常已解析成对象。
  * 401 清除缓存，下次 ensurePlayer 将重新调用微信登录。
  */
-function response(result) {
+function response(result, authorization) {
+  // 过期请求只能使它实际携带的会话失效，不能清掉随后建立的新身份。
+  const current = player()
+  if (result.statusCode === 401 && current && authorization === 'Bearer ' + current.token) {
+    loggedIn = false
+    wx.removeStorageSync(PLAYER_KEY)
+  }
   let body
   try { body = typeof result.data === 'string' ? JSON.parse(result.data) : result.data } catch (error) {
     throw new Error('服务返回无效内容（HTTP ' + result.statusCode + '）')
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('服务返回格式无效')
   if (result.statusCode < 200 || result.statusCode >= 300) {
-    if (result.statusCode === 401) wx.removeStorageSync(PLAYER_KEY)
     const detail = body && body.detail
     const error = new Error(typeof detail === 'string' ? detail
       : Array.isArray(detail) ? detail.map(item => item.msg).join('；') : '请求失败（HTTP ' + result.statusCode + '）')
@@ -87,7 +93,7 @@ function response(result) {
 function call(name, options) {
   return new Promise((resolve, reject) => wx[name]({
     ...options,
-    success: result => { try { resolve(response(result)) } catch (error) { reject(error) } },
+    success: result => { try { resolve(response(result, options.header && options.header.Authorization)) } catch (error) { reject(error) } },
     fail: reject
   }))
 }
@@ -108,7 +114,13 @@ async function ensurePlayer() {
     pendingPlayer = invoke('login').then(({ code }) => {
       if (!code) throw new Error('未获取到微信登录凭证，请重试')
       return request('/login', { method: 'POST', data: { code } })
-    }).then(value => { savePlayer(value); loggedIn = true; return value })
+    }).then(value => {
+      if (!Number.isSafeInteger(value.id) || value.id <= 0 || typeof value.token !== 'string' || !value.token.trim()
+        || typeof value.nickname !== 'string' || value.identity_mode !== 'wechat') throw new Error('登录服务返回格式无效，请重试')
+      savePlayer(value)
+      loggedIn = true
+      return value
+    })
       .finally(() => { pendingPlayer = null })
   }
   return pendingPlayer
