@@ -94,7 +94,9 @@ function fixture(t, overrides = {}) {
   let definition
   const apiModule = { exports: {} }
   const apiFile = path.join(__dirname, '../utils/api.js')
-  vm.runInNewContext(fs.readFileSync(apiFile, 'utf8'), { wx, module: apiModule, exports: apiModule.exports }, { filename: apiFile })
+  vm.runInNewContext(fs.readFileSync(apiFile, 'utf8'), {
+    wx, module: apiModule, exports: apiModule.exports, require: createRequire(apiFile)
+  }, { filename: apiFile })
   vm.runInNewContext(pageSource, {
     wx,
     require: name => name === '../../utils/api' ? apiModule.exports : createRequire(pageFile)(name),

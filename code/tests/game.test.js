@@ -750,6 +750,107 @@ function manyTasks(count) {
     status: 'open', spell: '芝麻开门', created_at: '2026-01-01T00:00:00Z' })).reverse()
 }
 
+test('任务搜索按地点地址咒语和发布者字面匹配，清空后恢复完整集合', async t => {
+  const { loadPage, calls } = fixture(t, { tasks: [
+    { id: 1, place_name: '图书馆', address: '校园北门', creator_name: 'Alice', spell: '芝麻开门' },
+    { id: 2, place_name: '体育馆', address: '校园南门', creator_name: 'Bob', spell: '一路顺风' },
+    { id: 3, place_name: 'A%_B', address: '西门', creator_name: '陈同学', spell: '出发' }
+  ] })
+  const page = loadPage('tasks')
+  await page.onShow()
+  for (const [keyword, id] of [[' 图书 ', 1], ['北门', 1], ['ALICE', 1], ['顺风', 2], ['%_', 3]]) {
+    page.onSearchInput({ detail: { value: keyword } })
+    assert.equal(page.data.totalCount, 1)
+    assert.equal(page.data.tasks[0].id, id)
+  }
+  page.onSearchInput({ detail: { value: '不存在' } })
+  assert.equal(page.data.tasks.length, 0)
+  assert.equal(page.data.hasMore, false)
+  page.clearSearch()
+  assert.equal(page.data.totalCount, 3)
+  assert.equal(calls.filter(call => call.name === 'request').length, 1)
+})
+
+test('任务搜索与本人范围先组合再分页，条件变化从首批开始', async t => {
+  const { loadPage } = fixture(t, { tasks: manyTasks(55) })
+  const page = loadPage('tasks')
+  await page.onShow()
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 40)
+  page.onSearchInput({ detail: { value: '芝麻' } })
+  assert.equal(page.data.tasks.length, 20)
+  await page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  assert.equal(page.data.totalCount, 28)
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 28)
+  assert.equal(new Set(page.data.tasks.map(task => task.id)).size, 28)
+  page.onSearchInput({ detail: { value: '地点2' } })
+  assert.ok(page.data.tasks.every(task => task.creator_id === 1 && task.place_name.includes('地点2')))
+})
+
+test('任务状态筛选区分整体状态与本人完成，过期任务显示截止时间', async t => {
+  const { loadPage } = fixture(t, { tasks: [
+    { id: 1 }, { id: 2, my_checkin_at: '2026-01-01T00:00:00Z', max_success_count: 3, success_count: 1 },
+    { id: 3, status: 'completed', closed_at: '2026-01-02T00:00:00Z' },
+    { id: 4, status: 'open', deadline: '2000-01-01T00:00:00Z' }
+  ] })
+  const page = loadPage('tasks')
+  await page.onShow()
+  page.onStatusChange({ detail: { value: '1' } })
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id).sort(), [1, 2])
+  page.onStatusChange({ detail: { value: '3' } })
+  assert.equal(page.data.tasks[0].id, 4)
+  assert.doesNotMatch(page.data.tasks[0].completedTimeText, /NaN/)
+  await page.onStatusChange({ detail: { value: '4' } })
+  assert.equal(page.data.tasks.length, 1)
+  assert.equal(page.data.tasks[0].id, 2)
+  assert.equal(page.data.tasks[0].status, 'open')
+})
+
+test('任务最新发布和最近结束排序稳定，默认排序可恢复', async t => {
+  const { loadPage } = fixture(t, { tasks: [
+    { id: 1, created_at: '2026-01-04T00:00:00Z', latitude: 0.1 },
+    { id: 2, created_at: '2026-01-03T00:00:00Z', latitude: 0 },
+    { id: 3, status: 'completed', closed_at: '2026-01-05T00:00:00Z' },
+    { id: 4, status: 'expired', deadline: '2026-01-02T00:00:00Z', closed_at: '2026-01-02T00:00:00Z' }
+  ] })
+  const page = loadPage('tasks')
+  await page.onShow()
+  assert.equal(page.data.tasks[0].id, 2)
+  page.onSortChange({ detail: { value: '1' } })
+  assert.equal(page.data.tasks[0].id, 1)
+  page.onSortChange({ detail: { value: '2' } })
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [3, 4, 2, 1])
+  page.onSortChange({ detail: { value: '0' } })
+  assert.equal(page.data.tasks[0].id, 2)
+  page.onSortChange({ detail: { value: '-1' } })
+  assert.equal(page.data.sortIndex, 0)
+})
+
+test('地图定位无效时保留可浏览任务并明确提示', async t => {
+  const { loadPage } = fixture(t, { wx: {
+    getLocation: options => options.success({ latitude: NaN, longitude: 0, accuracy: 5 })
+  } })
+  const page = loadPage('index')
+  await page.onShow()
+  assert.equal(page.data.hasLocation, false)
+  assert.equal(page.data.tasks.length, 1)
+  assert.match(page.data.locationError, /无效的经纬度/)
+})
+
+test('预检查和上传共用有效定位精度，非有限水平精度回退至accuracy', async t => {
+  const { loadPage, calls } = fixture(t, { wx: {
+    getLocation: options => options.success({ latitude: 0, longitude: 0, horizontalAccuracy: Infinity, accuracy: 5 })
+  } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  await page.action()
+  await page._submission
+  assert.equal(calls.find(call => call.name === 'uploadFile').options.formData.accuracy, '5')
+  assert.equal(page.data.success, true)
+})
+
 test('任务列表按全量距离排序后分批展示，连续触底直到全部显示', async t => {
   const { loadPage, calls } = fixture(t, { tasks: manyTasks(55) })
   const page = loadPage('tasks')

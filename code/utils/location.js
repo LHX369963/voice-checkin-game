@@ -45,11 +45,15 @@ function sortTasksByDistance(tasks, position) {
  * 缺少有效精度返回 uncertain，调用方不能把未知精度当作已经到达。
  * 该门槛是开发版宽松位置估计，未实现设备定位防伪。
  */
-function assessLocation(position, target) {
-  const distance = distanceMeters(position, target)
+function positionAccuracy(position) {
   const reportedAccuracy = [position.horizontalAccuracy, position.accuracy]
     .find(value => Number.isFinite(value) && value > 0)
-  const accuracy = reportedAccuracy === undefined ? null : reportedAccuracy
+  return reportedAccuracy === undefined ? null : reportedAccuracy
+}
+
+function assessLocation(position, target) {
+  const distance = distanceMeters(position, target)
+  const accuracy = positionAccuracy(position)
   const radius = target.radius === undefined ? CHECKIN_RADIUS_METERS : target.radius
   const allowedDistance = accuracy === null ? null : radius + accuracy
   const withinRadius = allowedDistance !== null && distance <= allowedDistance
@@ -62,4 +66,4 @@ function assessLocation(position, target) {
   }
 }
 
-module.exports = { CHECKIN_RADIUS_METERS, isCoordinate, distanceMeters, sortTasksByDistance, assessLocation }
+module.exports = { CHECKIN_RADIUS_METERS, isCoordinate, distanceMeters, sortTasksByDistance, positionAccuracy, assessLocation }
