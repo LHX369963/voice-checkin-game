@@ -645,6 +645,17 @@ class GameTests(unittest.TestCase):
             client.return_value.__enter__.return_value.post.side_effect = responses
             self.assertEqual(game.verify_audio(b"audio", "芝麻开门"), ("纸马开门", "音节一致"))
 
+    def test_upstream_audio_errors_keep_safe_actionable_status(self):
+        request = httpx.Request('POST', 'http://speech/v1/audio/transcriptions')
+        for upstream, expected in ((400, 400), (413, 413), (429, 503), (503, 503), (504, 504), (401, 502), (500, 502)):
+            with self.subTest(upstream=upstream), patch.object(game.httpx, 'Client') as client:
+                client.return_value.__enter__.return_value.post.return_value = httpx.Response(
+                    upstream, json={'detail': 'private-server-error'}, request=request)
+                with self.assertRaises(HTTPException) as error:
+                    game.verify_audio(b'audio', '芝麻开门')
+                self.assertEqual(error.exception.status_code, expected)
+                self.assertNotIn('private', error.exception.detail)
+
     def test_malformed_speech_payload_never_creates_success(self):
         request = httpx.Request("POST", "http://speech/test")
         cases = [(payload, None, 502) for payload in (None, [], "text", {}, {"text": None}, {"text": 12})]

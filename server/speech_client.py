@@ -32,5 +32,14 @@ def verify_audio(raw, spell, speech_url):
         return transcript, reason
     except httpx.TimeoutException:
         raise HTTPException(504, "语音识别超时，请重试") from None
+    except httpx.HTTPStatusError as error:
+        status, detail = {
+            400: (400, "录音无法识别或格式不符合要求，请重新录制"),
+            413: (413, "录音过大，请缩短后重试"),
+            429: (503, "语音服务繁忙，请稍后重试"),
+            503: (503, "语音服务暂不可用，请稍后重试"),
+            504: (504, "语音识别超时，请重试"),
+        }.get(error.response.status_code, (502, "语音服务返回异常，请在设置中检查基础验证"))
+        raise HTTPException(status, detail) from None
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "语音服务返回异常，请在设置中检查基础验证") from None
