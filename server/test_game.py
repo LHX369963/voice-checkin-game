@@ -404,6 +404,27 @@ class GameTests(unittest.TestCase):
         self.assertEqual(alice["published_count"], 1)
         self.assertEqual(bob["completed_count"], 1)
 
+    def test_my_record_pages_preserve_total_and_cursor_when_new_record_arrives(self):
+        with game.database() as db:
+            for index in range(23):
+                task_id = db.execute("""INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at)
+                    VALUES (?, ?, '', 0, 0, '芝麻开门', ?)""", (self.alice["id"], f"地点{index}", game.now())).lastrowid
+                db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, '私有转写', '一致', ?)",
+                           (task_id, self.bob["id"], game.now()))
+        first = self.client.get("/api/me", headers=self.bob_header).json()
+        self.assertEqual((len(first["records"]), first["completed_count"]), (20, 23))
+        game.complete_task(self.task, self.bob, "芝麻开门", "一致")
+        second = self.client.get("/api/me", headers=self.bob_header, params={"before": first["next_cursor"]}).json()
+        self.assertEqual((len(second["records"]), second["completed_count"]), (3, 24))
+        self.assertIsNone(second["next_cursor"])
+        ids = [record["id"] for record in first["records"] + second["records"]]
+        self.assertEqual(len(set(ids)), 23)
+        self.assertEqual(ids, sorted(ids, reverse=True))
+        self.assertEqual(self.client.get("/api/me", headers=self.header).json()["records"], [])
+        self.assertNotIn("transcript", str(first["records"]))
+        for before in (0, -1, 2 ** 80, "invalid"):
+            self.assertEqual(self.client.get("/api/me", headers=self.bob_header, params={"before": before}).status_code, 422)
+
     def test_records_include_other_tasks_at_same_place(self):
         other = self.client.post("/api/tasks", json={**self.body, "spell": "一路顺风"}, headers=self.header).json()
         game.complete_task(other, self.alice, "一路顺风", "一致")

@@ -14,7 +14,8 @@
   <view class="card profile-counts" wx:if="{{player}}"><view><view class="count-value">{{player.published_count}}</view><view class="hint">已发布任务</view></view><view><view class="count-value">{{player.completed_count}}</view><view class="hint">已成功打卡</view></view></view>
   <view class="card"><button class="glass-button" bindtap="openFriends">我的好友</button></view>
   <view class="card"><view class="title">我的打卡记录</view>
-    <view class="hint" wx:if="{{!records.length}}">到达任务地点，念出咒语，留下第一条记录。</view>
+    <view class="hint" wx:if="{{!loading && !error && !records.length}}">到达任务地点，念出咒语，留下第一条记录。</view>
     <view class="record" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask"><view>{{item.place_name}}</view><view class="hint">{{item.timeText}} · {{item.spell}}</view></view>
+    <view class="hint" wx:if="{{records.length}}">{{hasMore ? '继续上滑查看更多记录' : '已显示全部记录'}}</view>
   </view>
 </view>
