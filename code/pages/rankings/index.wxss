@@ -1,0 +1,14 @@
+/* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26 */
+.rankings-page .section-heading { margin-bottom: 24rpx; }
+.my-rank { display: flex; align-items: center; justify-content: space-between; padding: 24rpx 0; border-bottom: 1rpx solid #ddd; }
+.my-rank .hint { margin: 0 0 8rpx; }
+.rank-value { font-size: 36rpx; font-weight: 600; overflow-wrap: anywhere; }
+.my-count { text-align: right; }
+.ranking-row { display: flex; align-items: center; gap: 16rpx; min-height: 96rpx; padding: 12rpx 0; border-bottom: 1rpx solid #eee; }
+.ranking-header { min-height: 64rpx; font-size: 26rpx; color: #666; }
+.rank-number { width: 72rpx; flex-shrink: 0; text-align: center; overflow-wrap: anywhere; }
+.rank-player { display: flex; align-items: center; gap: 12rpx; min-width: 0; flex: 1; }
+.rank-name { min-width: 0; overflow-wrap: anywhere; }
+.rank-count { width: 128rpx; flex-shrink: 0; text-align: right; overflow-wrap: anywhere; }
+.current-player { background: #e8f7ee; }
+.rank-footer { text-align: center; }

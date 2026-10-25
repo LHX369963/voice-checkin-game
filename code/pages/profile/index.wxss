@@ -1,5 +1,7 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
 .profile-counts { display: flex; text-align: center; }
+.profile-navigation { margin-bottom: 24rpx; }
+.profile-navigation button { flex: 1; min-width: 0; margin: 0; }
 .profile-counts > view { flex: 1; }
 .profile-counts .hint { margin: 8rpx 0 0; }
 .count-value { font-size: 48rpx; font-weight: 600; }

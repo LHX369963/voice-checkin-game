@@ -30,6 +30,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from speech_client import verify_audio as verify_speech_audio
 from records import player_records
+from rankings import RANK_LIMIT, ranking_rows
 
 DATABASE = os.getenv("GAME_DATABASE", "/opt/voice-checkin-game/data/game.sqlite")
 # 游戏 API 与语音推理分进程运行，内部请求走本机回环地址。
@@ -563,6 +564,18 @@ def me(before: int | None = Query(default=None, gt=0, le=9007199254740991), play
         records = player_records(db, player["id"], before)
     return {**player, "avatar_url": avatar_url(player["id"], avatar["version"]) if avatar else "",
             "published_count": published, **records}
+
+
+@app.get("/api/rankings")
+def rankings(player=Depends(current_player)):
+    with database() as db:
+        rows = ranking_rows(db, player["id"])
+    values = [{"id": row["id"], "nickname": row["nickname"], "rank": row["rank"],
+               "completed_count": row["completed_count"],
+               "avatar_url": avatar_url(row["id"], row["version"]) if row["version"] else ""} for row in rows]
+    return {"players": [value for value in values if value["rank"] <= RANK_LIMIT],
+            "my_rank": next((value for value in values if value["id"] == player["id"]), None),
+            "total_count": rows[0]["total_count"] if rows else 0, "limit": RANK_LIMIT}
 
 
 def avatar_url(player_id, version):
