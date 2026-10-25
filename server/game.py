@@ -18,10 +18,12 @@ from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
+from typing import Annotated
 from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI, Depends, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Path as ApiPath
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -146,6 +148,16 @@ async def lifespan(app):
 
 
 app = FastAPI(title="BIT 声控打卡", lifespan=lifespan)
+ResourceId = Annotated[int, ApiPath(gt=0, le=9007199254740991)]
+
+
+@app.exception_handler(sqlite3.Error)
+async def database_error(request: Request, error: sqlite3.Error):
+    code = getattr(error, "sqlite_errorcode", 0) & 255
+    if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        return JSONResponse(status_code=503, content={"detail": "数据服务繁忙，请稍后重试"},
+                            headers={"Retry-After": "1"})
+    return JSONResponse(status_code=500, content={"detail": "数据服务异常，请稍后重试"})
 
 
 @app.middleware("http")
@@ -157,7 +169,8 @@ async def limit_body(request: Request, call_next):
     length = request.headers.get("content-length", "0")
     if not length.isdecimal():
         return JSONResponse(status_code=400, content={"detail": "请求长度无效"})
-    if int(length) > MAX_UPLOAD_BYTES:
+    significant = length.lstrip("0") or "0"
+    if len(significant) > len(str(MAX_UPLOAD_BYTES)) or int(significant) > MAX_UPLOAD_BYTES:
         return JSONResponse(status_code=413, content={"detail": "请求超过 2 MB 限制"})
     started = perf_counter()
     response = await call_next(request)
@@ -244,7 +257,7 @@ def list_friends(player=Depends(current_player)):
 
 
 @app.get("/api/friends/{other_id}/profile")
-def friend_profile(other_id: int, before: int | None = Query(default=None, gt=0, le=9007199254740991), player=Depends(current_player)):
+def friend_profile(other_id: ResourceId, before: int | None = Query(default=None, gt=0, le=9007199254740991), player=Depends(current_player)):
     """好友可查看成功记录；每次读取重新确认关系，记录按编号倒序分页。"""
     low, high = sorted((player["id"], other_id))
     with database() as db:
@@ -282,7 +295,7 @@ def request_friend(body: FriendInput, player=Depends(current_player)):
 
 
 @app.patch("/api/friends/{other_id}")
-def decide_friend(other_id: int, body: FriendDecision, player=Depends(current_player)):
+def decide_friend(other_id: ResourceId, body: FriendDecision, player=Depends(current_player)):
     low, high = sorted((player["id"], other_id))
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -300,7 +313,7 @@ def decide_friend(other_id: int, body: FriendDecision, player=Depends(current_pl
 
 
 @app.delete("/api/friends/{other_id}")
-def remove_friend(other_id: int, player=Depends(current_player)):
+def remove_friend(other_id: ResourceId, player=Depends(current_player)):
     """任一好友可解除关系，申请发起者可撤回待处理申请。"""
     low, high = sorted((player["id"], other_id))
     with database() as db:
@@ -356,7 +369,7 @@ class TaskInput(BaseModel):
 
 class TaskUpdate(TaskInput):
     """编辑必须提交读取任务时的版本，防止较早的编辑覆盖新内容。"""
-    version: int = Field(ge=1)
+    version: int = Field(ge=1, le=9007199254740991, strict=True)
 
 
 # 任务公共查询关联当前昵称与头像版本，避免复制资料快照或携带图片 BLOB。
@@ -595,7 +608,7 @@ def upload_avatar(file: UploadFile = File(...), player=Depends(current_player)):
 
 
 @app.get("/api/players/{player_id}/avatar")
-def player_avatar(player_id: int):
+def player_avatar(player_id: ResourceId):
     """公开展示选定的头像图片，避免 MIME 嗅探与 HTTP 缓存导致错误格式或旧头像。"""
     with database() as db:
         avatar = db.execute("SELECT image FROM avatars WHERE player_id = ?", (player_id,)).fetchone()
@@ -642,14 +655,14 @@ def create_task(body: TaskInput, player=Depends(current_player)):
 
 
 @app.get("/api/tasks/{task_id}")
-def task_detail(task_id: int, player=Depends(optional_player)):
+def task_detail(task_id: ResourceId, player=Depends(optional_player)):
     """任务详情与同地点成功记录在同一个响应中返回，减少页面额外网络请求。"""
     task = find_task(task_id, player["id"] if player else None)
     return {"task": task, "records": place_records(task)}
 
 
 @app.patch("/api/tasks/{task_id}")
-def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
+def edit_task(task_id: ResourceId, body: TaskUpdate, player=Depends(current_player)):
     """发布者编辑未结束任务；版本检查在内容检测前与数据库写入时各执行一次。"""
     task = find_task(task_id)
     if task["creator_id"] != player["id"]:
@@ -727,8 +740,8 @@ def complete_task(task, player, transcript, reason):
 
 
 @app.post("/api/tasks/{task_id}/checkins")
-def checkin(task_id: int, response: Response, file: UploadFile = File(...), latitude: float = Form(...),
-            longitude: float = Form(...), accuracy: float = Form(...), version: int = Form(..., ge=1),
+def checkin(task_id: ResourceId, response: Response, file: UploadFile = File(...), latitude: float = Form(...),
+            longitude: float = Form(...), accuracy: float = Form(...), version: int = Form(..., ge=1, le=9007199254740991),
             player=Depends(current_player)):
     """打卡完整链路：身份 → 任务状态/版本 → 位置 → 音频 → 语音核对 → 原子完成。
 
