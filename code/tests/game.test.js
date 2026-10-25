@@ -248,6 +248,17 @@ test('登录的异常成功响应不得写入本机会话', async t => {
   }
 })
 
+test('异常HTTP响应体仍保留状态码供页面恢复和清理资料', async t => {
+  for (const statusCode of [401, 409, 503]) {
+    for (const data of ['<html>gateway error</html>', null, [], { detail: [null, {}, 42] }]) {
+      const { api } = fixture(t, { wx: { request: options => options.success({ statusCode, data }) } })
+      api.savePlayer({ id: 1, token: 'test-session' })
+      await assert.rejects(api.request('/me'), error => error.statusCode === statusCode)
+      if (statusCode === 401) assert.equal(api.player(), null)
+    }
+  }
+})
+
 test('地图读取公开任务，保留地图预览与默认图钉', async t => {
   const { loadPage, calls } = fixture(t)
   const page = loadPage('index')
