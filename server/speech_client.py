@@ -1,0 +1,36 @@
+# AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26
+"""游戏与语音服务的 HTTP 契约；所有必需验证通过后才返回可保存的结果。"""
+import httpx
+from fastapi import HTTPException
+
+
+def verify_audio(raw, spell, speech_url):
+    try:
+        with httpx.Client(base_url=speech_url, timeout=60, trust_env=False) as speech:
+            response = speech.post("/v1/audio/transcriptions", files={"file": ("recording.mp3", raw, "audio/mpeg")})
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict) or not isinstance(payload.get("text"), str):
+                raise HTTPException(502, "语音转写服务返回格式异常，请重试")
+            transcript = payload["text"].strip()
+            if not transcript:
+                raise HTTPException(400, "没有识别到清晰人声，请重新念咒")
+            if len(transcript) > 500:
+                raise HTTPException(400, "录音内容过长，请缩短后重新念咒")
+            response = speech.post("/judge", data={"spell": spell, "transcript": transcript})
+            response.raise_for_status()
+            result = response.json()
+        if not isinstance(result, dict):
+            raise HTTPException(502, "语音核对服务返回格式异常，请重试")
+        if result.get("source") not in ("exact", "phonetic", "model") or type(result.get("match")) is not bool:
+            raise HTTPException(503, "语音核对模型暂不可用，请稍后重试")
+        reason = result.get("reason", "咒语匹配" if result["match"] else "请重新念咒")
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
+            raise HTTPException(502, "语音核对服务返回格式异常，请重试")
+        if not result["match"]:
+            raise HTTPException(400, f"咒语未匹配：{reason}")
+        return transcript, reason
+    except httpx.TimeoutException:
+        raise HTTPException(504, "语音识别超时，请重试") from None
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "语音服务返回异常，请在设置中检查基础验证") from None
