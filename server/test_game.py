@@ -345,6 +345,18 @@ class GameTests(unittest.TestCase):
     def test_missing_task(self):
         self.assertEqual(self.client.get("/api/tasks/999").status_code, 404)
 
+    def test_invalid_resource_ids_are_rejected_before_database_access(self):
+        for value in ("0", "-1", str(2 ** 80)):
+            for path in (f"/api/tasks/{value}", f"/api/players/{value}/avatar", f"/api/friends/{value}/profile"):
+                with self.subTest(path=path):
+                    self.assertEqual(self.client.get(path, headers=self.header).status_code, 422)
+        for version in (True, 1.5, 2 ** 80):
+            self.assertEqual(self.edit(version=version).status_code, 422)
+
+    def test_excessive_content_length_is_bounded_before_integer_conversion(self):
+        response = self.client.post("/api/login", content=b"{}", headers={"content-length": "9" * 5000})
+        self.assertEqual(response.status_code, 413)
+
     def test_any_player_can_win_and_task_ends(self):
         with patch.object(game, "verify_audio", return_value=("纸马开门", "读音一致")) as verify:
             result = self.checkin()
