@@ -154,6 +154,37 @@ test('会话失效保留具体错误并清除本机身份', async t => {
   assert.equal(api.player(), null)
 })
 
+test('旧请求的401不会清除重新登录后保存的新会话', async t => {
+  let pending
+  const { api } = fixture(t, { wx: { request: options => { pending = options } } })
+  api.savePlayer({ id: 1, token: 'expired' })
+  const request = api.request('/me')
+  api.savePlayer({ id: 1, token: 'renewed' })
+  pending.success({ statusCode: 401, data: { detail: '旧会话失效' } })
+  await assert.rejects(request, /旧会话失效/)
+  assert.equal(api.player().token, 'renewed')
+})
+
+test('401返回非JSON时仍清除对应会话，重新登录可以恢复', async t => {
+  const { api, wx } = fixture(t)
+  await api.ensurePlayer()
+  const request = wx.request
+  wx.request = options => options.success({ statusCode: 401, data: '<html>unauthorized</html>' })
+  await assert.rejects(api.request('/me'))
+  assert.equal(api.player(), null)
+  wx.request = request
+  assert.equal((await api.ensurePlayer()).id, 1)
+})
+
+test('登录的异常成功响应不得写入本机会话', async t => {
+  for (const data of [null, [], {}, { id: 1, token: '', nickname: '甲', identity_mode: 'wechat' },
+    { id: '1', token: 'token', nickname: '甲', identity_mode: 'wechat' }]) {
+    const { api } = fixture(t, { wx: { request: options => options.success({ statusCode: 200, data }) } })
+    await assert.rejects(api.ensurePlayer(), /服务|登录/)
+    assert.equal(api.player(), null)
+  }
+})
+
 test('地图读取公开任务，保留地图预览与默认图钉', async t => {
   const { loadPage, calls } = fixture(t)
   const page = loadPage('index')
