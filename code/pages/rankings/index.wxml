@@ -1,0 +1,20 @@
+<!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26 -->
+<view class="page rankings-page {{glassTheme ? 'glass-theme' : ''}}">
+  <view class="section-heading"><view class="title">打卡排行</view><text class="hint">{{totalCount}} 人上榜</text></view>
+  <view class="hint" wx:if="{{loading}}">正在读取排行…</view>
+  <view class="error" wx:if="{{error}}">{{error}}<button class="glass-button" size="mini" bindtap="loadRankings" disabled="{{loading}}">重试</button></view>
+  <view class="my-rank" wx:if="{{!error && !loading}}">
+    <view><view class="hint">我的排名</view><view class="rank-value">{{myRank ? myRank.rank : '暂未上榜'}}</view></view>
+    <view class="my-count"><view class="hint">成功打卡</view><view class="rank-value">{{myRank ? myRank.completed_count : 0}}</view></view>
+  </view>
+  <view wx:if="{{players.length}}">
+    <view class="ranking-row ranking-header"><view class="rank-number">排名</view><view class="rank-player">玩家</view><view class="rank-count">成功打卡</view></view>
+    <view class="ranking-row {{item.id === playerId ? 'current-player' : ''}}" wx:for="{{players}}" wx:key="id">
+      <view class="rank-number">{{item.rank}}</view>
+      <view class="rank-player"><image wx:if="{{item.avatarSrc}}" class="publisher-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="玩家头像" /><view wx:else class="publisher-avatar publisher-placeholder">头像</view><view class="rank-name">{{item.nickname}}</view></view>
+      <view class="rank-count">{{item.completed_count}}</view>
+    </view>
+    <view class="hint rank-footer" wx:if="{{totalCount > limit}}">前 {{limit}} 名</view>
+  </view>
+  <view class="empty" wx:if="{{!loading && !error && !players.length}}"><view class="hint">还没有成功打卡记录</view><button class="glass-button" bindtap="openTasks">查看任务</button></view>
+</view>

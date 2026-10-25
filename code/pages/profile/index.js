@@ -79,6 +79,7 @@ Page({
     }
   },
   openFriends() { wx.navigateTo({ url: '/pages/friends/index' }) },
+  openRankings() { wx.navigateTo({ url: '/pages/rankings/index' }) },
   openSettings() { wx.navigateTo({ url: '/pages/settings/index' }) },
   openTask(event) { wx.navigateTo({ url: '/pages/task/index?id=' + event.currentTarget.dataset.id }) }
 })

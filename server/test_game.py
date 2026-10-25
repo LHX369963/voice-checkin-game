@@ -58,6 +58,57 @@ class GameTests(unittest.TestCase):
         return self.client.post("/api/me/avatar", headers=header or self.header, data=data,
                                 files={"file": ("avatar.png", raw, "image/png")})
 
+    def test_rankings_require_identity_and_have_explicit_empty_state(self):
+        self.assertEqual(self.client.get('/api/rankings').status_code, 401)
+        response = self.client.get('/api/rankings', headers=self.header)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'players': [], 'my_rank': None, 'total_count': 0, 'limit': 50})
+
+    def test_rankings_use_success_counts_stable_ties_and_current_profiles(self):
+        with game.database() as db:
+            db.execute('UPDATE tasks SET max_success_count = 2 WHERE id = ?', (self.task['id'],))
+        with patch.object(game, 'verify_audio', return_value=('芝麻开门', '一致')):
+            self.assertEqual(self.checkin().status_code, 200)
+        result = self.client.get('/api/rankings', headers=self.header).json()
+        self.assertEqual([(row['id'], row['completed_count'], row['rank']) for row in result['players']],
+                         [(self.bob['id'], 1, 1)])
+        self.assertIsNone(result['my_rank'])
+        self.client.patch('/api/me', headers=self.bob_header, json={'nickname': '榜单新昵称'})
+        avatar = self.avatar(header=self.bob_header).json()['avatar_url']
+        with patch.object(game, 'verify_audio', return_value=('芝麻开门', '一致')):
+            self.assertEqual(self.checkin(self.header).status_code, 200)
+        result = self.client.get('/api/rankings', headers=self.bob_header).json()
+        self.assertEqual([row['id'] for row in result['players']], [self.alice['id'], self.bob['id']])
+        self.assertEqual(result['my_rank']['rank'], 2)
+        self.assertEqual(result['my_rank']['nickname'], '榜单新昵称')
+        self.assertEqual(result['my_rank']['avatar_url'], avatar)
+        self.assertNotIn('token', str(result))
+        self.assertNotIn('openid', str(result))
+        second = self.client.post('/api/tasks', headers=self.bob_header, json=self.body).json()
+        with patch.object(game, 'verify_audio', return_value=('芝麻开门', '一致')):
+            self.assertEqual(self.client.post(f"/api/tasks/{second['id']}/checkins", headers=self.bob_header,
+                data={'latitude': 0, 'longitude': 0, 'accuracy': 5, 'version': second['version']},
+                files={'file': ('recording.mp3', b'audio', 'audio/mpeg')}).status_code, 200)
+        result = self.client.get('/api/rankings', headers=self.bob_header).json()
+        self.assertEqual([(row['id'], row['completed_count']) for row in result['players']],
+                         [(self.bob['id'], 2), (self.alice['id'], 1)])
+
+    def test_rankings_bound_list_and_keep_personal_rank_outside_top_50(self):
+        with game.database() as db:
+            db.execute('UPDATE tasks SET max_success_count = 55, closed_at = ? WHERE id = ?', (game.now(), self.task['id']))
+            for index in range(55):
+                player_id = db.execute('INSERT INTO players(nickname, token, openid) VALUES (?, ?, ?)',
+                                       (f'玩家{index}', f'local-token-{index}', f'local-id-{index}')).lastrowid
+                db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, ?, ?, ?)",
+                           (self.task['id'], player_id, '芝麻开门', '一致', game.now()))
+            last_player = db.execute('SELECT token FROM players WHERE id = ?', (player_id,)).fetchone()
+        result = self.client.get('/api/rankings', headers={'Authorization': 'Bearer ' + last_player['token']}).json()
+        self.assertEqual(len(result['players']), 50)
+        self.assertEqual(result['total_count'], 55)
+        self.assertEqual(result['my_rank']['rank'], 55)
+        self.assertEqual(result['my_rank']['completed_count'], 1)
+        self.assertEqual(result['players'][-1]['rank'], 50)
+
     def test_friend_request_accept_remove_and_restore_identity(self):
         path = '/api/friends/' + str(self.alice['id'])
         self.assertEqual(self.client.post('/api/friends', headers=self.header,

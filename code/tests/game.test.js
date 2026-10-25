@@ -135,6 +135,69 @@ test('原生页面路由、tabBar与基础验证设置入口完整', t => {
   assert.equal(calls.at(-1).options.url, '/pages/infrastructure/index')
 })
 
+test('排行入口、当前玩家排名和头像使用服务端统计', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  loadPage('profile').openRankings()
+  assert.equal(calls.at(-1).options.url, '/pages/rankings/index')
+  const request = wx.request
+  wx.request = options => options.url.endsWith('/rankings') ? options.success({ statusCode: 200, data: {
+    players: [{ id: 2, nickname: '朋友', rank: 1, completed_count: 5, avatar_url: '/api/players/2/avatar?version=2' }],
+    my_rank: { id: 1, nickname: '甲', rank: 55, completed_count: 1, avatar_url: '' }, total_count: 55, limit: 50
+  } }) : request(options)
+  const page = loadPage('rankings')
+  await page.onShow()
+  assert.equal(page.data.players[0].completed_count, 5)
+  assert.ok(page.data.players[0].avatarSrc.endsWith('/api/players/2/avatar?version=2'))
+  assert.equal(page.data.myRank.rank, 55)
+  assert.equal(page.data.totalCount, 55)
+  assert.equal(page.data.playerId, 1)
+})
+
+test('排行离开页面后失效旧响应，重返页面读取新结果', async t => {
+  let pending
+  const { loadPage, wx } = fixture(t)
+  const request = wx.request
+  wx.request = options => options.url.endsWith('/rankings') ? (pending = options) : request(options)
+  const page = loadPage('rankings')
+  const first = page.onShow()
+  await new Promise(done => setImmediate(done))
+  page.onHide()
+  pending.success({ statusCode: 200, data: { players: [{ id: 2 }], my_rank: { rank: 1 }, total_count: 1, limit: 50 } })
+  await first
+  assert.equal(page.data.players.length, 0)
+  assert.equal(page.data.myRank, null)
+  const second = page.onShow()
+  await new Promise(done => setImmediate(done))
+  pending.success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 0, limit: 50 } })
+  await second
+  assert.equal(page.data.totalCount, 0)
+  assert.equal(page.data.loading, false)
+})
+
+test('排行失败可重试，旧刷新不能覆盖新统计', async t => {
+  const pending = []
+  const { loadPage, wx } = fixture(t)
+  const request = wx.request
+  wx.request = options => options.url.endsWith('/rankings') ? pending.push(options) : request(options)
+  const page = loadPage('rankings')
+  const failed = page.onShow()
+  await new Promise(done => setImmediate(done))
+  pending[0].fail({ errMsg: 'request:fail network' })
+  await failed
+  assert.ok(page.data.error)
+  assert.equal(page.data.loading, false)
+  const old = page.loadRankings()
+  await new Promise(done => setImmediate(done))
+  const current = page.onPullDownRefresh()
+  await new Promise(done => setImmediate(done))
+  pending[2].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 3, limit: 50 } })
+  await current
+  pending[1].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 1, limit: 50 } })
+  await old
+  assert.equal(page.data.totalCount, 3)
+  assert.equal(page.data.error, '')
+})
+
 test('使用微信原生登录，同一运行周期并行请求复用登录结果', async t => {
   const { api, calls } = fixture(t)
   const [first, second] = await Promise.all([api.ensurePlayer(), api.ensurePlayer()])
