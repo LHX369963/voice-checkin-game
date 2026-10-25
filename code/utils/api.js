@@ -69,6 +69,11 @@ function setGlassTheme(enabled, page) {
  * uploadFile 的 data 通常为 JSON 字符串；普通 request 通常已解析成对象。
  * 401 清除缓存，下次 ensurePlayer 将重新调用微信登录。
  */
+function responseError(message, statusCode) {
+  const error = new Error(message)
+  error.statusCode = statusCode
+  return error
+}
 function response(result, authorization) {
   // 过期请求只能使它实际携带的会话失效，不能清掉随后建立的新身份。
   const current = player()
@@ -78,15 +83,13 @@ function response(result, authorization) {
   }
   let body
   try { body = typeof result.data === 'string' ? JSON.parse(result.data) : result.data } catch (error) {
-    throw new Error('服务返回无效内容（HTTP ' + result.statusCode + '）')
+    throw responseError('服务返回无效内容（HTTP ' + result.statusCode + '）', result.statusCode)
   }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('服务返回格式无效')
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw responseError('服务返回格式无效', result.statusCode)
   if (result.statusCode < 200 || result.statusCode >= 300) {
     const detail = body && body.detail
-    const error = new Error(typeof detail === 'string' ? detail
-      : Array.isArray(detail) ? detail.map(item => item.msg).join('；') : '请求失败（HTTP ' + result.statusCode + '）')
-    error.statusCode = result.statusCode
-    throw error
+    const messages = Array.isArray(detail) ? detail.filter(item => item && typeof item.msg === 'string').map(item => item.msg).join('；') : ''
+    throw responseError(typeof detail === 'string' ? detail : messages || '请求失败（HTTP ' + result.statusCode + '）', result.statusCode)
   }
   return body
 }
