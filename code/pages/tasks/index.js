@@ -1,11 +1,14 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 // 原生可滚动任务列表：服务端返回完整列表，客户端排序、筛选后按批次展示。
 const api = require('../../utils/api')
-const { sortTasksByDistance } = require('../../utils/location')
+const { queryTasks } = require('../../utils/task-query')
 const PAGE_SIZE = 20
+const STATUSES = ['all', 'open', 'completed', 'expired', 'checked']
+const SORTS = ['default', 'created', 'ended']
 Page({
   data: { loading: false, error: '', locationError: '', locating: false, hasLocation: false,
-    mode: 'public', tasks: [], allTasks: [], hasMore: false, totalCount: 0 },
+    mode: 'public', tasks: [], allTasks: [], hasMore: false, totalCount: 0, keyword: '', statusIndex: 0, sortIndex: 0,
+    statusOptions: ['全部状态', '进行中', '已满额', '已截止', '我已打卡'], sortOptions: ['默认排序', '最新发布', '最近结束'] },
   onLoad() { this._visible = true; this._load = 0; this._locate = 0; this._visibleCount = PAGE_SIZE },
   onShow() { api.applyTheme(this); this._visible = true; return this.refresh() },
   onHide() { this._visible = false; this._load += 1; this._locate += 1; this.setData({ locating: false }) },
@@ -26,12 +29,11 @@ Page({
     this.setData({ loading: true, error: '' })
     try {
       // 公开任务无需登录；“我发布的”筛选需要先确认当前微信玩家身份。
-      if (this.data.mode === 'mine') await api.ensurePlayer()
+      if (this.data.mode === 'mine' || STATUSES[this.data.statusIndex] === 'checked') await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
       const { tasks } = await api.request('/tasks')
       if (!this._visible || request !== this._load) return
-      this.setData({ allTasks: tasks.map(task => ({ ...api.taskView(task), timeText: api.formatTime(task.created_at),
-        completedTimeText: task.status !== 'open' ? api.formatTime(task.closed_at) : '' })) })
+      this.setData({ allTasks: tasks })
       this.applyFilter()
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
@@ -62,17 +64,34 @@ Page({
     this.applyFilter()
     if (this.data.mode === 'mine') return this.loadTasks()
   },
+  onSearchInput(event) {
+    this._visibleCount = PAGE_SIZE
+    this.setData({ keyword: event.detail.value })
+    this.applyFilter()
+  },
+  clearSearch() { this.onSearchInput({ detail: { value: '' } }) },
+  onStatusChange(event) {
+    const statusIndex = Number(event.detail.value)
+    if (!Number.isInteger(statusIndex) || !STATUSES[statusIndex]) return
+    this._visibleCount = PAGE_SIZE
+    this.setData({ statusIndex })
+    this.applyFilter()
+    if (STATUSES[statusIndex] === 'checked') return this.loadTasks()
+  },
+  onSortChange(event) {
+    const sortIndex = Number(event.detail.value)
+    if (!Number.isInteger(sortIndex) || !SORTS[sortIndex]) return
+    this._visibleCount = PAGE_SIZE
+    this.setData({ sortIndex })
+    this.applyFilter()
+  },
   applyFilter() {
     const player = api.player()
-    // 先形成距离顺序，再用稳定排序把已结束任务放到底部并按完成时间倒序排列。
-    const tasks = sortTasksByDistance(this.data.allTasks, this._position).sort((a, b) => {
-      const aCompleted = a.status !== 'open'
-      const bCompleted = b.status !== 'open'
-      if (aCompleted !== bCompleted) return aCompleted ? 1 : -1
-      return aCompleted ? Date.parse(b.closed_at) - Date.parse(a.closed_at) || b.id - a.id : 0
+    // 每次交互重算截止状态，避免已过期任务继续占用进行中筛选。
+    const filtered = queryTasks(this.data.allTasks.map(api.taskView), this._position, {
+      mode: this.data.mode, playerId: player && player.id, keyword: this.data.keyword,
+      status: STATUSES[this.data.statusIndex], sort: SORTS[this.data.sortIndex]
     })
-    // 原列表不做破坏性修改，公开/个人筛选共用同一份真实接口数据。
-    const filtered = this.data.mode === 'mine' ? tasks.filter(task => player && task.creator_id === player.id) : tasks
     this.setData({ tasks: filtered.slice(0, this._visibleCount), hasMore: filtered.length > this._visibleCount,
       totalCount: filtered.length })
   },

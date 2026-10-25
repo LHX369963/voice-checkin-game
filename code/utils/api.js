@@ -7,6 +7,7 @@
 const SERVICE_URL = 'https://spell.haarry.top'
 const PLAYER_KEY = 'game.player'
 const THEME_KEY = 'game.glassTheme'
+const { isCoordinate, positionAccuracy } = require('./location')
 // 一个运行周期共用登录 Promise，避免多个页面同时用不同 code 重复创建登录请求。
 let pendingPlayer
 let loggedIn = false
@@ -139,7 +140,9 @@ async function authorize(scope) {
 async function location() {
   await authorize('scope.userLocation')
   // GCJ-02 与微信选点、地图及服务器距离计算一致；高精度定位可能增加等待时间。
-  return invoke('getLocation', { type: 'gcj02', isHighAccuracy: true })
+  const position = await invoke('getLocation', { type: 'gcj02', isHighAccuracy: true })
+  if (!isCoordinate(position)) throw new Error('定位返回了无效的经纬度，请重新定位')
+  return position
 }
 async function chooseLocation() {
   await authorize('scope.userLocation')
@@ -151,7 +154,7 @@ function upload(taskId, filePath, position, version) {
   return call('uploadFile', { url: SERVICE_URL + '/api/tasks/' + taskId + '/checkins', filePath, name: 'file',
     header: { Authorization: 'Bearer ' + current.token },
     formData: { version: String(version), latitude: String(position.latitude), longitude: String(position.longitude),
-      accuracy: String(position.horizontalAccuracy > 0 ? position.horizontalAccuracy : position.accuracy) } })
+      accuracy: String(positionAccuracy(position)) } })
 }
 function uploadAvatar(filePath) {
   const current = player()
@@ -162,7 +165,9 @@ function uploadAvatar(filePath) {
 function taskView(task) {
   // 个人成功与任务结束分别展示；截止时间到达后，页面也立即停止提供挑战入口。
   const status = task.status === 'open' && task.deadline && Date.parse(task.deadline) <= Date.now() ? 'expired' : task.status
-  return { ...task, status, closed_at: task.closed_at || (status === 'expired' ? task.deadline : null),
+  const closedAt = task.closed_at || (status === 'expired' ? task.deadline : null)
+  return { ...task, status, closed_at: closedAt,
+    timeText: formatTime(task.created_at), completedTimeText: closedAt ? formatTime(closedAt) : '',
     creatorAvatarSrc: task.creator_avatar_url ? SERVICE_URL + task.creator_avatar_url : '',
     statusText: status === 'open' ? '进行中' : status === 'expired' ? '已截止' : '已结束',
     progressText: task.success_count + ' / ' + task.max_success_count + ' 人已打卡',

@@ -9,9 +9,13 @@
 .publisher-name { flex: 1; min-width: 0; }
 .task-card .publisher { margin-bottom: 0; }
 .card-footer { margin: 12rpx 0 0; font-size: 24rpx; }
+.task-search { display: flex; align-items: center; gap: 16rpx; padding: 20rpx; background: #fff; border-radius: 8rpx; }
+.task-search input { flex: 1; min-width: 0; font-size: 28rpx; }
+.query-options { display: flex; gap: 24rpx; flex-wrap: wrap; margin: 16rpx 0; }
+.query-picker { padding: 12rpx 0; font-size: 28rpx; }
 
 .glass-theme .filters { padding: 8rpx; border: 1rpx solid rgba(255,255,255,.9); border-radius: 999rpx; background: rgba(255,255,255,.48); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
-.glass-theme .page-intro .title { font-size: 44rpx; letter-spacing: -1rpx; }
+.glass-theme .page-intro .title { font-size: 44rpx; }
 .glass-theme .task-card { padding: 30rpx; }
 .glass-theme .task-card .title { font-size: 32rpx; }
 .glass-theme .task-spell { color: #355c50; font-weight: 500; }

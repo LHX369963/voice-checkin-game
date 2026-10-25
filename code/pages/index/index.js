@@ -34,7 +34,7 @@ Page({
     }
   },
   applyTasks() {
-    const tasks = sortTasksByDistance(this._tasks || [], this._position)
+    const tasks = sortTasksByDistance((this._tasks || []).map(api.taskView), this._position)
     const nearest = tasks.find(task => task.canChallenge) || null
     // 手选优先，其后为最近待打卡任务，最后允许查看已结束任务或空列表。
     const selected = tasks.find(task => task.id === this._selectedId) || nearest || tasks[0] || null
