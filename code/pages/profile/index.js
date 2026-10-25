@@ -2,26 +2,33 @@
 // 个人页：服务器恢复账号资料和打卡记录，头像与昵称分别保存，游戏会话继续保留。
 const api = require('../../utils/api')
 Page({
-  data: { loading: false, saving: false, avatarSaving: false, avatarSrc: '', error: '', player: null, nickname: '', records: [], editingNickname: false },
+  data: { loading: false, saving: false, avatarSaving: false, avatarSrc: '', error: '', player: null, nickname: '', records: [], hasMore: false, editingNickname: false },
   onLoad() { this._visible = true; this._destroyed = false; this._load = 0 },
   onShow() { api.applyTheme(this); this._visible = true; this.loadProfile() },
   onHide() { this._visible = false; this._load += 1 },
   onUnload() { this._destroyed = true; this.onHide() },
   onPullDownRefresh() { return this.loadProfile().finally(() => wx.stopPullDownRefresh()) },
-  async loadProfile() {
+  onReachBottom() { if (this.data.hasMore && !this.data.loading) return this.loadProfile(true) },
+  async loadProfile(append = false) {
+    append = append === true
     // 写入过程中暂停资料刷新，避免旧响应把刚保存的头像或昵称覆盖掉。
     if (this.data.saving || this.data.avatarSaving || this._destroyed) return
+    if (append && (this.data.loading || !this._cursor)) return
     const request = ++this._load
     this.setData({ loading: true, error: '' })
     try {
       await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
-      const player = await api.request('/me')
+      const player = await api.request('/me' + (append ? '?before=' + this._cursor : ''))
       if (!this._visible || request !== this._load) return
-      this.setData({ player, nickname: player.nickname, avatarSrc: player.avatar_url ? api.SERVICE_URL + player.avatar_url : '',
-        records: player.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) })) })
+      const records = player.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) }))
+      this._cursor = player.next_cursor
+      this.setData({ player, nickname: this.data.editingNickname ? this.data.nickname : player.nickname,
+        avatarSrc: player.avatar_url ? api.SERVICE_URL + player.avatar_url : '',
+        records: append ? this.data.records.concat(records) : records, hasMore: !!player.next_cursor })
     } catch (error) {
-      if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
+      if (this._visible && request === this._load) this.setData({ error: api.errorText(error),
+        ...(error.statusCode === 401 ? { player: null, records: [], hasMore: false } : {}) })
     } finally {
       if (this._visible && request === this._load) this.setData({ loading: false })
     }

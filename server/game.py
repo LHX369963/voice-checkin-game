@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from speech_client import verify_audio as verify_speech_audio
+from records import player_records
 
 DATABASE = os.getenv("GAME_DATABASE", "/opt/voice-checkin-game/data/game.sqlite")
 # 游戏 API 与语音推理分进程运行，内部请求走本机回环地址。
@@ -132,6 +133,9 @@ def init_database():
                 reason TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(task_id, player_id))""")
             db.execute("INSERT INTO checkins SELECT * FROM checkins_single")
             db.execute("DROP TABLE checkins_single")
+        db.execute("CREATE INDEX IF NOT EXISTS checkins_player_records ON checkins(player_id, id DESC)")
+        db.execute("CREATE INDEX IF NOT EXISTS tasks_creator ON tasks(creator_id)")
+        db.execute("CREATE INDEX IF NOT EXISTS friendships_high ON friendships(high_id)")
 
 
 @asynccontextmanager
@@ -240,7 +244,7 @@ def list_friends(player=Depends(current_player)):
 
 
 @app.get("/api/friends/{other_id}/profile")
-def friend_profile(other_id: int, before: int | None = Query(default=None, gt=0), player=Depends(current_player)):
+def friend_profile(other_id: int, before: int | None = Query(default=None, gt=0, le=9007199254740991), player=Depends(current_player)):
     """好友可查看成功记录；每次读取重新确认关系，记录按编号倒序分页。"""
     low, high = sorted((player["id"], other_id))
     with database() as db:
@@ -251,16 +255,10 @@ def friend_profile(other_id: int, before: int | None = Query(default=None, gt=0)
             raise HTTPException(403, "成为好友后可查看打卡记录，关系可能已解除")
         friend = db.execute("""SELECT p.id, p.nickname, a.version FROM players p
             LEFT JOIN avatars a ON a.player_id = p.id WHERE p.id = ?""", (other_id,)).fetchone()
-        total = db.execute("SELECT COUNT(*) FROM checkins WHERE player_id = ?", (other_id,)).fetchone()[0]
-        records = db.execute("""SELECT c.id, c.task_id, t.place_name, t.spell, c.created_at
-            FROM checkins c JOIN tasks t ON t.id = c.task_id
-            WHERE c.player_id = ? AND (? IS NULL OR c.id < ?)
-            ORDER BY c.id DESC LIMIT 21""", (other_id, before, before)).fetchall()
-    visible = records[:20]
+        records = player_records(db, other_id, before)
     return {"id": friend["id"], "nickname": friend["nickname"],
             "avatar_url": avatar_url(other_id, friend["version"]) if friend["version"] else "",
-            "completed_count": total, "records": [dict(row) for row in visible],
-            "next_cursor": visible[-1]["id"] if len(records) > 20 else None}
+            **records}
 
 
 @app.post("/api/friends", status_code=201)
@@ -543,19 +541,15 @@ def login(body: LoginInput):
 
 
 @app.get("/api/me")
-def me(player=Depends(current_player)):
+def me(before: int | None = Query(default=None, gt=0, le=9007199254740991), player=Depends(current_player)):
     """返回当前玩家资料、公开头像地址、统计及本人成功记录，不返回私有 OpenID。"""
     with database() as db:
+        db.execute("BEGIN")
         avatar = db.execute("SELECT version FROM avatars WHERE player_id = ?", (player["id"],)).fetchone()
         published = db.execute("SELECT COUNT(*) FROM tasks WHERE creator_id = ?", (player["id"],)).fetchone()[0]
-        records = db.execute("""
-            SELECT c.id, c.task_id, t.place_name, t.spell, c.created_at
-            FROM checkins c JOIN tasks t ON t.id = c.task_id
-            WHERE c.player_id = ? ORDER BY c.id DESC
-        """, (player["id"],)).fetchall()
+        records = player_records(db, player["id"], before)
     return {**player, "avatar_url": avatar_url(player["id"], avatar["version"]) if avatar else "",
-            "published_count": published, "completed_count": len(records),
-            "records": [dict(row) for row in records]}
+            "published_count": published, **records}
 
 
 def avatar_url(player_id, version):

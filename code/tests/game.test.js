@@ -750,6 +750,86 @@ function manyTasks(count) {
     status: 'open', spell: '芝麻开门', created_at: '2026-01-01T00:00:00Z' })).reverse()
 }
 
+function personalRecords(count, start = count) {
+  return Array.from({ length: count }, (_, index) => ({ id: start - index, task_id: start - index,
+    place_name: '地点' + (start - index), spell: '芝麻开门', created_at: '2026-01-01T00:00:00Z' }))
+}
+
+test('个人成功记录按游标触底加载，统计总数与页面长度分别保存', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  const request = wx.request
+  wx.request = options => {
+    if (!options.url.includes('/me')) return request(options)
+    const append = options.url.includes('?before=4')
+    calls.push({ name: 'request', options })
+    options.success({ statusCode: 200, data: { id: 1, nickname: '甲', published_count: 1, completed_count: 23,
+      records: append ? personalRecords(3) : personalRecords(20, 23), next_cursor: append ? null : 4 } })
+  }
+  const page = loadPage('profile')
+  await page.loadProfile()
+  assert.equal(page.data.records.length, 20)
+  assert.equal(page.data.player.completed_count, 23)
+  await page.onReachBottom()
+  assert.equal(page.data.records.length, 23)
+  assert.equal(page.data.hasMore, false)
+  assert.equal(new Set(page.data.records.map(record => record.id)).size, 23)
+  const count = calls.length
+  await page.onReachBottom()
+  assert.equal(calls.length, count)
+  await page.onPullDownRefresh()
+  assert.equal(page.data.records.length, 20)
+})
+
+test('个人记录旧分页不能覆盖刷新结果，追加期间禁止重复触底', async t => {
+  const { loadPage, wx } = fixture(t)
+  const request = wx.request
+  let pending
+  let appends = 0
+  wx.request = options => {
+    if (!options.url.includes('/me')) return request(options)
+    if (options.url.includes('?')) { pending = options; appends += 1; return }
+    options.success({ statusCode: 200, data: { id: 1, nickname: '甲', completed_count: 21,
+      records: personalRecords(20, 21), next_cursor: 2 } })
+  }
+  const page = loadPage('profile')
+  await page.loadProfile()
+  const append = page.onReachBottom()
+  await new Promise(resolve => setImmediate(resolve))
+  await page.onReachBottom()
+  assert.equal(appends, 1)
+  await page.loadProfile()
+  pending.success({ statusCode: 200, data: { id: 1, nickname: '旧资料', records: personalRecords(1), next_cursor: null } })
+  await append
+  assert.equal(page.data.records.length, 20)
+  assert.equal(page.data.player.nickname, '甲')
+  assert.equal(page.data.hasMore, true)
+})
+
+test('个人记录追加失败保留已加载记录和游标，重试成功且昵称草稿保留', async t => {
+  const { loadPage, wx } = fixture(t)
+  const request = wx.request
+  let fail = true
+  wx.request = options => {
+    if (!options.url.includes('/me')) return request(options)
+    if (options.url.includes('?') && fail) { options.fail({ errMsg: '网络失败' }); return }
+    const append = options.url.includes('?')
+    options.success({ statusCode: 200, data: { id: 1, nickname: '甲', completed_count: 21,
+      records: append ? personalRecords(1) : personalRecords(20, 21), next_cursor: append ? null : 2 } })
+  }
+  const page = loadPage('profile')
+  await page.loadProfile()
+  page.editNickname()
+  page.onNicknameInput({ detail: { value: '未保存昵称' } })
+  await page.onReachBottom()
+  assert.equal(page.data.records.length, 20)
+  assert.equal(page.data.hasMore, true)
+  assert.equal(page.data.loading, false)
+  fail = false
+  await page.onReachBottom()
+  assert.equal(page.data.records.length, 21)
+  assert.equal(page.data.nickname, '未保存昵称')
+})
+
 test('任务搜索按地点地址咒语和发布者字面匹配，清空后恢复完整集合', async t => {
   const { loadPage, calls } = fixture(t, { tasks: [
     { id: 1, place_name: '图书馆', address: '校园北门', creator_name: 'Alice', spell: '芝麻开门' },
