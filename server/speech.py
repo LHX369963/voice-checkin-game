@@ -9,7 +9,6 @@ import json
 import math
 import os
 import unicodedata
-import subprocess
 from contextlib import asynccontextmanager
 from threading import Lock
 from time import perf_counter
@@ -19,10 +18,7 @@ from pypinyin import lazy_pinyin
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
-
-
-MAX_AUDIO_BYTES = 2 * 1024 * 1024
-MAX_AUDIO_SECONDS = 60
+from audio import MAX_AUDIO_BYTES, check_audio_tools, decode_audio
 
 
 STT_MODEL = os.getenv("STT_MODEL", "openai/whisper-small")
@@ -99,6 +95,7 @@ def load_models():
 @asynccontextmanager
 async def lifespan(app):
     """在开始服务前完成一次转写与核对推理，将设备初始化开销放到启动阶段。"""
+    check_audio_tools()
     load_models()
     # 启动时完成 GPU 首次推理，减少首个打卡请求的等待。
     stt({"raw": np.zeros(16000, dtype=np.float32), "sampling_rate": 16000},
@@ -155,31 +152,8 @@ def health():
 def transcriptions(response: Response, file: UploadFile = File(...), model: str = Form(default="")):
     """读取上传音频并转写为文本，model 字段为请求协议参数，实际模型由环境决定。"""
     raw = file.file.read(MAX_AUDIO_BYTES + 1)
-    if not raw:
-        raise HTTPException(status_code=400, detail="录音为空")
-    if len(raw) > MAX_AUDIO_BYTES:
-        raise HTTPException(status_code=413, detail="录音超过 2 MB 限制")
-    # FFmpeg 管道在内存中解码，限制处理前 60 秒，上传音频不持久保存。
     started = perf_counter()
-    try:
-        decoded = subprocess.run(
-            ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", "pipe:0",
-             "-t", str(MAX_AUDIO_SECONDS), "-ar", "16000", "-ac", "1", "-f", "f32le", "pipe:1"],
-            input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15,
-        )
-    except subprocess.TimeoutExpired:
-        raise HTTPException(status_code=504, detail="录音解码超时，请重新录制") from None
-    except OSError:
-        raise HTTPException(status_code=503, detail="录音解码服务暂不可用，请稍后重试") from None
-    if decoded.returncode != 0 or not decoded.stdout:
-        raise HTTPException(status_code=400, detail="录音格式无法解码，请重新录制")
-    # FFmpeg 输出单声道 16 kHz 小端浮点样本，copy 得到可供推理独立持有的数组。
-    try:
-        audio = np.frombuffer(decoded.stdout, dtype="<f4").copy()
-    except ValueError:
-        raise HTTPException(status_code=502, detail="录音解码结果无效，请重试") from None
-    if not np.isfinite(audio).all():
-        raise HTTPException(status_code=502, detail="录音解码结果无效，请重试")
+    audio = decode_audio(raw)
     decoded_at = perf_counter()
     # 超过 Whisper 单窗口长度的音频启用时间戳处理，短录音省去时间戳生成开销。
     try:

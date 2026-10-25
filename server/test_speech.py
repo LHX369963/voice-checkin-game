@@ -1,5 +1,6 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26
 """经真实语音 API 验证解码、推理和规则契约；模型与 FFmpeg 使用替身。"""
+import json
 import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -8,7 +9,9 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 from fastapi.testclient import TestClient
+from fastapi import HTTPException
 import speech
+import audio
 
 
 class SpeechApiTests(unittest.TestCase):
@@ -16,15 +19,22 @@ class SpeechApiTests(unittest.TestCase):
         self.transcriber = Mock(return_value={"text": "芝麻开门"})
         decoded = subprocess.CompletedProcess(["ffmpeg"], 0, np.zeros(16000, dtype="<f4").tobytes(), b"")
         self.decoder = Mock(return_value=decoded)
+        self.metadata = {"streams": [{"codec_name": "mp3", "sample_rate": "16000", "channels": 1, "bit_rate": "24000"}],
+                         "format": {"format_name": "mp3"}}
+        self.probe = Mock(return_value=subprocess.CompletedProcess(["ffprobe"], 0, json.dumps(self.metadata).encode(), b""))
+        def run(command, **kwargs):
+            return (self.probe if command[0] == "ffprobe" else self.decoder)(command, **kwargs)
         for substitute in (patch.object(speech, "load_models"), patch.object(speech, "stt", self.transcriber),
                            patch.object(speech, "DEVICE", "cpu"), patch.object(speech, "judge_model", None),
                            patch.object(speech, "judge_tokenizer", None),
-                           patch.object(speech.subprocess, "run", self.decoder)):
+                           patch.object(audio.subprocess, "run", side_effect=run)):
             substitute.start()
             self.addCleanup(substitute.stop)
         self.client = TestClient(speech.app).__enter__()
         self.addCleanup(self.client.__exit__, None, None, None)
         self.transcriber.reset_mock()
+        self.decoder.reset_mock()
+        self.probe.reset_mock()
 
     def upload(self, raw=b"recorded-mp3"):
         return self.client.post("/v1/audio/transcriptions", files={"file": ("recording.mp3", raw, "audio/mpeg")})
@@ -47,10 +57,45 @@ class SpeechApiTests(unittest.TestCase):
         self.assertEqual(self.upload().status_code, 200)
         self.assertTrue(self.transcriber.call_args.kwargs["return_timestamps"])
 
+    def test_recording_properties_are_verified_before_decoding(self):
+        for changes in ({"codec_name": "pcm_s16le"}, {"sample_rate": "44100"}, {"channels": 2},
+                        {"bit_rate": "128000"}, {"channels": True}, {"bit_rate": "N/A"}):
+            with self.subTest(changes=changes):
+                self.metadata['streams'][0] = {"codec_name": "mp3", "sample_rate": "16000", "channels": 1, "bit_rate": "24000", **changes}
+                self.probe.return_value.stdout = json.dumps(self.metadata).encode()
+                self.assertEqual(self.upload().status_code, 400)
+                self.decoder.assert_not_called()
+                self.transcriber.assert_not_called()
+        self.metadata['format']['format_name'] = 'wav'
+        self.probe.return_value.stdout = json.dumps(self.metadata).encode()
+        self.assertEqual(self.upload().status_code, 400)
+
+    def test_invalid_probe_payloads_never_reach_decoder(self):
+        for raw in (b'not-json', b'null', b'[]', b'{}', b'{"streams":false,"format":{}}'):
+            with self.subTest(raw=raw):
+                self.probe.return_value.stdout = raw
+                self.assertEqual(self.upload().status_code, 502)
+                self.decoder.assert_not_called()
+
+    def test_probe_errors_are_bounded_and_sanitized(self):
+        self.probe.return_value.returncode = 1
+        self.assertEqual(self.upload().status_code, 400)
+        self.probe.return_value.returncode = 0
+        for failure, status in ((subprocess.TimeoutExpired('private-command', 15), 504),
+                                (FileNotFoundError('private-probe-path'), 503)):
+            with self.subTest(status=status):
+                self.probe.side_effect = failure
+                response = self.upload()
+                self.assertEqual(response.status_code, status)
+                self.assertNotIn('private', response.text)
+                self.decoder.assert_not_called()
+                self.transcriber.assert_not_called()
+
     def test_empty_or_oversized_upload_never_decodes(self):
         self.assertEqual(self.upload(b"").status_code, 400)
         self.assertEqual(self.upload(b"x" * (speech.MAX_AUDIO_BYTES + 1)).status_code, 413)
         self.decoder.assert_not_called()
+        self.probe.assert_not_called()
         self.transcriber.assert_not_called()
 
     def test_decoder_rejects_invalid_audio_before_inference(self):
@@ -146,6 +191,15 @@ class SpeechApiTests(unittest.TestCase):
         with patch.object(speech, "load_models", side_effect=RuntimeError("test startup")):
             with self.assertRaisesRegex(RuntimeError, "test startup"), TestClient(speech.app):
                 pass
+
+    def test_missing_audio_tool_stops_startup_before_model_loading(self):
+        with patch.object(audio.subprocess, 'run', side_effect=FileNotFoundError('private-path')), \
+                patch.object(speech, 'load_models') as loader:
+            with self.assertRaises(HTTPException) as error, TestClient(speech.app):
+                pass
+            self.assertEqual(error.exception.status_code, 503)
+            self.assertNotIn('private', error.exception.detail)
+            loader.assert_not_called()
 
 
 if __name__ == "__main__":
