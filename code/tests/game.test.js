@@ -734,6 +734,53 @@ test('打卡遇到任务版本变化时重新加载，保留错误且可按新�
   assert.equal(page.data.error, '任务已更新')
 })
 
+test('详情刷新期间阻止开始录音，完成刷新后恢复操作', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  let pending
+  const request = wx.request
+  wx.request = options => options.url.endsWith('/tasks/1') ? (pending = options) : request(options)
+  const refresh = page.loadTask()
+  await new Promise(done => setImmediate(done))
+  await page.action()
+  const startedWhileLoading = calls.filter(call => call.name === 'record.start').length
+  pending.success({ statusCode: 200, data: { task: { ...page.data.task, version: 2 }, records: [] } })
+  await refresh
+  assert.equal(startedWhileLoading, 0)
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+})
+
+test('录音期间刷新详情保留录音状态与版本', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  const requests = calls.filter(call => call.name === 'request').length
+  await page.loadTask()
+  assert.equal(page.data.phase, 'recording')
+  assert.equal(calls.filter(call => call.name === 'request').length, requests)
+  assert.equal(page._recordingVersion, page.data.task.version)
+})
+
+test('提交期间刷新详情不能重新开启打卡入口', async t => {
+  let upload
+  const { loadPage } = fixture(t, { wx: { uploadFile: options => { upload = options } } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  await page.action()
+  await new Promise(done => setImmediate(done))
+  await page.loadTask()
+  const phaseDuringUpload = page.data.phase
+  upload.success({ statusCode: 503, data: JSON.stringify({ detail: '请稍后重试' }) })
+  await page._submission
+  assert.equal(phaseDuringUpload, 'submitting')
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(page.data.error, '请稍后重试')
+})
+
 test('首页使用 Aqua 圆形定位按钮，保留无地图时的定位入口', () => {
   const markup = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
   const style = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')

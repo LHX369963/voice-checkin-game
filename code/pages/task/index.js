@@ -40,7 +40,8 @@ Page({
     this.setData({ phase: this.data.task && !this.data.task.canChallenge ? 'completed' : 'idle', seconds: 0 })
   },
   onUnload() { this.onHide(); this._destroyed = true },
-  async loadTask() {
+  async loadTask(allowBusy = false) {
+    if (!this._visible || this._destroyed || (allowBusy !== true && ['preparing', 'recording', 'submitting'].includes(this.data.phase))) return
     // 详情刷新也使用请求代次，返回编辑页后可以安全读取新版本任务。
     const request = ++this._load
     this.setData({ loading: true, error: '' })
@@ -92,7 +93,7 @@ Page({
       this._recorder.stop()
       return
     }
-    if (this.data.phase !== 'idle' || !this.data.task) return
+    if (this.data.phase !== 'idle' || this.data.loading || !this.data.task) return
     const task = api.taskView(this.data.task)
     if (!task.canChallenge) { this.setData({ task, phase: 'completed' }); return }
     if (this.data.isDevtools) { this.setData({ error: '语音打卡请在手机上测试，开发者工具可浏览和发布任务' }); return }
@@ -186,7 +187,7 @@ Page({
     } catch (error) {
       if (!current()) return
       // 名额用完、重复完成或任务变化时，刷新服务器状态后恢复对应界面。
-      if (error.statusCode === 409) await this.loadTask()
+      if (error.statusCode === 409) await this.loadTask(true)
       if (current()) this.setData({ phase: this.data.task.canChallenge ? 'idle' : 'completed',
         statusText: '', error: api.errorText(error) })
     }
