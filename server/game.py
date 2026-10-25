@@ -26,6 +26,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from speech_client import verify_audio as verify_speech_audio
+
 DATABASE = os.getenv("GAME_DATABASE", "/opt/voice-checkin-game/data/game.sqlite")
 # 游戏 API 与语音推理分进程运行，内部请求走本机回环地址。
 SPEECH_URL = os.getenv("SPEECH_URL", "http://127.0.0.1:18181").rstrip("/")
@@ -632,11 +634,15 @@ def create_task(body: TaskInput, player=Depends(current_player)):
     """先检测咒语，再建立公开任务；未指定任务接收者，任何玩家都可挑战。"""
     check_spell(body.spell, player["id"])
     with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        created_at = now()
+        if body.deadline and body.deadline <= datetime.fromisoformat(created_at):
+            raise HTTPException(422, "截止时间已到，请重新选择未来的截止时间")
         task_id = db.execute("""
             INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at,
                               radius, max_success_count, deadline)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (player["id"], body.place_name, body.address, body.latitude, body.longitude, body.spell, now(),
+        """, (player["id"], body.place_name, body.address, body.latitude, body.longitude, body.spell, created_at,
               body.radius, body.max_success_count, body.deadline.isoformat() if body.deadline else None)).lastrowid
     return find_task(task_id, player["id"])
 
@@ -658,6 +664,10 @@ def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
         raise HTTPException(409, "任务已有成功记录、已更新或结束，请重新加载")
     check_spell(body.spell, player["id"])
     with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        updated_at = now()
+        if body.deadline and body.deadline <= datetime.fromisoformat(updated_at):
+            raise HTTPException(422, "截止时间已到，请重新选择未来的截止时间")
         # 内容检测期间他人可能完成或编辑任务，条件 UPDATE 再确认状态和版本。
         updated = db.execute("""
             UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?,
@@ -667,7 +677,7 @@ def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
                 AND NOT EXISTS (SELECT 1 FROM checkins WHERE task_id = tasks.id)
         """, (body.place_name, body.address, body.latitude, body.longitude, body.spell,
               body.radius, body.max_success_count, body.deadline.isoformat() if body.deadline else None,
-              task_id, player["id"], body.version, now()))
+              task_id, player["id"], body.version, updated_at))
         if updated.rowcount != 1:
             raise HTTPException(409, "任务已更新或结束，请重新加载后再编辑")
     return find_task(task_id, player["id"])
@@ -692,30 +702,8 @@ def assess_position(latitude, longitude, accuracy, task):
 
 
 def verify_audio(raw, spell):
-    """把音频交给本机 STT，再用真实转写与目标咒语核对，返回转写和判定说明。
-
-    exact、phonetic、model 是可接受来源；诊断用 fallback 不能完成游戏打卡。
-    成功标志必须为布尔值，避免字符串等异常响应被当作匹配成功。
-    """
-    try:
-        with httpx.Client(base_url=SPEECH_URL, timeout=60, trust_env=False) as speech:
-            response = speech.post("/v1/audio/transcriptions", files={"file": ("recording.mp3", raw, "audio/mpeg")})
-            response.raise_for_status()
-            transcript = response.json()["text"].strip()
-            if not transcript:
-                raise HTTPException(400, "没有识别到清晰人声，请重新念咒")
-            response = speech.post("/judge", data={"spell": spell, "transcript": transcript})
-            response.raise_for_status()
-            result = response.json()
-        if result.get("source") not in ("exact", "phonetic", "model") or type(result.get("match")) is not bool:
-            raise HTTPException(503, "语音核对模型暂不可用，请稍后重试")
-        if not result["match"]:
-            raise HTTPException(400, f"咒语未匹配：{result.get('reason', '请重新念咒')}")
-        return transcript, str(result.get("reason", "咒语匹配"))
-    except httpx.TimeoutException:
-        raise HTTPException(504, "语音识别超时，请重试") from None
-    except (httpx.HTTPError, KeyError, ValueError):
-        raise HTTPException(502, "语音服务返回异常，请在设置中检查基础验证") from None
+    """沿用游戏配置调用独立语音 HTTP 边界，拒绝诊断回退与异常响应。"""
+    return verify_speech_audio(raw, spell, SPEECH_URL)
 
 
 def complete_task(task, player, transcript, reason):

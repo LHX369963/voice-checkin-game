@@ -561,6 +561,38 @@ class GameTests(unittest.TestCase):
             client.return_value.__enter__.return_value.post.side_effect = responses
             self.assertEqual(game.verify_audio(b"audio", "芝麻开门"), ("纸马开门", "音节一致"))
 
+    def test_malformed_speech_payload_never_creates_success(self):
+        request = httpx.Request("POST", "http://speech/test")
+        cases = [(payload, None, 502) for payload in (None, [], "text", {}, {"text": None}, {"text": 12})]
+        cases += [({"text": "芝麻开门"}, payload, 502) for payload in (None, [], True, "matched")]
+        cases += [({"text": "芝麻开门"}, {"match": True, "source": "exact", "reason": []}, 502),
+                  ({"text": "咒" * 501}, None, 400)]
+        for transcribed, judged, status in cases:
+            with self.subTest(transcribed=transcribed, judged=judged):
+                responses = [httpx.Response(200, json=transcribed, request=request),
+                             httpx.Response(200, json=judged, request=request)]
+                with patch.object(game.httpx, "Client") as client:
+                    client.return_value.__enter__.return_value.post.side_effect = responses
+                    response = self.checkin()
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(game.find_task(self.task["id"])["success_count"], 0)
+
+    def test_deadline_passing_during_moderation_cannot_create_task(self):
+        deadline = datetime.now(timezone.utc) + timedelta(hours=1)
+        with patch.object(game, "now", return_value=(deadline + timedelta(seconds=1)).isoformat()):
+            response = self.client.post("/api/tasks", headers=self.header,
+                                        json={**self.body, "deadline": deadline.isoformat()})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(len(self.client.get("/api/tasks").json()["tasks"]), 1)
+
+    def test_deadline_passing_during_moderation_cannot_replace_valid_task(self):
+        original = game.find_task(self.task["id"])
+        deadline = datetime.now(timezone.utc) + timedelta(hours=1)
+        with patch.object(game, "now", return_value=(deadline + timedelta(seconds=1)).isoformat()):
+            response = self.edit(spell="一路顺风", deadline=deadline.isoformat())
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(game.find_task(self.task["id"]), original)
+
     def edit(self, header=None, **changes):
         return self.client.patch("/api/tasks/" + str(self.task["id"]), headers=header or self.header,
                                  json={**self.body, "version": self.task["version"], **changes})
