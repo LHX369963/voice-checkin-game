@@ -5,10 +5,12 @@ const { isCoordinate } = require('../../utils/location')
 Page({
   data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '',
     editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: '10', moreSettings: false,
-    hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '', visibility: 'public', recipients: [], allowRepeat: false, radiusSlider: 10 },
+    hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '', visibility: 'public', recipients: [], allowRepeat: false, radiusSlider: 10,
+    serviceReady: false, checkingService: false, serviceError: '' },
   onLoad(options = {}) {
     this._visible = true
     this._destroyed = false
+    this._serviceLoad = 0
     const today = new Date()
     const date = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0')
     this.setData({ today: date, deadlineDate: date })
@@ -19,9 +21,24 @@ Page({
       this._initialLoad = this.loadTask()
     }
   },
-  onShow() { api.applyTheme(this); this._visible = true },
+  onShow() { api.applyTheme(this); this._visible = true; return this.checkService() },
   onHide() { this._visible = false },
   onUnload() { this._visible = false; this._destroyed = true },
+  async checkService() {
+    const request = ++this._serviceLoad
+    this.setData({ checkingService: true, serviceReady: false, serviceError: '',
+      ...(this.data.error === this.data.serviceError ? { error: '' } : {}) })
+    try {
+      await api.requireCapabilities(['task_management'])
+      if (!this._destroyed && this._visible && request === this._serviceLoad) this.setData({ serviceReady: true })
+      return !this._destroyed && this._visible && request === this._serviceLoad
+    } catch (error) {
+      if (!this._destroyed && this._visible && request === this._serviceLoad) this.setData({ serviceError: api.errorText(error), error: api.errorText(error) })
+      return false
+    } finally {
+      if (!this._destroyed && request === this._serviceLoad) this.setData({ checkingService: false })
+    }
+  },
   async loadTask() {
     // 读取发布者与任务状态供界面提示；最终编辑权限仍由服务器校验。
     if (this.data.loading) return
@@ -117,6 +134,7 @@ Page({
     }
     this.setData({ publishing: true, error: '' })
     try {
+      if (!await this.checkService()) return
       await api.ensurePlayer()
       if (this._destroyed || !this._visible) return
       // 咒语内容安全检查由服务器在写入前完成，错误通过公共 API 包装器显示。

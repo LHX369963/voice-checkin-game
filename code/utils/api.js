@@ -4,14 +4,22 @@
  * 页面负责展示和交互；服务器负责身份校验、任务状态和打卡结果。
  * AppSecret、微信 access_token 及模型配置均留在服务器，前端保存游戏会话。
  */
-const SERVICE_URL = 'https://spell.haarry.top'
-const PLAYER_KEY = 'game.player'
+const DEFAULT_SERVICE_URL = 'https://spell.haarry.top'
+function serviceUrl() {
+  if (typeof wx.getAccountInfoSync !== 'function' || wx.getAccountInfoSync().miniProgram.envVersion !== 'develop') return DEFAULT_SERVICE_URL
+  const value = wx.getStorageSync('game.integrationServiceUrl')
+  const local = typeof value === 'string' && value.match(/^http:\/\/127\.0\.0\.1:(\d{1,5})$/)
+  return (local && Number(local[1]) > 0 && Number(local[1]) <= 65535) || value === 'https://spell-v2-test.haarry.top' ? value : DEFAULT_SERVICE_URL
+}
+const SERVICE_URL = serviceUrl()
+const PLAYER_KEY = 'game.player' + (SERVICE_URL === DEFAULT_SERVICE_URL ? '' : '@' + SERVICE_URL)
 const THEME_KEY = 'game.glassTheme'
-const CHECKIN_KEY = 'game.pendingCheckin'
+const CHECKIN_KEY = 'game.pendingCheckin' + (SERVICE_URL === DEFAULT_SERVICE_URL ? '' : '@' + SERVICE_URL)
 const { isCoordinate, positionAccuracy } = require('./location')
 // 一个运行周期共用登录 Promise，避免多个页面同时用不同 code 重复创建登录请求。
 let pendingPlayer
 let loggedIn = false
+let pendingCapabilities
 let recorderManager
 let recorderOwner
 
@@ -89,7 +97,15 @@ function response(result, authorization) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw responseError('服务返回格式无效', result.statusCode)
   if (result.statusCode < 200 || result.statusCode >= 300) {
     const detail = body && body.detail
-    const messages = Array.isArray(detail) ? detail.filter(item => item && typeof item.msg === 'string').map(item => item.msg).join('；') : ''
+    const unsupported = Array.isArray(detail) && detail.some(item => item && item.type === 'extra_forbidden'
+      && Array.isArray(item.loc) && ['participant_limit', 'visibility', 'recipient_ids', 'allow_repeat'].includes(item.loc[item.loc.length - 1]))
+    if (unsupported) {
+      const error = responseError('服务器版本较旧，暂不支持此功能，请联系管理员升级', result.statusCode)
+      error.code = 'UPGRADE_REQUIRED'
+      throw error
+    }
+    const messages = Array.isArray(detail) ? [...new Set(detail.filter(item => item && typeof item.msg === 'string')
+      .map(item => /[\u3400-\u9fff]/.test(item.msg) ? item.msg : '输入参数有误，请检查后重试'))].join('；') : ''
     const error = responseError(typeof detail === 'string' ? detail : messages || '请求失败（HTTP ' + result.statusCode + '）', result.statusCode)
     error.code = body.code
     throw error
@@ -105,7 +121,40 @@ function call(name, options) {
   }))
 }
 /** 游戏 API 统一挂在 /api 下；登录提交微信 code，其余身份请求携带游戏 Bearer 会话。 */
-function request(path, options = {}) {
+async function requireCapabilities(required) {
+  if (!pendingCapabilities) {
+    pendingCapabilities = call('request', { url: SERVICE_URL + '/api/health', method: 'GET', timeout: 10000,
+      header: { 'X-Client-Protocol': '2' } }).catch(() => { throw responseError('无法确认服务器版本，请检查网络后重试', 503) })
+      .finally(() => { pendingCapabilities = null })
+  }
+  const health = await pendingCapabilities
+  if (!health || health.ok !== true) throw responseError('无法确认服务器版本，请稍后重试', 503)
+  if (!Array.isArray(health.protocols) || !health.protocols.includes(2) || !Array.isArray(health.capabilities)
+    || required.some(name => !health.capabilities.includes(name))) {
+    const error = responseError('服务器版本较旧，暂不支持此功能，请联系管理员升级', 409)
+    error.code = 'UPGRADE_REQUIRED'
+    throw error
+  }
+  return health
+}
+function validateRankings(result, metric) {
+  const scoreField = metric === 'checkins' ? 'checkin_count' : 'completed_task_count'
+  const validCount = value => Number.isSafeInteger(value) && value >= 0
+  const validRow = row => row && Number.isSafeInteger(row.id) && row.id > 0 && Number.isSafeInteger(row.rank) && row.rank > 0
+    && validCount(row.completed_task_count) && validCount(row.checkin_count) && row.checkin_count >= row.completed_task_count
+    && validCount(row.score) && row.score === row[scoreField]
+  if (!result || result.metric !== metric || !Array.isArray(result.players) || !validCount(result.total_count)
+    || result.limit !== 50 || result.players.length > result.limit || !result.players.every(validRow)
+    || (result.my_rank !== null && !validRow(result.my_rank))) throw new Error('排行榜统计口径或数据格式不一致，请联系管理员检查服务版本')
+  return result
+}
+async function request(path, options = {}) {
+  if (options.method && options.method !== 'GET' && /^\/tasks(?:\/|$)/.test(path)) {
+    const required = ['task_management']
+    if ((options.data && options.data.visibility === 'directed') || path.endsWith('/assignment')) required.push('directed_tasks')
+    if (options.data && options.data.allow_repeat) required.push('repeat_checkins')
+    await requireCapabilities(required)
+  }
   const current = path === '/login' ? null : player()
   return call('request', { url: SERVICE_URL + '/api' + path, ...options,
     header: { 'content-type': 'application/json', 'X-Client-Protocol': '2', ...(current ? { Authorization: 'Bearer ' + current.token } : {}) } })
@@ -154,8 +203,10 @@ async function chooseLocation() {
   await authorize('scope.userLocation')
   return invoke('chooseLocation')
 }
-function upload(taskId, filePath, position, version, requestId) {
+async function upload(taskId, filePath, position, version, requestId) {
   const current = player()
+  await requireCapabilities(['idempotency'])
+  if (!current || !player() || player().token !== current.token) throw responseError('登录状态已变化，请重新登录', 401)
   // version 固定为开始录音时看到的任务版本；提交文字或本地判断不能代替音频验证。
   return call('uploadFile', { url: SERVICE_URL + '/api/tasks/' + taskId + '/checkins', filePath, name: 'file',
     header: { Authorization: 'Bearer ' + current.token, 'X-Client-Protocol': '2' },
@@ -216,6 +267,7 @@ function formatTime(value) {
   return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
 }
 module.exports = { SERVICE_URL, errorText, invoke, player, savePlayer, ensurePlayer, isGlassTheme, applyTheme, setGlassTheme,
+  requireCapabilities, validateRankings,
   newRequestId, pendingCheckin, saveCheckin, clearCheckin,
   request, authorize, location, chooseLocation, upload, uploadAvatar, taskView, recordView, formatTime,
   getRecorder, getRecorderOwner, startRecorder, releaseRecorder }
