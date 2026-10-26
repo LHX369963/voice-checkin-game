@@ -47,18 +47,24 @@ def migrate(db):
     if version not in (0, SCHEMA_VERSION):
         raise RuntimeError('Unsupported database schema version')
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    original_task_fields = {'id', 'creator_id', 'place_name', 'address', 'latitude', 'longitude', 'spell',
+                            'created_at', 'closed_at', 'version'}
     if version == SCHEMA_VERSION:
-        if not {'participant_limit', 'visibility', 'allow_repeat', 'deleted_at', 'close_reason'} <= columns(db, 'tasks'):
+        if not {'players', 'tasks', 'checkins', 'task_assignments', 'friendships', 'avatars'} <= tables:
+            raise RuntimeError('Incomplete V2 database')
+        if not original_task_fields | {'radius', 'deadline', 'participant_limit', 'visibility', 'allow_repeat', 'deleted_at', 'close_reason'} <= columns(db, 'tasks'):
             raise RuntimeError('Incomplete V2 task schema')
-        if not {'ordinal', 'task_version', 'request_id'} <= columns(db, 'checkins') or 'task_assignments' not in tables:
+        if not {'id', 'task_id', 'player_id', 'transcript', 'reason', 'created_at', 'ordinal', 'task_version', 'request_id'} <= columns(db, 'checkins'):
             raise RuntimeError('Incomplete V2 record schema')
+        if not {'task_id', 'player_id', 'source', 'state', 'created_at', 'responded_at'} <= columns(db, 'task_assignments'):
+            raise RuntimeError('Incomplete V2 participation schema')
         return
     if tables:
         if not {'players', 'tasks', 'checkins'} <= tables or columns(db, 'checkins') != {
                 'id', 'task_id', 'player_id', 'transcript', 'reason', 'created_at'}:
             raise RuntimeError('Unknown legacy database structure')
-        if not {'id', 'creator_id', 'place_name', 'address', 'latitude', 'longitude', 'spell',
-                'created_at', 'closed_at', 'version'} <= columns(db, 'tasks'):
+        task_columns = columns(db, 'tasks')
+        if not original_task_fields <= task_columns or task_columns - original_task_fields - {'radius', 'max_success_count', 'deadline'}:
             raise RuntimeError('Unknown legacy task structure')
         unique_columns = [tuple(column['name'] for column in db.execute("PRAGMA index_info('" + row['name'].replace("'", "''") + "')"))
                           for row in db.execute('PRAGMA index_list(checkins)') if row['unique']]

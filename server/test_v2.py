@@ -193,6 +193,16 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(self.client.get('/api/me', headers=self.header_for(self.bob)).json()['checkin_count'], 0)
 
+    def test_record_time_and_deadline_check_use_one_transaction_timestamp(self):
+        task = self.create(allow_repeat=True)
+        with game.database() as db:
+            db.execute("UPDATE tasks SET deadline = '2099-01-01T00:00:01+00:00' WHERE id = ?", (task['id'],))
+        before = '2099-01-01T00:00:00+00:00'
+        with patch.object(game, 'now', side_effect=[before, '2099-01-01T00:00:02+00:00']) as clock:
+            record = game.complete_task(task, self.bob, '芝麻开门', '一致', 'deadline-boundary')
+        self.assertEqual(record['created_at'], before)
+        self.assertEqual(clock.call_count, 1)
+
     def test_distinct_task_default_and_legacy_cumulative_ranking_diverge(self):
         repeat = self.create(allow_repeat=True)
         for index in range(3):
@@ -203,6 +213,8 @@ class V2Tests(unittest.TestCase):
         new = self.client.get('/api/rankings', headers=self.header_for()).json()
         old = self.client.get('/api/rankings', headers=self.header).json()
         self.assertEqual(new['players'][0]['id'], self.alice['id'])
+        bob = next(row for row in new['players'] if row['id'] == self.bob['id'])
+        self.assertEqual((bob['score'], bob['completed_count'], bob['checkin_count']), (1, 3, 3))
         self.assertEqual(old['players'][0]['id'], self.bob['id'])
         self.assertEqual(old['players'][0]['completed_count'], 3)
 
@@ -385,6 +397,12 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(db.execute('SELECT id FROM checkins').fetchone()[0], 19)
 
     def test_unknown_schema_stops_without_modifications(self):
+        task_db = self.legacy()
+        task_db.execute('ALTER TABLE tasks ADD COLUMN unexpected TEXT')
+        task_db.commit()
+        with self.assertRaises(RuntimeError), task_db:
+            storage.migrate(task_db)
+        self.assertIn('max_success_count', storage.columns(task_db, 'tasks'))
         db = self.legacy()
         db.execute('ALTER TABLE checkins ADD COLUMN unexpected TEXT')
         db.commit()
