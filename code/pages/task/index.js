@@ -9,13 +9,15 @@ const api = require('../../utils/api')
 const { assessLocation } = require('../../utils/location')
 Page({
   data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', phase: 'idle',
-    statusText: '', seconds: 0, distanceText: '', success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false },
+    statusText: '', seconds: 0, distanceText: '', success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
+    assignments: [], canManage: false, managing: false, pendingUpload: false, recordsLoading: false, recordsMore: false, recordCount: 0 },
   onLoad(options) {
     this._taskId = Number(options.id)
     this._visible = true
     this._destroyed = false
     this._load = 0
     this._operation = 0
+    this._recordsLoad = 0
     this._recorder = api.getRecorder()
     // 监听入口由公共录音单例分发，当前页面提供自己的业务回调。
     this._recorderHandlers = {
@@ -31,6 +33,7 @@ Page({
     this._visible = false
     this._load += 1
     this._operation += 1
+    this._recordsLoad += 1
     this.clearTimer()
     this._discard = true
     if (api.getRecorderOwner() === this && !this._stopping) {
@@ -51,9 +54,12 @@ Page({
       const result = await api.request('/tasks/' + this._taskId)
       if (!this._visible || request !== this._load) return
       this.applyResult(result)
+      this.setData({ pendingUpload: !!api.pendingCheckin(this._taskId) })
+      if (this.data.canManage) await this.loadAssignments(request)
       this.setData({ distanceText: '' })
     } catch (error) {
-      if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
+      if (this._visible && request === this._load) this.setData({ error: api.errorText(error),
+        ...([401, 403, 404].includes(error.statusCode) ? { task: null, records: [], visibleRecords: [], assignments: [], canManage: false, canEdit: false } : {}) })
     } finally {
       if (this._visible && request === this._load) this.setData({ loading: false })
     }
@@ -62,16 +68,81 @@ Page({
     const task = api.taskView(result.task)
     const player = api.player()
     const records = result.records.map(api.recordView)
+    this._recordsLoad += 1
+    this._pagedRecords = Object.prototype.hasOwnProperty.call(result, 'next_cursor')
+    this._recordsCursor = result.next_cursor
     this.setData({ task, records, phase: task.canChallenge ? 'idle' : 'completed', success: task.myCompleted,
       completedAt: task.myCompletedAt,
-      canEdit: !!(player && player.id === task.creator_id && task.status === 'open' && task.success_count === 0),
-      visibleRecords: this.data.recordScope === 'place' ? records : records.filter(record => record.task_id === task.id),
+      canEdit: typeof task.can_edit === 'boolean' ? task.can_edit : !!(player && player.id === task.creator_id && task.status === 'open' && task.success_count === 0),
+      canManage: !!(player && player.id === task.creator_id && task.status !== 'deleted'),
+      recordCount: result.visible_record_count === undefined ? records.length : result.visible_record_count,
+      recordsMore: !!result.next_cursor, recordsLoading: false,
+      ...(this._pagedRecords ? { recordScope: 'task' } : {}),
+      visibleRecords: this._pagedRecords || this.data.recordScope === 'place' ? records : records.filter(record => record.task_id === task.id),
       markers: [{ id: task.id, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45 }] })
+  },
+  async loadAssignments(request = this._load) {
+    try {
+      const result = await api.request('/tasks/' + this._taskId + '/assignments')
+      if (this._visible && request === this._load) this.setData({ assignments: (result.assignments || []).map(item => ({ ...item,
+        stateText: ({ pending: '待接受', accepted: '已接受', rejected: '已拒绝', cancelled: '已取消' })[item.state] })) })
+    } catch (error) {
+      if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
+    }
   },
   setRecordScope(event) {
     const recordScope = event.currentTarget.dataset.scope
+    if (this._pagedRecords) {
+      this.setData({ recordScope })
+      return this.loadRecords()
+    }
     this.setData({ recordScope, visibleRecords: recordScope === 'place' ? this.data.records
       : this.data.records.filter(record => record.task_id === this.data.task.id) })
+  },
+  async loadRecords(append = false) {
+    append = append === true
+    if (!this._visible || (append && (this.data.recordsLoading || !this._recordsCursor))) return
+    const request = ++this._recordsLoad
+    this.setData({ recordsLoading: true, error: '', ...(!append ? { visibleRecords: [], recordsMore: false } : {}) })
+    try {
+      const result = await api.request('/tasks/' + this._taskId + '/records?scope=' + this.data.recordScope + (append ? '&before=' + this._recordsCursor : ''))
+      if (!this._visible || request !== this._recordsLoad) return
+      this._recordsCursor = result.next_cursor
+      this.setData({ visibleRecords: append ? this.data.visibleRecords.concat(result.records.map(api.recordView)) : result.records.map(api.recordView),
+        recordsMore: !!result.next_cursor, recordCount: result.visible_record_count })
+    } catch (error) {
+      if (this._visible && request === this._recordsLoad) this.setData({ error: api.errorText(error) })
+    } finally {
+      if (this._visible && request === this._recordsLoad) this.setData({ recordsLoading: false })
+    }
+  },
+  onReachBottom() { if (this.data.recordsMore) return this.loadRecords(true) },
+  loadMoreRecords() { return this.loadRecords(true) },
+  async decideAssignment(event) {
+    if (this.data.managing || !this._visible) return
+    this.setData({ managing: true, error: '' })
+    try {
+      await api.request('/tasks/' + this._taskId + '/assignment', { method: 'PATCH', data: {
+        decision: event.currentTarget.dataset.decision, version: this.data.task.version } })
+      if (this._visible) await this.loadTask()
+    } catch (error) {
+      if (this._visible) { await this.loadTask(); this.setData({ error: api.errorText(error) }) }
+    } finally { if (!this._destroyed) this.setData({ managing: false }) }
+  },
+  async manageTask(event) {
+    if (!this.data.canManage || this.data.managing || ['preparing', 'recording', 'submitting'].includes(this.data.phase)) return
+    const action = event.currentTarget.dataset.action
+    const version = this.data.task.version
+    this.setData({ managing: true, error: '' })
+    try {
+      const { confirm } = await api.invoke('showModal', { title: action === 'delete' ? '删除任务' : '结束任务', content: '将停止新增打卡，历史成功记录保留。' })
+      if (!confirm || !this._visible || this._destroyed) return
+      await api.request('/tasks/' + this._taskId + (action === 'delete' ? '?version=' + version : '/close'), {
+        method: action === 'delete' ? 'DELETE' : 'POST', ...(action === 'delete' ? {} : { data: { version } }) })
+      if (this._visible) await this.loadTask()
+    } catch (error) {
+      if (this._visible && !this._destroyed) { await this.loadTask(); this.setData({ error: api.errorText(error) }) }
+    } finally { if (!this._destroyed) this.setData({ managing: false }) }
   },
   checkPosition(position) {
     // 客户端先给出到达提示，服务器还会基于上传坐标与精度再次判定。
@@ -82,6 +153,7 @@ Page({
     return check
   },
   async action() {
+    if (this.data.pendingUpload || this.data.managing) return
     if (this.data.phase === 'recording') {
       this._submittedAt = Date.now()
       this.clearTimer()
@@ -114,6 +186,7 @@ Page({
       this._stopping = false
       // 录音内容对应此版本咒语；上传途中任务被编辑时，服务器拒绝旧版本录音。
       this._recordingVersion = this.data.task.version
+      this._requestId = api.newRequestId()
       this._positionAtStop = null
       this._submittedAt = null
       this.setData({ elapsedText: '' })
@@ -178,22 +251,73 @@ Page({
       this.checkPosition(position)
       this.setData({ statusText: '正在识别咒语' })
       // 上传音频和位置证据，成功名额与个人重复校验由服务器事务决定。
-      const response = await api.upload(this._taskId, result.tempFilePath, position, this._recordingVersion)
+      const pending = { taskId: this._taskId, filePath: result.tempFilePath, position, version: this._recordingVersion, requestId: this._requestId }
+      api.saveCheckin(pending)
+      this.setData({ pendingUpload: true })
+      const response = await api.upload(this._taskId, result.tempFilePath, position, this._recordingVersion, this._requestId)
+      api.clearCheckin(pending.requestId)
       if (!current()) return
       // 成功响应已含任务与地点记录，直接更新界面，避免再等待一次详情网络请求。
       this.applyResult(response)
-      this.setData({ statusText: '打卡成功', elapsedText: ((Date.now() - this._submittedAt) / 1000).toFixed(1) + ' 秒' })
+      this.setData({ pendingUpload: false, statusText: '打卡成功', elapsedText: ((Date.now() - this._submittedAt) / 1000).toFixed(1) + ' 秒' })
       wx.showToast({ title: '打卡成功', icon: 'success' })
     } catch (error) {
+      if ([400, 409, 413, 422].includes(error.statusCode)) api.clearCheckin(this._requestId)
       if (!current()) return
       // 名额用完、重复完成或任务变化时，刷新服务器状态后恢复对应界面。
       if (error.statusCode === 409) await this.loadTask(true)
-      if (current()) this.setData({ phase: this.data.task.canChallenge ? 'idle' : 'completed',
-        statusText: '', error: api.errorText(error) })
+      if (current()) this.setData({ phase: this.data.task && this.data.task.canChallenge ? 'idle' : 'completed',
+        pendingUpload: !!api.pendingCheckin(this._taskId), statusText: '', error: api.errorText(error) })
+    }
+  },
+  async retryPending() {
+    if (!this._visible || this.data.phase === 'submitting') return
+    const pending = api.pendingCheckin(this._taskId)
+    if (!pending) { this.setData({ pendingUpload: false }); return }
+    const operation = ++this._operation
+    const current = () => this._visible && !this._destroyed && operation === this._operation
+    this.setData({ phase: 'submitting', error: '', statusText: '正在确认上次结果' })
+    try {
+      await api.ensurePlayer()
+      if (!current()) return
+      let result
+      if (pending.playerId !== api.player().id) {
+        const error = new Error('玩家身份已变化，请重新加载任务')
+        error.statusCode = 409
+        throw error
+      }
+      try { result = await api.request('/checkins/by-request/' + pending.requestId) } catch (error) {
+        if (error.statusCode !== 404) throw error
+        if (!current()) return
+        await new Promise((resolve, reject) => wx.getFileSystemManager().stat({ path: pending.filePath,
+          success: ({ stats }) => stats.isFile() && stats.size > 0 ? resolve() : reject(new Error('原录音已失效，稍后查询结果或放弃重试')), fail: () => reject(new Error('原录音已失效，稍后查询结果或放弃重试')) }))
+        if (!current()) return
+        result = await api.upload(pending.taskId, pending.filePath, pending.position, pending.version, pending.requestId)
+      }
+      api.clearCheckin(pending.requestId)
+      if (!current()) return
+      this.applyResult(result)
+      this.setData({ pendingUpload: false, statusText: '打卡成功' })
+    } catch (error) {
+      if ([400, 409, 413, 422].includes(error.statusCode)) api.clearCheckin(pending.requestId)
+      if (current()) {
+        if (error.statusCode === 409) await this.loadTask(true)
+        if (current()) this.setData({ error: api.errorText(error), phase: this.data.task && this.data.task.canChallenge ? 'idle' : 'completed', pendingUpload: !!api.pendingCheckin(this._taskId) })
+      }
+    }
+  },
+  async discardPending() {
+    if (this.data.phase === 'submitting') return
+    const pending = api.pendingCheckin(this._taskId)
+    const { confirm } = await api.invoke('showModal', { title: '放弃重试', content: '上次请求仍可能成功并保留记录。确认放弃这段录音的重试？' })
+    if (confirm && pending && this._visible && !this._destroyed) {
+      api.clearCheckin(pending.requestId)
+      this.setData({ pendingUpload: false })
+      await this.loadTask()
     }
   },
   editTask() {
-    if (this.data.canEdit && this.data.phase === 'idle' && !this.data.loading) {
+    if (this.data.canEdit && !['preparing', 'recording', 'submitting'].includes(this.data.phase) && !this.data.loading && !this.data.managing) {
       wx.navigateTo({ url: '/pages/create/index?id=' + this._taskId })
     }
   },

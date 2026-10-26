@@ -21,7 +21,7 @@ Page({
       if (!this._visible || request !== this._load) return
       const player = await api.request('/me' + (append ? '?before=' + this._cursor : ''))
       if (!this._visible || request !== this._load) return
-      const records = player.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) }))
+      const records = player.records.map(api.recordView)
       this._cursor = player.next_cursor
       this.setData({ player, nickname: this.data.editingNickname ? this.data.nickname : player.nickname,
         avatarSrc: player.avatar_url ? api.SERVICE_URL + player.avatar_url : '',

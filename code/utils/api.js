@@ -7,6 +7,7 @@
 const SERVICE_URL = 'https://spell.haarry.top'
 const PLAYER_KEY = 'game.player'
 const THEME_KEY = 'game.glassTheme'
+const CHECKIN_KEY = 'game.pendingCheckin'
 const { isCoordinate, positionAccuracy } = require('./location')
 // 一个运行周期共用登录 Promise，避免多个页面同时用不同 code 重复创建登录请求。
 let pendingPlayer
@@ -89,7 +90,9 @@ function response(result, authorization) {
   if (result.statusCode < 200 || result.statusCode >= 300) {
     const detail = body && body.detail
     const messages = Array.isArray(detail) ? detail.filter(item => item && typeof item.msg === 'string').map(item => item.msg).join('；') : ''
-    throw responseError(typeof detail === 'string' ? detail : messages || '请求失败（HTTP ' + result.statusCode + '）', result.statusCode)
+    const error = responseError(typeof detail === 'string' ? detail : messages || '请求失败（HTTP ' + result.statusCode + '）', result.statusCode)
+    error.code = body.code
+    throw error
   }
   return body
 }
@@ -105,7 +108,7 @@ function call(name, options) {
 function request(path, options = {}) {
   const current = path === '/login' ? null : player()
   return call('request', { url: SERVICE_URL + '/api' + path, ...options,
-    header: { 'content-type': 'application/json', ...(current ? { Authorization: 'Bearer ' + current.token } : {}) } })
+    header: { 'content-type': 'application/json', 'X-Client-Protocol': '2', ...(current ? { Authorization: 'Bearer ' + current.token } : {}) } })
 }
 /**
  * 缓存用于业务请求，首次进入当前运行周期仍向微信获取新的临时 code。
@@ -151,13 +154,33 @@ async function chooseLocation() {
   await authorize('scope.userLocation')
   return invoke('chooseLocation')
 }
-function upload(taskId, filePath, position, version) {
+function upload(taskId, filePath, position, version, requestId) {
   const current = player()
   // version 固定为开始录音时看到的任务版本；提交文字或本地判断不能代替音频验证。
   return call('uploadFile', { url: SERVICE_URL + '/api/tasks/' + taskId + '/checkins', filePath, name: 'file',
-    header: { Authorization: 'Bearer ' + current.token },
+    header: { Authorization: 'Bearer ' + current.token, 'X-Client-Protocol': '2' },
     formData: { version: String(version), latitude: String(position.latitude), longitude: String(position.longitude),
-      accuracy: String(positionAccuracy(position)) } })
+      accuracy: String(positionAccuracy(position)), request_id: requestId } })
+}
+function newRequestId() {
+  const counter = (Number(wx.getStorageSync('game.checkinSequence')) || 0) + 1
+  wx.setStorageSync('game.checkinSequence', counter)
+  return Date.now().toString(36) + '_' + counter.toString(36) + '_' + Math.random().toString(36).slice(2)
+}
+function pendingCheckin(taskId) {
+  const current = player()
+  const values = wx.getStorageSync(CHECKIN_KEY) || {}
+  return current ? values[current.id + ':' + taskId] || null : null
+}
+function saveCheckin(value) {
+  const values = wx.getStorageSync(CHECKIN_KEY) || {}
+  values[player().id + ':' + value.taskId] = { ...value, playerId: player().id }
+  wx.setStorageSync(CHECKIN_KEY, values)
+}
+function clearCheckin(requestId) {
+  const values = wx.getStorageSync(CHECKIN_KEY) || {}
+  Object.keys(values).forEach(key => { if (values[key].requestId === requestId) delete values[key] })
+  wx.setStorageSync(CHECKIN_KEY, values)
 }
 function uploadAvatar(filePath) {
   const current = player()
@@ -166,21 +189,25 @@ function uploadAvatar(filePath) {
 }
 /** 图片地址由服务器返回相对路径，统一拼接服务域名，保持各任务页面展示一致。 */
 function taskView(task) {
-  // 个人成功与任务结束分别展示；截止时间到达后，页面也立即停止提供挑战入口。
-  const status = task.status === 'open' && task.deadline && Date.parse(task.deadline) <= Date.now() ? 'expired' : task.status
+  let status = ({ active: 'open', closed: 'completed' })[task.status] || task.status
+  if (status === 'open' && task.deadline && Date.parse(task.deadline) <= Date.now()) status = 'expired'
   const closedAt = task.closed_at || (status === 'expired' ? task.deadline : null)
-  return { ...task, status, closed_at: closedAt,
+  const count = task.participant_count === undefined ? task.success_count : task.participant_count
+  const limit = task.participant_limit === undefined ? task.max_success_count : task.participant_limit
+  const myCount = task.my_checkin_count === undefined ? (task.my_checkin_at ? 1 : 0) : task.my_checkin_count
+  return { ...task, status, closed_at: closedAt, success_count: count, max_success_count: limit, my_checkin_count: myCount,
+    is_full: count >= limit,
     timeText: formatTime(task.created_at), completedTimeText: closedAt ? formatTime(closedAt) : '',
     creatorAvatarSrc: task.creator_avatar_url ? SERVICE_URL + task.creator_avatar_url : '',
-    statusText: status === 'open' ? '进行中' : status === 'expired' ? '已截止' : '已结束',
-    progressText: task.success_count + ' / ' + task.max_success_count + ' 人已打卡',
+    statusText: status === 'open' ? '进行中' : status === 'expired' ? '已截止' : status === 'deleted' ? '已删除' : '已结束',
+    assignmentText: ({ pending: '待接受', accepted: '已接受', rejected: '已拒绝', cancelled: '已取消' })[task.assignment_state] || '',
+    progressText: count + ' / ' + limit + ' 人已打卡',
     deadlineText: task.deadline ? formatTime(task.deadline) : '不限时间',
-    myCompleted: !!task.my_checkin_at,
-    myCompletedAt: task.my_checkin_at ? formatTime(task.my_checkin_at) : '',
-    canChallenge: status === 'open' && !task.my_checkin_at }
+    myCompleted: myCount > 0, myCompletedAt: task.my_checkin_at ? formatTime(task.my_checkin_at) : '',
+    canChallenge: status === 'open' && (typeof task.can_checkin === 'boolean' ? task.can_checkin : !task.my_checkin_at) }
 }
 function recordView(record) {
-  return { ...record, timeText: formatTime(record.created_at),
+  return { ...record, ordinal: record.ordinal || 1, timeText: formatTime(record.created_at),
     avatarSrc: record.avatar_url ? SERVICE_URL + record.avatar_url : '' }
 }
 function formatTime(value) {
@@ -189,5 +216,6 @@ function formatTime(value) {
   return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
 }
 module.exports = { SERVICE_URL, errorText, invoke, player, savePlayer, ensurePlayer, isGlassTheme, applyTheme, setGlassTheme,
+  newRequestId, pendingCheckin, saveCheckin, clearCheckin,
   request, authorize, location, chooseLocation, upload, uploadAvatar, taskView, recordView, formatTime,
   getRecorder, getRecorderOwner, startRecorder, releaseRecorder }

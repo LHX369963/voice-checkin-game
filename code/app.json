@@ -5,6 +5,7 @@
     "pages/profile/index",
     "pages/friends/index",
     "pages/friend-profile/index",
+    "pages/recipients/index",
     "pages/rankings/index",
     "pages/create/index",
     "pages/task/index",

@@ -10,6 +10,7 @@ function fixture(request, pageFile = '../pages/friends/index.js') {
   const calls = []
   const api = { applyTheme() {}, ensurePlayer: async () => ({ id: 1 }),
     errorText: error => error.message, SERVICE_URL: 'https://test', formatTime: value => '时间:' + value,
+    recordView: record => ({ ...record, ordinal: record.ordinal || 1, timeText: '时间:' + record.created_at }),
     invoke: async () => ({ confirm: true }),
     request: async (url, options) => {
       calls.push({ url, options })

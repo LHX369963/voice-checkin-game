@@ -4,7 +4,10 @@
 .input-caption, .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
 .setting-row { padding: 20rpx 0; }
 .number-field { display: flex; align-items: center; gap: 16rpx; flex-shrink: 0; }
-.number-field input { width: 120rpx; padding: 12rpx; text-align: right; background: #f7f7f7; border-radius: 8rpx; }
+.number-field input { width: 280rpx; padding: 12rpx; text-align: right; background: #f7f7f7; border-radius: 8rpx; }
+.number-field { max-width: 55%; min-width: 0; flex-shrink: 1; }
+.number-field input { min-width: 0; max-width: 100%; }
+.setting-row label { min-width: 0; overflow-wrap: anywhere; }
 .more-button { margin: 16rpx 0 0; padding: 0; text-align: left; background: transparent; font-size: 28rpx; color: #666; display: flex; justify-content: space-between; }
 .more-button::after { border: 0; }
 .deadline-pickers { display: flex; gap: 16rpx; }

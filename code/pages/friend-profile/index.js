@@ -25,9 +25,10 @@ Page({
       if (!this._visible || generation !== this._generation) return
       const result = await api.request('/friends/' + this._friendId + '/profile' + (append ? '?before=' + this._cursor : ''))
       if (!this._visible || generation !== this._generation) return
-      const records = result.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) }))
+      const records = result.records.map(api.recordView)
       this._cursor = result.next_cursor
       this.setData({ profile: { nickname: result.nickname, completed_count: result.completed_count,
+        completed_task_count: result.completed_task_count, checkin_count: result.checkin_count, visible_record_count: result.visible_record_count,
         avatarSrc: result.avatar_url ? api.SERVICE_URL + result.avatar_url : '' },
       records: append ? this.data.records.concat(records) : records, hasMore: result.next_cursor !== null })
     } catch (error) {
