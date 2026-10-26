@@ -1,47 +1,37 @@
 <!-- AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-23 -->
-<view class="page {{glassTheme ? 'glass-theme' : ''}}">
-  <view class="card">
-    <view class="title">添加好友</view>
-    <view class="hint">输入好友在本小程序中的昵称，查看头像后选择添加。</view>
-    <input class="input" value="{{keyword}}" bindinput="onSearchInput" bindconfirm="searchPlayers" confirm-type="search" maxlength="20" placeholder="搜索玩家昵称" disabled="{{busy || loading}}" />
-    <button class="glass-button glass-primary" type="primary" bindtap="searchPlayers" disabled="{{busy || loading || searching || !keyword}}" loading="{{searching}}">搜索玩家</button>
-    <view class="hint" wx:if="{{searched && !results.length}}">未找到玩家，请核对昵称，确认对方已登录过本小程序。</view>
-    <view class="hint" wx:if="{{hasMore}}">匹配结果较多，请输入更完整的昵称。</view>
-    <view class="friend" wx:for="{{results}}" wx:key="id">
-      <image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" />
-      <view wx:else class="friend-avatar hint">头像</view>
-      <view class="friend-name">{{item.nickname}}</view>
-      <button size="mini" data-id="{{item.id}}" bindtap="addFriend" disabled="{{busy || loading || searching || item.relationship !== 'none'}}">{{item.actionText}}</button>
+<view class="page friends-page">
+  <view class="toolbar page-intro"><view class="page-title">好友</view><button class="button-link toolbar-button" size="mini" bindtap="refresh" disabled="{{loading || busy}}" loading="{{loading}}">刷新</button></view>
+  <view class="section friend-search">
+    <view class="search-controls"><input class="input" value="{{keyword}}" bindinput="onSearchInput" bindconfirm="searchPlayers" confirm-type="search" maxlength="20" placeholder="搜索玩家昵称" placeholder-class="input-placeholder" disabled="{{busy || loading}}" aria-label="玩家昵称" /><button class="button-primary" size="mini" type="primary" bindtap="searchPlayers" disabled="{{busy || loading || searching || !keyword}}" loading="{{searching}}">搜索</button></view>
+    <view class="hint" wx:if="{{searched && !error && !results.length}}">未找到玩家</view>
+    <view class="hint" wx:if="{{hasMore}}">匹配较多，请补充昵称</view>
+    <view class="friend-row" wx:for="{{results}}" wx:key="id">
+      <image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="玩家头像" /><view wx:else class="friend-avatar publisher-placeholder">BIT</view>
+      <view class="friend-name">{{item.nickname}}<view class="meta" wx:if="{{item.relationship !== 'none'}}">{{item.actionText}}</view></view>
+      <button wx:if="{{item.relationship === 'none'}}" class="button-soft" size="mini" data-id="{{item.id}}" bindtap="addFriend" disabled="{{busy || loading || searching}}">添加</button>
     </view>
   </view>
-  <view class="hint" wx:if="{{loading}}">正在加载好友…</view>
-  <view class="error" wx:if="{{error}}">{{error}}</view>
-  <button class="glass-button" size="mini" bindtap="refresh" disabled="{{loading || busy}}">刷新好友与申请</button>
-  <view class="card">
-    <view class="title">收到的申请 · {{incoming.length}}</view>
-    <view class="hint" wx:if="{{!incoming.length}}">暂无待处理申请</view>
-    <view class="friend" wx:for="{{incoming}}" wx:key="id">
-      <image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" />
-      <view class="friend-name">{{item.nickname}}</view>
-      <button size="mini" data-id="{{item.id}}" data-accept="yes" bindtap="decide" disabled="{{busy || loading}}">接受</button>
-      <button size="mini" data-id="{{item.id}}" data-accept="no" bindtap="decide" disabled="{{busy || loading}}">拒绝</button>
+  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#52645b" />正在加载好友</view>
+  <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}</view>
+  <view class="section">
+    <view class="section-heading"><view class="title">收到的申请</view><text class="badge pending" wx:if="{{!loading && !error}}">{{incoming.length}}</text></view>
+    <view class="hint" wx:if="{{!loading && !error && !incoming.length}}">暂无待处理申请</view>
+    <view class="request-item" wx:for="{{incoming}}" wx:key="id">
+      <view class="friend-row"><image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="玩家头像" /><view wx:else class="friend-avatar publisher-placeholder">BIT</view><view class="friend-name">{{item.nickname}}</view></view>
+      <view class="request-actions"><button class="button-link" size="mini" data-id="{{item.id}}" data-accept="no" bindtap="decide" disabled="{{busy || loading}}">拒绝</button><button class="button-soft" size="mini" data-id="{{item.id}}" data-accept="yes" bindtap="decide" disabled="{{busy || loading}}">接受</button></view>
     </view>
   </view>
-  <view class="card">
-    <view class="title">我的好友 · {{friends.length}}</view>
-    <view class="hint" wx:if="{{!friends.length}}">暂无好友，搜索昵称发送申请。</view>
-    <view class="friend" wx:for="{{friends}}" wx:key="id">
-      <image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" />
-      <view class="friend-name" data-id="{{item.id}}" bindtap="openFriend">{{item.nickname}}<view class="hint">查看个人主页与打卡记录 ›</view></view>
-      <button size="mini" data-id="{{item.id}}" bindtap="remove" disabled="{{busy || loading}}">解除</button>
+  <view class="section">
+    <view class="section-heading"><view class="title">我的好友</view><text class="meta" wx:if="{{!loading && !error}}">{{friends.length}} 人</text></view>
+    <view class="hint" wx:if="{{!loading && !error && !friends.length}}">还没有好友</view>
+    <view class="friend-row" wx:for="{{friends}}" wx:key="id">
+      <view class="friend-link" data-id="{{item.id}}" bindtap="openFriend" hover-class="friend-pressed" aria-role="button" aria-label="查看 {{item.nickname}} 的主页"><image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" /><view wx:else class="friend-avatar publisher-placeholder">BIT</view><view class="friend-name">{{item.nickname}}</view><text class="chevron">›</text></view>
+      <button class="button-link remove-friend" size="mini" data-id="{{item.id}}" bindtap="remove" disabled="{{busy || loading}}">解除</button>
     </view>
   </view>
-  <view class="card">
-    <view class="title">发出的申请 · {{outgoing.length}}</view>
-    <view class="hint" wx:if="{{!outgoing.length}}">暂无待处理申请</view>
-    <view class="friend" wx:for="{{outgoing}}" wx:key="id">
-      <view class="friend-name">{{item.nickname}}<view class="hint">等待对方处理</view></view>
-      <button size="mini" data-id="{{item.id}}" data-pending="yes" bindtap="remove" disabled="{{busy || loading}}">撤回</button>
-    </view>
+  <view class="section">
+    <view class="section-heading"><view class="title">发出的申请</view><text class="meta" wx:if="{{!loading && !error}}">{{outgoing.length}}</text></view>
+    <view class="hint" wx:if="{{!loading && !error && !outgoing.length}}">暂无待处理申请</view>
+    <view class="friend-row" wx:for="{{outgoing}}" wx:key="id"><view class="friend-name">{{item.nickname}}<view class="meta">等待对方处理</view></view><button class="button-link" size="mini" data-id="{{item.id}}" data-pending="yes" bindtap="remove" disabled="{{busy || loading}}">撤回</button></view>
   </view>
 </view>
