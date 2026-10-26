@@ -1,7 +1,7 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26
 const api = require('../../utils/api')
 Page({
-  data: { players: [], myRank: null, playerId: null, totalCount: 0, limit: 50, loading: false, error: '' },
+  data: { players: [], myRank: null, playerId: null, totalCount: 0, limit: 50, loading: false, error: '', metric: 'completed_tasks', metricText: '完成任务数' },
   onLoad() { this._visible = true; this._destroyed = false; this._load = 0 },
   onShow() { this._visible = true; api.applyTheme(this); return this.loadRankings() },
   onHide() {
@@ -18,9 +18,9 @@ Page({
     try {
       const player = await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
-      const result = await api.request('/rankings')
+      const result = await api.request('/rankings' + (this.data.metric === 'checkins' ? '?metric=checkins' : ''))
       if (!this._visible || request !== this._load) return
-      const view = item => ({ ...item, avatarSrc: item.avatar_url ? api.SERVICE_URL + item.avatar_url : '' })
+      const view = item => ({ ...item, score: item.score === undefined ? item.completed_count : item.score, avatarSrc: item.avatar_url ? api.SERVICE_URL + item.avatar_url : '' })
       this.setData({ players: result.players.map(view), myRank: result.my_rank ? view(result.my_rank) : null,
         playerId: player.id, totalCount: result.total_count, limit: result.limit })
     } catch (error) {
@@ -29,6 +29,12 @@ Page({
     } finally {
       if (this._visible && request === this._load) this.setData({ loading: false })
     }
+  },
+  setMetric(event) {
+    const metric = event.currentTarget.dataset.metric
+    if (!['completed_tasks', 'checkins'].includes(metric) || metric === this.data.metric) return
+    this.setData({ metric, metricText: metric === 'checkins' ? '累计打卡次数' : '完成任务数' })
+    return this.loadRankings()
   },
   openTasks() { wx.switchTab({ url: '/pages/tasks/index' }) }
 })

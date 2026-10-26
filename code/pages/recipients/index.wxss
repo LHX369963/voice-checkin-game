@@ -1,0 +1,3 @@
+/* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26 */
+.recipient-row { display: flex; align-items: center; gap: 20rpx; padding: 24rpx 0; border-bottom: 1rpx solid #eee; }
+.recipient-row text { overflow-wrap: anywhere; min-width: 0; }

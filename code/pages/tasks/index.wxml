@@ -4,8 +4,10 @@
   <view class="toolbar filters">
     <button class="glass-button {{mode === 'public' ? 'glass-primary' : ''}} toolbar-button" size="mini" type="{{mode === 'public' ? 'primary' : 'default'}}" data-mode="public" bindtap="setMode">公开任务</button>
     <button class="glass-button {{mode === 'mine' ? 'glass-primary' : ''}} toolbar-button" size="mini" type="{{mode === 'mine' ? 'primary' : 'default'}}" data-mode="mine" bindtap="setMode">我发布的</button>
+    <button class="glass-button {{mode === 'received' ? 'glass-primary' : ''}} toolbar-button" size="mini" type="{{mode === 'received' ? 'primary' : 'default'}}" data-mode="received" bindtap="setMode">收到的任务{{pendingCount ? ' · ' + pendingCount : ''}}</button>
     <button class="toolbar-button glass-button locate-list" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}">更新定位</button>
   </view>
+  <view class="setting-row" wx:if="{{mode === 'mine'}}"><text>已删除任务</text><switch checked="{{showDeleted}}" bindchange="toggleDeleted" /></view>
   <view class="task-search">
     <icon type="search" size="18" />
     <input value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" maxlength="100" placeholder="搜索地点、咒语或发布者" aria-label="搜索任务" />
@@ -24,6 +26,7 @@
   <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask">
     <view class="row"><view class="title">{{item.place_name}}</view><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.statusText}}</text></view>
     <view class="task-spell">{{item.spell}}</view>
+    <view class="hint" wx:if="{{item.assignmentText}}">{{item.assignmentText}} · {{item.my_checkin_count}} 次成功</view>
     <view class="row task-progress"><view>{{item.progressText}}</view><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>
     <view class="hint publisher">
       <image wx:if="{{item.creatorAvatarSrc}}" class="publisher-avatar" src="{{item.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" />

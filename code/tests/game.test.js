@@ -41,7 +41,7 @@ function fixture(t, overrides = {}) {
     getFileSystemManager: () => ({ stat: invoke('stat', { stats: { isFile: () => true, size: 1000 } }) }),
     request(options) {
       calls.push({ name: 'request', options })
-      const route = options.url.split('/api')[1]
+      const route = options.url.split('/api')[1].split('?')[0]
       if (route === '/tasks/' + task.id && options.method === 'PATCH') {
         task = { ...task, ...options.data, version: task.version + 1 }
         options.success({ statusCode: 200, data: task })
@@ -108,6 +108,7 @@ function fixture(t, overrides = {}) {
       cache.set(filename, definition)
     }
     const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data || {})),
+      getOpenerEventChannel: () => overrides.channel,
       setData(value, callback) {
         assert.ok(!this._destroyed, '卸载后不应更新页面')
         Object.assign(this.data, value)
@@ -128,7 +129,8 @@ test('原生页面路由、tabBar与基础验证设置入口完整', t => {
   for (const route of app.pages) {
     assert.ok(fs.existsSync(path.join(__dirname, '..', route + '.js')))
     const markup = fs.readFileSync(path.join(__dirname, '..', route + '.wxml'), 'utf8')
-    assert.doesNotMatch(markup, /<(web-view|canvas|checkbox)\b/)
+    assert.doesNotMatch(markup, /<(web-view|canvas)\b/)
+    if (route !== 'pages/recipients/index') assert.doesNotMatch(markup, /<checkbox\b/)
   }
   const { loadPage, calls } = fixture(t)
   loadPage('settings').openInfrastructure()
@@ -1100,7 +1102,7 @@ test('我发布的先筛选再分批展示，切换列表从首批开始', async
   assert.equal(page.data.tasks.length, 28)
   assert.equal(page.data.tasks.every(task => task.creator_id === 1), true)
   assert.equal(page.data.hasMore, false)
-  page.setMode({ currentTarget: { dataset: { mode: 'public' } } })
+  await page.setMode({ currentTarget: { dataset: { mode: 'public' } } })
   assert.equal(page.data.tasks.length, 20)
   assert.equal(page.data.totalCount, 55)
 })
@@ -1332,7 +1334,7 @@ test('发布表单提交名额半径与带时区截止时间，编辑时正确�
   assert.equal(edit.data.hasDeadline, true)
   await edit.publish()
   const patch = calls.find(call => call.name === 'request' && call.options.method === 'PATCH')
-  assert.equal(patch.options.data.max_success_count, 5)
+  assert.equal(patch.options.data.participant_limit, 5)
   assert.equal(patch.options.data.radius, 50)
   assert.equal(patch.options.data.deadline, '2099-01-01T12:00:00.000Z')
   const create = loadPage('create')
@@ -1342,7 +1344,7 @@ test('发布表单提交名额半径与带时区截止时间，编辑时正确�
   create.onRadiusInput({ detail: { value: '30' } })
   await create.publish()
   const post = calls.find(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks'))
-  assert.equal(post.options.data.max_success_count, 10)
+  assert.equal(post.options.data.participant_limit, 10)
   assert.equal(post.options.data.radius, 30)
   assert.equal(post.options.data.deadline, null)
 })
@@ -1417,4 +1419,250 @@ test('玻璃开关保存在本机，跨页及重新进入后同步，并可恢�
   assert.equal(home.data.glassTheme, false)
   assert.equal(api.isGlassTheme(), false)
   assert.equal(calls.filter(call => call.name === 'setTabBarStyle').at(-1).options.backgroundColor, '#ffffff')
+})
+
+
+const v2Task = changes => ({ id: 1, creator_id: 1, creator_name: '甲', place_name: '地点', address: '', latitude: 0, longitude: 0,
+  spell: '芝麻开门', created_at: '2026-01-01T00:00:00Z', status: 'active', lifecycle: 'active', version: 1, visibility: 'public',
+  radius: 10, participant_limit: 1, participant_count: 0, checkin_count: 0, my_checkin_count: 0, can_checkin: true,
+  allow_repeat: false, can_edit: true, ...changes })
+
+test('V2请求声明协议并上传固定提交标识，任务视图区分满额与重复资格', async t => {
+  const { api, calls } = fixture(t)
+  await api.ensurePlayer()
+  await api.request('/tasks')
+  await api.upload(1, 'wxfile://recording.mp3', { latitude: 0, longitude: 0, accuracy: 5 }, 1, 'same-recording')
+  const upload = calls.find(call => call.name === 'uploadFile').options
+  assert.equal(upload.header['X-Client-Protocol'], '2')
+  assert.equal(upload.formData.request_id, 'same-recording')
+  assert.equal(calls.find(call => call.name === 'request').options.header['X-Client-Protocol'], '2')
+  const task = api.taskView(v2Task({ participant_count: 1, checkin_count: 3, my_checkin_count: 3, allow_repeat: true }))
+  assert.equal(task.canChallenge, true)
+  assert.equal(task.myCompleted, true)
+  assert.equal(task.progressText, '1 / 1 人已打卡')
+  assert.equal(task.my_checkin_count, 3)
+  assert.equal(api.taskView(v2Task({ status: 'deleted', can_checkin: false })).canChallenge, false)
+})
+
+test('半径滑块与输入同步，超区间保留原数值，非十进制整数阻止提交', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('create')
+  page.onRadiusSlide({ detail: { value: 55 } })
+  assert.equal(page.data.radius, '55')
+  page.onRadiusInput({ detail: { value: '500' } })
+  assert.equal(page.data.radius, '500')
+  assert.equal(page.data.radiusSlider, 100)
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  for (const value of ['', '1.5', '1e2', ' 10 ', 'abc', '9007199254740992']) {
+    page.onRadiusInput({ detail: { value } })
+    await page.publish()
+    assert.ok(page.data.error)
+  }
+  assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks')), false)
+})
+
+test('定向发布按好友人数提交名额及重复开关，未选择接收者阻止发布', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  page.onVisibility({ detail: { value: 'directed' } })
+  await page.publish()
+  assert.match(page.data.error, /接收好友/)
+  page.setData({ recipients: [{ id: 2, nickname: '乙' }, { id: 3, nickname: '丙' }] })
+  page.onRepeatSwitch({ detail: { value: true } })
+  await page.publish()
+  const post = calls.find(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks')).options
+  assert.deepEqual(JSON.parse(JSON.stringify(post.data.recipient_ids)), [2, 3])
+  assert.equal(post.data.participant_limit, 2)
+  assert.equal(post.data.allow_repeat, true)
+  assert.equal(post.data.visibility, 'directed')
+})
+
+test('原生好友多选通过事件通道返回现存好友，延迟响应不更新卸载页面', async t => {
+  const events = new Map()
+  const emitted = []
+  const channel = { on: (name, callback) => events.set(name, callback), emit: (...args) => emitted.push(args) }
+  const { loadPage, api } = fixture(t, { channel })
+  api.request = async () => ({ friends: [{ id: 2, nickname: '乙' }, { id: 3, nickname: '丙' }] })
+  const page = loadPage('recipients')
+  events.get('initial')([{ id: 2 }])
+  await page.onShow()
+  assert.equal(page.data.friends[0].checked, true)
+  page.onSelection({ detail: { value: ['2', '3', '999'] } })
+  page.confirm()
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted[0])), ['recipientsSelected', [{ id: 2, nickname: '乙' }, { id: 3, nickname: '丙' }]])
+  let resolve
+  api.request = () => new Promise(done => { resolve = done })
+  const pending = page.loadFriends()
+  await new Promise(done => setImmediate(done))
+  page.onUnload()
+  resolve({ friends: [] })
+  await pending
+  assert.equal(page.data.friends.length, 2)
+})
+
+test('收到任务及已删除列表把筛选传给服务器，切换使旧响应失效', async t => {
+  const { loadPage, api } = fixture(t)
+  await api.ensurePlayer()
+  const pending = []
+  api.request = path => new Promise(resolve => pending.push({ path, resolve }))
+  const page = loadPage('tasks')
+  const received = page.setMode({ currentTarget: { dataset: { mode: 'received' } } })
+  await new Promise(done => setImmediate(done))
+  assert.equal(pending[0].path, '/tasks?scope=received')
+  const mine = page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  await new Promise(done => setImmediate(done))
+  pending[1].resolve({ tasks: [], pending_count: 0 })
+  await mine
+  pending[0].resolve({ tasks: [v2Task({ visibility: 'directed' })], pending_count: 5 })
+  await received
+  assert.equal(page.data.tasks.length, 0)
+  const deleted = page.toggleDeleted({ detail: { value: true } })
+  await new Promise(done => setImmediate(done))
+  assert.equal(pending[2].path, '/tasks?scope=mine&deleted=true')
+  pending[2].resolve({ tasks: [], pending_count: 0 })
+  await deleted
+})
+
+test('接收者接受邀请后恢复挑战资格，重复点击不会提交两次决定', async t => {
+  const { loadPage, api, calls } = fixture(t)
+  await api.ensurePlayer()
+  let accepted = false
+  api.request = async (path, options) => {
+    if (options) { accepted = true; calls.push({ name: 'decision', options }); return {} }
+    return { task: v2Task({ creator_id: 2, visibility: 'directed', can_edit: false, assignment_state: accepted ? 'accepted' : 'pending', can_checkin: accepted }), records: [], next_cursor: null }
+  }
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  assert.equal(page.data.task.canChallenge, false)
+  const event = { currentTarget: { dataset: { decision: 'accepted' } } }
+  await Promise.all([page.decideAssignment(event), page.decideAssignment(event)])
+  assert.equal(calls.filter(call => call.name === 'decision').length, 1)
+  assert.equal(page.data.task.canChallenge, true)
+  assert.equal(page.data.task.assignment_state, 'accepted')
+})
+
+test('结束与删除二次确认、携带版本，隐藏后不发管理请求', async t => {
+  const { loadPage, api } = fixture(t)
+  await api.ensurePlayer()
+  let confirm
+  api.invoke = () => new Promise(resolve => { confirm = resolve })
+  const mutations = []
+  api.request = async (path, options) => {
+    if (options) mutations.push({ path, options })
+    return path.endsWith('/assignments') ? { assignments: [] } : { task: v2Task({ version: 4 }), records: [], next_cursor: null }
+  }
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const close = page.manageTask({ currentTarget: { dataset: { action: 'close' } } })
+  confirm({ confirm: true })
+  await close
+  assert.equal(mutations[0].path, '/tasks/1/close')
+  assert.equal(mutations[0].options.data.version, 4)
+  const removal = page.manageTask({ currentTarget: { dataset: { action: 'delete' } } })
+  page.onHide()
+  confirm({ confirm: true })
+  await removal
+  assert.equal(mutations.length, 1)
+})
+
+test('录音断网后保留幂等键，重试恢复原结果并避免再次上传', async t => {
+  const { loadPage, api, wx, storage } = fixture(t, { task: { creator_id: 2 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  let key
+  api.upload = async (taskId, file, position, version, requestId) => { key = requestId; throw new Error('network') }
+  await page.action()
+  await page.action()
+  await page._submission
+  assert.equal(page.data.pendingUpload, true)
+  assert.equal(api.pendingCheckin(1).requestId, key)
+  assert.ok(storage.get('game.pendingCheckin'))
+  let uploaded = 0
+  api.upload = async () => { uploaded++; throw new Error('unexpected upload') }
+  api.request = async path => {
+    assert.equal(path, '/checkins/by-request/' + key)
+    return { task: v2Task({ creator_id: 2, allow_repeat: true, my_checkin_count: 1, participant_count: 1, checkin_count: 1 }), records: [], next_cursor: null }
+  }
+  await page.retryPending()
+  assert.equal(uploaded, 0)
+  assert.equal(page.data.pendingUpload, false)
+  assert.equal(api.pendingCheckin(1), null)
+  assert.equal(page.data.task.canChallenge, true)
+})
+
+test('查询尚无成功结果时重传同一段音频及幂等键', async t => {
+  const { loadPage, api } = fixture(t, { task: { creator_id: 2 } })
+  await api.ensurePlayer()
+  api.saveCheckin({ taskId: 1, requestId: 'saved', filePath: 'wxfile://saved', version: 3, position: { latitude: 0, longitude: 0, accuracy: 5 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  api.request = async () => { const error = new Error('not yet'); error.statusCode = 404; throw error }
+  const uploads = []
+  api.upload = async (...args) => { uploads.push(args); return { task: v2Task(), records: [], next_cursor: null } }
+  await page.retryPending()
+  assert.equal(uploads.length, 1)
+  assert.equal(uploads[0][1], 'wxfile://saved')
+  assert.equal(uploads[0][3], 3)
+  assert.equal(uploads[0][4], 'saved')
+})
+
+test('任务记录分页切换范围使旧页失效，本人历次在服务器分页', async t => {
+  const { loadPage, api } = fixture(t)
+  await api.ensurePlayer()
+  const pending = []
+  api.request = async path => path.includes('/records?') ? new Promise(resolve => pending.push({ path, resolve }))
+    : path.endsWith('/assignments') ? { assignments: [] } : { task: v2Task(), records: [], next_cursor: null }
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const old = page.setRecordScope({ currentTarget: { dataset: { scope: 'place' } } })
+  const current = page.setRecordScope({ currentTarget: { dataset: { scope: 'mine' } } })
+  assert.equal(pending[1].path, '/tasks/1/records?scope=mine')
+  pending[1].resolve({ records: [{ id: 8, ordinal: 3, created_at: '2026-01-01T00:00:00Z' }], next_cursor: 8, visible_record_count: 22 })
+  await current
+  pending[0].resolve({ records: [], next_cursor: null, visible_record_count: 0 })
+  await old
+  assert.equal(page.data.visibleRecords[0].ordinal, 3)
+  assert.equal(page.data.recordCount, 22)
+  const more = page.loadMoreRecords()
+  assert.equal(pending[2].path, '/tasks/1/records?scope=mine&before=8')
+  pending[2].resolve({ records: [{ id: 7, ordinal: 2, created_at: '2026-01-01T00:00:00Z' }], next_cursor: null, visible_record_count: 22 })
+  await more
+  assert.equal(page.data.visibleRecords.length, 2)
+})
+
+test('排行切换双指标使旧请求失效，错误不展示过期榜单', async t => {
+  const { loadPage, api } = fixture(t)
+  await api.ensurePlayer()
+  const pending = []
+  api.request = path => new Promise(resolve => pending.push({ path, resolve }))
+  const page = loadPage('rankings')
+  const old = page.onShow()
+  await new Promise(done => setImmediate(done))
+  const current = page.setMetric({ currentTarget: { dataset: { metric: 'checkins' } } })
+  await new Promise(done => setImmediate(done))
+  assert.equal(pending[1].path, '/rankings?metric=checkins')
+  pending[1].resolve({ players: [{ id: 1, score: 3 }], my_rank: { id: 1, score: 3 }, total_count: 1, limit: 50 })
+  await current
+  pending[0].resolve({ players: [], my_rank: null, total_count: 0, limit: 50 })
+  await old
+  assert.equal(page.data.myRank.score, 3)
+  assert.equal(page.data.metricText, '累计打卡次数')
+})
+
+
+test('打卡冲突后任务已不可见，刷新清空详情且不产生空对象异常', async t => {
+  const { loadPage, api } = fixture(t, { task: { creator_id: 2 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  api.upload = async () => { const error = new Error('任务已变化'); error.statusCode = 409; throw error }
+  api.request = async () => { const error = new Error('任务无权查看'); error.statusCode = 404; throw error }
+  await page.action()
+  await page.action()
+  await page._submission
+  assert.equal(page.data.task, null)
+  assert.equal(page.data.phase, 'completed')
+  assert.match(page.data.error, /任务已变化/)
 })

@@ -1,4 +1,6 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
+.filters { flex-wrap: wrap; justify-content: flex-start; }
+.setting-row { display: flex; justify-content: space-between; align-items: center; }
 .filters { margin-bottom: 24rpx; justify-content: flex-start; }
 .list-footer { text-align: center; padding: 16rpx 0; }
 .filters { gap: 12rpx; flex-wrap: wrap; margin-bottom: 12rpx; }

@@ -1,0 +1,11 @@
+<!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26 -->
+<view class="page {{glassTheme ? 'glass-theme' : ''}}">
+  <view class="section-heading"><view class="title">接收好友</view><text class="hint">已选 {{selectedCount}} 人</text></view>
+  <view class="hint" wx:if="{{loading}}">正在读取好友…</view>
+  <view class="error" wx:if="{{error}}">{{error}}<button bindtap="loadFriends" size="mini">重试</button></view>
+  <checkbox-group bindchange="onSelection">
+    <label class="recipient-row" wx:for="{{friends}}" wx:key="id"><checkbox value="{{item.id}}" checked="{{item.checked}}" disabled="{{loading}}" /><text>{{item.nickname}}</text></label>
+  </checkbox-group>
+  <view class="hint" wx:if="{{!loading && !error && !friends.length}}">暂无好友</view>
+  <button class="glass-button glass-primary" type="primary" bindtap="confirm" disabled="{{loading || error}}">确定（{{selectedCount}} 人）</button>
+</view>

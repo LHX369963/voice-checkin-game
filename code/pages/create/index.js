@@ -5,7 +5,7 @@ const { isCoordinate } = require('../../utils/location')
 Page({
   data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '',
     editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: '10', moreSettings: false,
-    hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '' },
+    hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '', visibility: 'public', recipients: [], allowRepeat: false, radiusSlider: 10 },
   onLoad(options = {}) {
     this._visible = true
     this._destroyed = false
@@ -33,13 +33,21 @@ Page({
       if (this._destroyed) return
       const player = api.player()
       if (!player || player.id !== task.creator_id) throw new Error('当前玩家无法编辑这项任务')
-      if (task.status !== 'open') throw new Error('这项任务已经结束')
+      if (!['open', 'active'].includes(task.status)) throw new Error('这项任务已经结束')
       if (task.success_count) throw new Error('已有成功记录，任务内容已锁定')
+      if (task.can_edit === false) throw new Error('任务已被响应，内容已锁定')
+      let recipients = []
+      if (task.visibility === 'directed') {
+        const result = await api.request('/tasks/' + this._taskId + '/assignments')
+        if (this._destroyed) return
+        recipients = result.assignments.map(item => ({ id: item.player_id, nickname: item.nickname }))
+      }
       // 保存读取时的版本，提交后端进行乐观并发控制，避免覆盖其他编辑。
       this._version = task.version
       const deadline = task.deadline ? new Date(task.deadline) : null
       this.setData({ place: { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address },
-        spell: task.spell, loaded: true, maxSuccessCount: String(task.max_success_count), radius: String(task.radius),
+        spell: task.spell, loaded: true, maxSuccessCount: String(task.participant_limit || task.max_success_count), radius: String(task.radius),
+        visibility: task.visibility || 'public', recipients, allowRepeat: !!task.allow_repeat, radiusSlider: Math.min(100, task.radius),
         hasDeadline: !!deadline, moreSettings: task.radius !== 10 || !!deadline,
         ...(deadline ? { deadlineDate: deadline.getFullYear() + '-' + String(deadline.getMonth() + 1).padStart(2, '0') + '-' + String(deadline.getDate()).padStart(2, '0'),
           deadlineTime: String(deadline.getHours()).padStart(2, '0') + ':' + String(deadline.getMinutes()).padStart(2, '0') } : {}),
@@ -52,7 +60,21 @@ Page({
   },
   onSpellInput(event) { this.setData({ spell: event.detail.value }) },
   onCountInput(event) { this.setData({ maxSuccessCount: event.detail.value }) },
-  onRadiusInput(event) { this.setData({ radius: event.detail.value }) },
+  onRadiusInput(event) {
+    const radius = event.detail.value
+    this.setData({ radius, radiusSlider: Math.max(1, Math.min(100, Number(radius) || 1)) })
+  },
+  onRadiusSlide(event) { this.setData({ radius: String(event.detail.value), radiusSlider: event.detail.value }) },
+  onRepeatSwitch(event) { this.setData({ allowRepeat: event.detail.value }) },
+  onVisibility(event) {
+    if (!this.data.editing && !this.data.publishing) this.setData({ visibility: event.detail.value })
+  },
+  chooseRecipients() {
+    if (this.data.publishing || !this.data.loaded) return
+    wx.navigateTo({ url: '/pages/recipients/index', events: {
+      recipientsSelected: recipients => { if (!this._destroyed) this.setData({ recipients }) }
+    }, success: result => result.eventChannel.emit('initial', this.data.recipients) })
+  },
   toggleMore() { this.setData({ moreSettings: !this.data.moreSettings }) },
   onDeadlineSwitch(event) { this.setData({ hasDeadline: event.detail.value }) },
   onDeadlineDate(event) { this.setData({ deadlineDate: event.detail.value }) },
@@ -82,8 +104,9 @@ Page({
     if (!place || !spell) { this.setData({ error: '请选择地点并填写咒语' }); return }
     const maxSuccessCount = Number(this.data.maxSuccessCount)
     const radius = Number(this.data.radius)
-    if (!Number.isSafeInteger(maxSuccessCount) || maxSuccessCount < 1) { this.setData({ error: '完成名额请输入正整数' }); return }
-    if (!Number.isSafeInteger(radius) || radius < 1) { this.setData({ error: '打卡半径请输入正整数' }); return }
+    if (this.data.visibility === 'directed' && !this.data.recipients.length) { this.setData({ error: '请选择接收好友' }); return }
+    if (this.data.visibility === 'public' && (!/^\d+$/.test(this.data.maxSuccessCount) || !Number.isSafeInteger(maxSuccessCount) || maxSuccessCount < 1)) { this.setData({ error: '完成名额请输入正整数' }); return }
+    if (!/^\d+$/.test(this.data.radius) || !Number.isSafeInteger(radius) || radius < 1) { this.setData({ error: '打卡半径请输入正整数' }); return }
     let deadline = null
     if (this.data.hasDeadline) {
       const date = new Date(this.data.deadlineDate + 'T' + this.data.deadlineTime + ':00')
@@ -100,7 +123,8 @@ Page({
       const task = await api.request(this.data.editing ? '/tasks/' + this._taskId : '/tasks', {
         method: this.data.editing ? 'PATCH' : 'POST',
         data: { place_name: place.name, address: place.address,
-          latitude: place.latitude, longitude: place.longitude, spell, max_success_count: maxSuccessCount, radius, deadline,
+          latitude: place.latitude, longitude: place.longitude, spell, participant_limit: this.data.visibility === 'directed' ? this.data.recipients.length : maxSuccessCount,
+          visibility: this.data.visibility, recipient_ids: this.data.visibility === 'directed' ? this.data.recipients.map(item => item.id) : [], allow_repeat: this.data.allowRepeat, radius, deadline,
           ...(this.data.editing ? { version: this._version } : {}) } })
       if (!this._destroyed && this._visible) {
         if (this.data.editing) { wx.navigateBack(); wx.showToast({ title: '已保存', icon: 'success' }) }

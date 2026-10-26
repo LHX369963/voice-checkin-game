@@ -14,12 +14,19 @@
     <view class="hint input-caption">填写可以朗读的文字 <text>{{spell.length}} / 20</text></view>
   </view>
   <view class="card">
-    <view class="title">完成名额</view>
-    <view class="setting-row"><view>允许成功打卡</view><view class="number-field"><input type="number" value="{{maxSuccessCount}}" bindinput="onCountInput" disabled="{{publishing || !loaded}}" /><text>人</text></view></view>
-    <view class="hint">每名玩家可成功一次，达到名额上限后任务结束。</view>
+    <radio-group class="setting-row" bindchange="onVisibility">
+      <label><radio value="public" checked="{{visibility === 'public'}}" disabled="{{editing || publishing}}" />公开任务</label>
+      <label><radio value="directed" checked="{{visibility === 'directed'}}" disabled="{{editing || publishing}}" />好友定向</label>
+    </radio-group>
+    <view class="setting-row" wx:if="{{visibility === 'directed'}}"><view>接收好友 {{recipients.length}} 人</view><button size="mini" bindtap="chooseRecipients" disabled="{{publishing || !loaded}}">选择好友</button></view>
+    <view class="hint" wx:for="{{recipients}}" wx:key="id">{{item.nickname}}</view>
+    <view class="setting-row" wx:if="{{visibility === 'public'}}"><view>首次成功名额</view><view class="number-field"><input type="number" value="{{maxSuccessCount}}" bindinput="onCountInput" disabled="{{publishing || !loaded}}" /><text>人</text></view></view>
+    <view class="hint" wx:if="{{visibility === 'directed'}}">每位接收者保留一个首次名额</view>
+    <view class="setting-row"><view>允许重复成功打卡</view><switch checked="{{allowRepeat}}" bindchange="onRepeatSwitch" disabled="{{publishing || !loaded}}" /></view>
     <button class="glass-button more-button" bindtap="toggleMore">更多设置 <text>{{moreSettings ? '收起' : '展开'}}</text></button>
     <view wx:if="{{moreSettings}}">
       <view class="setting-row"><view>打卡半径</view><view class="number-field"><input type="number" value="{{radius}}" bindinput="onRadiusInput" disabled="{{publishing || !loaded}}" /><text>米</text></view></view>
+      <slider min="1" max="100" step="1" value="{{radiusSlider}}" bindchanging="onRadiusSlide" bindchange="onRadiusSlide" disabled="{{publishing || !loaded}}" aria-label="打卡半径" />
       <view class="hint">默认 10 米，验证时计入本次定位精度。</view>
       <view class="setting-row"><view>设置截止时间</view><switch checked="{{hasDeadline}}" bindchange="onDeadlineSwitch" disabled="{{publishing || !loaded}}" /></view>
       <view class="deadline-pickers" wx:if="{{hasDeadline}}">
@@ -28,8 +35,8 @@
       </view>
     </view>
   </view>
-  <view class="hint">任务公开展示，符合条件的玩家均可挑战。咒语需通过内容安全检测。</view>
+  <view class="hint">{{visibility === 'directed' ? '接收者接受后可打卡' : '符合条件的玩家均可挑战'}} · {{allowRepeat ? '每次成功独立计入记录' : '每人成功一次'}}</view>
   <view class="error" wx:if="{{error}}">{{error}}</view>
   <button class="glass-button" wx:if="{{editing && !loaded && !loading}}" bindtap="loadTask">重新加载任务</button>
-  <button class="glass-button glass-primary" type="primary" bindtap="publish" loading="{{publishing}}" disabled="{{publishing || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : '发布公开任务'}}</button>
+  <button class="glass-button glass-primary" type="primary" bindtap="publish" loading="{{publishing}}" disabled="{{publishing || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : visibility === 'directed' ? '发布定向任务' : '发布公开任务'}}</button>
 </view>

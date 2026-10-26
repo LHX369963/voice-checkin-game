@@ -3,12 +3,12 @@
 const api = require('../../utils/api')
 const { queryTasks } = require('../../utils/task-query')
 const PAGE_SIZE = 20
-const STATUSES = ['all', 'open', 'completed', 'expired', 'checked']
+const STATUSES = ['all', 'open', 'completed', 'expired', 'checked', 'full']
 const SORTS = ['default', 'created', 'ended']
 Page({
   data: { loading: false, error: '', locationError: '', locating: false, hasLocation: false,
-    mode: 'public', tasks: [], allTasks: [], hasMore: false, totalCount: 0, keyword: '', statusIndex: 0, sortIndex: 0,
-    statusOptions: ['全部状态', '进行中', '已满额', '已截止', '我已打卡'], sortOptions: ['默认排序', '最新发布', '最近结束'] },
+    mode: 'public', tasks: [], allTasks: [], hasMore: false, totalCount: 0, keyword: '', statusIndex: 0, sortIndex: 0, pendingCount: 0, showDeleted: false,
+    statusOptions: ['全部状态', '进行中', '已结束', '已截止', '我已打卡', '首次名额已满'], sortOptions: ['默认排序', '最新发布', '最近结束'] },
   onLoad() { this._visible = true; this._load = 0; this._locate = 0; this._visibleCount = PAGE_SIZE },
   onShow() { api.applyTheme(this); this._visible = true; return this.refresh() },
   onHide() { this._visible = false; this._load += 1; this._locate += 1; this.setData({ locating: false }) },
@@ -29,11 +29,11 @@ Page({
     this.setData({ loading: true, error: '' })
     try {
       // 公开任务无需登录；“我发布的”筛选需要先确认当前微信玩家身份。
-      if (this.data.mode === 'mine' || STATUSES[this.data.statusIndex] === 'checked') await api.ensurePlayer()
+      if (this.data.mode !== 'public' || STATUSES[this.data.statusIndex] === 'checked') await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
-      const { tasks } = await api.request('/tasks')
+      const { tasks, pending_count } = await api.request('/tasks' + (this.data.mode === 'public' ? '' : '?scope=' + this.data.mode + (this.data.showDeleted && this.data.mode === 'mine' ? '&deleted=true' : '')))
       if (!this._visible || request !== this._load) return
-      this.setData({ allTasks: tasks })
+      this.setData({ allTasks: tasks, pendingCount: pending_count || 0 })
       this.applyFilter()
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
@@ -60,10 +60,12 @@ Page({
   setMode(event) {
     // 切换筛选重置展示批次，避免从另一筛选继承已展开的页数。
     this._visibleCount = PAGE_SIZE
-    this.setData({ mode: event.currentTarget.dataset.mode })
+    this._load += 1
+    this.setData({ mode: event.currentTarget.dataset.mode, showDeleted: false, allTasks: [], tasks: [] })
     this.applyFilter()
-    if (this.data.mode === 'mine') return this.loadTasks()
+    return this.loadTasks()
   },
+  toggleDeleted(event) { this.setData({ showDeleted: event.detail.value }); this._visibleCount = PAGE_SIZE; return this.loadTasks() },
   onSearchInput(event) {
     this._visibleCount = PAGE_SIZE
     this.setData({ keyword: event.detail.value })

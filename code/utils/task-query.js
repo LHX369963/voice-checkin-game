@@ -6,7 +6,8 @@ function queryTasks(tasks, position, { mode = 'public', playerId, keyword = '', 
   const search = keyword.trim().toLowerCase()
   const result = sortTasksByDistance(tasks, position).filter(task =>
     (mode !== 'mine' || task.creator_id === playerId)
-    && (status === 'all' || (status === 'checked' ? task.myCompleted : task.status === status))
+    && (mode !== 'public' || !task.visibility || task.visibility === 'public')
+    && (status === 'all' || (status === 'checked' ? task.myCompleted : status === 'full' ? task.is_full : task.status === status))
     && (!search || [task.place_name, task.address, task.spell, task.creator_name]
       .some(value => typeof value === 'string' && value.toLowerCase().includes(search))))
   return result.sort((a, b) => {

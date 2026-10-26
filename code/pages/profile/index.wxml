@@ -11,11 +11,11 @@
     </view>
     <view wx:if="{{editingNickname}}" class="nickname-editor"><input class="input" type="nickname" value="{{nickname}}" maxlength="20" bindinput="onNicknameInput" disabled="{{saving || loading || avatarSaving}}" placeholder="给自己起个昵称" /><button class="glass-button" size="mini" bindtap="saveNickname" loading="{{saving}}" disabled="{{saving || loading || avatarSaving || !nickname}}">保存昵称</button></view>
   </view>
-  <view class="card profile-counts" wx:if="{{player}}"><view><view class="count-value">{{player.published_count}}</view><view class="hint">已发布任务</view></view><view><view class="count-value">{{player.completed_count}}</view><view class="hint">已成功打卡</view></view></view>
+  <view class="card profile-counts" wx:if="{{player}}"><view><view class="count-value">{{player.published_count}}</view><view class="hint">发布任务数</view></view><view><view class="count-value">{{player.completed_task_count}}</view><view class="hint">完成任务数</view></view><view><view class="count-value">{{player.checkin_count}}</view><view class="hint">累计打卡次数</view></view></view>
   <view class="toolbar profile-navigation"><button class="glass-button" bindtap="openFriends">我的好友</button><button class="glass-button" bindtap="openRankings">打卡排行</button></view>
   <view class="card"><view class="title">我的打卡记录</view>
     <view class="hint" wx:if="{{!loading && !error && !records.length}}">到达任务地点，念出咒语，留下第一条记录。</view>
-    <view class="record" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask"><view>{{item.place_name}}</view><view class="hint">{{item.timeText}} · {{item.spell}}</view></view>
+    <view class="record" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask"><view>{{item.place_name}} · 第 {{item.ordinal}} 次</view><view class="hint">{{item.timeText}} · {{item.spell}}<text wx:if="{{item.deleted_at}}"> · 任务已删除</text></view></view>
     <view class="hint" wx:if="{{records.length}}">{{hasMore ? '继续上滑查看更多记录' : '已显示全部记录'}}</view>
   </view>
 </view>

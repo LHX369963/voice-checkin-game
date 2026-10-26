@@ -5,15 +5,15 @@
   <view class="card profile-heading" wx:if="{{profile}}">
     <image wx:if="{{profile.avatarSrc}}" class="avatar" src="{{profile.avatarSrc}}" mode="aspectFill" />
     <view wx:else class="avatar avatar-placeholder">头像</view>
-    <view><view class="title">{{profile.nickname}}</view><view class="hint">已成功打卡 {{profile.completed_count}} 次</view></view>
+    <view><view class="title">{{profile.nickname}}</view><view class="hint">完成 {{profile.completed_task_count}} 项 · 累计 {{profile.checkin_count}} 次</view></view>
   </view>
   <view class="card" wx:if="{{profile}}">
     <view class="title">成功打卡记录</view>
-    <view class="hint">按完成顺序展示，点击记录查看任务详情。</view>
-    <view class="hint" wx:if="{{!records.length && !loading}}">这位好友还没有成功打卡记录。</view>
+    <view class="hint">可见记录 {{profile.visible_record_count}} 条</view>
+    <view class="hint" wx:if="{{!records.length && !loading}}">暂无可见的成功记录。</view>
     <view class="record" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask">
-      <view>{{item.place_name}} ›</view>
-      <view class="hint">{{item.spell}}</view><view class="hint">{{item.timeText}}</view>
+      <view>{{item.place_name}} · 第 {{item.ordinal}} 次 ›</view>
+      <view class="hint">{{item.spell}}</view><view class="hint">{{item.timeText}}<text wx:if="{{item.deleted_at}}"> · 任务已删除</text></view>
     </view>
     <view class="hint" wx:if="{{records.length}}">{{hasMore ? '继续上滑查看更多' : '已显示全部记录'}}</view>
   </view>

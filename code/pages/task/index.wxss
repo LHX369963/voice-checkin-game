@@ -1,4 +1,7 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
+.management, .record-filters { flex-wrap: wrap; }
+.invitation, .pending-upload, .participants { padding: 24rpx 0; }
+.participants .record, .record-player view { min-width: 0; overflow-wrap: anywhere; }
 .spell { margin: 24rpx 0; font-size: 48rpx; font-weight: 600; line-height: 1.5; }
 .task-map { height: 240rpx; border-radius: 12rpx; }
 .location-row { display: flex; gap: 16rpx; align-items: center; }
