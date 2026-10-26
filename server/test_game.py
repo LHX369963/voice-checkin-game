@@ -66,7 +66,7 @@ class GameTests(unittest.TestCase):
 
     def test_rankings_use_success_counts_stable_ties_and_current_profiles(self):
         with game.database() as db:
-            db.execute('UPDATE tasks SET max_success_count = 2 WHERE id = ?', (self.task['id'],))
+            db.execute('UPDATE tasks SET participant_limit = 2 WHERE id = ?', (self.task['id'],))
         with patch.object(game, 'verify_audio', return_value=('芝麻开门', '一致')):
             self.assertEqual(self.checkin().status_code, 200)
         result = self.client.get('/api/rankings', headers=self.header).json()
@@ -95,10 +95,11 @@ class GameTests(unittest.TestCase):
 
     def test_rankings_bound_list_and_keep_personal_rank_outside_top_50(self):
         with game.database() as db:
-            db.execute('UPDATE tasks SET max_success_count = 55, closed_at = ? WHERE id = ?', (game.now(), self.task['id']))
+            db.execute('UPDATE tasks SET participant_limit = 55, closed_at = ? WHERE id = ?', (game.now(), self.task['id']))
             for index in range(55):
                 player_id = db.execute('INSERT INTO players(nickname, token, openid) VALUES (?, ?, ?)',
                                        (f'玩家{index}', f'local-token-{index}', f'local-id-{index}')).lastrowid
+                db.execute("INSERT INTO task_assignments VALUES (?, ?, 'public', 'accepted', ?, ?)", (self.task['id'], player_id, game.now(), game.now()))
                 db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, ?, ?, ?)",
                            (self.task['id'], player_id, '芝麻开门', '一致', game.now()))
             last_player = db.execute('SELECT token FROM players WHERE id = ?', (player_id,)).fetchone()
@@ -208,6 +209,7 @@ class GameTests(unittest.TestCase):
             for i in range(23):
                 task = db.execute('INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)',
                                   (self.alice['id'], '地点', '', '咒语', game.now())).lastrowid
+                db.execute("INSERT INTO task_assignments VALUES (?, ?, 'public', 'accepted', ?, ?)", (task, self.bob['id'], game.now(), game.now()))
                 db.execute('INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, ?, ?, ?)',
                            (task, self.bob['id'], '咒语', '匹配', game.now()))
         path = '/api/friends/' + str(self.bob['id']) + '/profile'
@@ -472,6 +474,7 @@ class GameTests(unittest.TestCase):
             for index in range(23):
                 task_id = db.execute("""INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at)
                     VALUES (?, ?, '', 0, 0, '芝麻开门', ?)""", (self.alice["id"], f"地点{index}", game.now())).lastrowid
+                db.execute("INSERT INTO task_assignments VALUES (?, ?, 'public', 'accepted', ?, ?)", (task_id, self.bob['id'], game.now(), game.now()))
                 db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, '私有转写', '一致', ?)",
                            (task_id, self.bob["id"], game.now()))
         first = self.client.get("/api/me", headers=self.bob_header).json()
@@ -618,7 +621,8 @@ class GameTests(unittest.TestCase):
             self.assertEqual((task["success_count"], task["max_success_count"], task["radius"], task["status"]), (1, 1, 10, "completed"))
             with game.database() as db:
                 self.assertEqual(db.execute("SELECT transcript FROM checkins WHERE id = 1").fetchone()[0], "芝麻开门")
-                # 升级后的约束允许一个任务有多名不同玩家，重复玩家仍受数据库约束。
+                # 同一序号受唯一约束；重复成功通过新序号分配。
+                db.execute("INSERT INTO task_assignments VALUES (1, 1, 'public', 'accepted', ?, ?)", (game.now(), game.now()))
                 db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (1, 1, '芝麻开门', '一致', ?)", (game.now(),))
             with self.assertRaises(sqlite3.IntegrityError), game.database() as db:
                 db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (1, 1, '芝麻开门', '一致', ?)", (game.now(),))
