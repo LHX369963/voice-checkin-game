@@ -98,7 +98,7 @@ class ConcurrentApiTests(unittest.TestCase):
 
     def test_update_failure_rolls_back_inserted_success_record(self):
         with game.database() as db:
-            db.execute("UPDATE tasks SET max_success_count = 1 WHERE id = ?", (self.task["id"],))
+            db.execute("UPDATE tasks SET participant_limit = 1 WHERE id = ?", (self.task["id"],))
             db.execute("""CREATE TRIGGER reject_close BEFORE UPDATE OF closed_at ON tasks
                 BEGIN SELECT RAISE(ABORT, 'test storage failure'); END""")
         with patch.object(game, "verify_audio", return_value=("芝麻开门", "一致")):
