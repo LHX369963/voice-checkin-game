@@ -966,14 +966,15 @@ test('提交期间刷新详情不能重新开启打卡入口', async t => {
   assert.equal(page.data.error, '请稍后重试')
 })
 
-test('首页使用 Aqua 圆形定位按钮，保留无地图时的定位入口', () => {
+test('首页定位入口使用原生按钮，在地图外保留稳定点击目标', () => {
   const markup = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
   const style = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
   assert.match(markup, /<view class="map-container">/)
-  assert.match(markup, /<bd-button class="locate-button"[^>]*shape="circle"[^>]*bind:tap="locate"/)
+  assert.match(markup, /<button class="locate-button"[^>]*bindtap="locate"/)
   assert.match(markup, /aria-label="\{\{locating \? '正在定位' : '定位到我'\}\}"/)
-  assert.equal((markup.match(/bind:tap="locate"/g) || []).length, 1)
-  assert.match(style, /\.locate-button\s*\{[^}]*position: absolute;[^}]*right: 24rpx;/)
+  assert.equal((markup.match(/bindtap="locate"/g) || []).length, 1)
+  assert.ok(markup.indexOf('class="locate-button"') < markup.indexOf('class="map-container"'))
+  assert.match(style, /\.locate-button\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
 })
 
 function manyTasks(count) {
@@ -1487,33 +1488,31 @@ test('地图推荐跳过本人已完成的开放任务', async t => {
 })
 
 
-test('首次使用默认简洁主题，设置页不发起登录或网络请求', t => {
+test('设置页使用统一原生导航，不发起登录或网络请求', t => {
   const { loadPage, calls } = fixture(t)
   const page = loadPage('settings')
   page.onShow()
-  assert.equal(page.data.glassTheme, false)
   assert.equal(calls.find(call => call.name === 'setNavigationBarColor').options.backgroundColor, '#ffffff')
   assert.equal(calls.some(call => call.name === 'request' || call.name === 'login'), false)
 })
 
-test('玻璃开关保存在本机，跨页及重新进入后同步，并可恢复简洁样式', async t => {
-  const { loadPage, api, calls } = fixture(t)
+test('不同页面同步统一导航外观，设置入口保持权限和基础验证', async t => {
+  const { loadPage, api, calls, wx } = fixture(t)
+  wx.openSetting = () => calls.push({ name: 'openSetting' })
   const settings = loadPage('settings')
   settings.onShow()
-  settings.onThemeChange({ detail: { value: true } })
-  assert.equal(settings.data.glassTheme, true)
-  assert.equal(api.isGlassTheme(), true)
   const home = loadPage('index')
   await home.onShow()
-  assert.equal(home.data.glassTheme, true)
   const again = loadPage('settings')
   again.onShow()
-  assert.equal(again.data.glassTheme, true)
-  again.onThemeChange({ detail: { value: false } })
+  assert.equal(api.isGlassTheme, undefined)
+  assert.equal(settings.onThemeChange, undefined)
   await home.onShow()
-  assert.equal(home.data.glassTheme, false)
-  assert.equal(api.isGlassTheme(), false)
   assert.equal(calls.filter(call => call.name === 'setTabBarStyle').at(-1).options.backgroundColor, '#ffffff')
+  settings.openPermissions()
+  again.openInfrastructure()
+  assert.ok(calls.some(call => call.name === 'openSetting'))
+  assert.ok(calls.some(call => call.name === 'navigateTo' && call.options.url === '/pages/infrastructure/index'))
 })
 
 

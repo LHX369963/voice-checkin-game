@@ -1,19 +1,30 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
-.management, .record-filters { flex-wrap: wrap; }
-.invitation, .pending-upload, .participants { padding: 24rpx 0; }
-.participants .record, .record-player view { min-width: 0; overflow-wrap: anywhere; }
-.spell { margin: 24rpx 0; font-size: 48rpx; font-weight: 600; line-height: 1.5; }
-.task-map { height: 240rpx; border-radius: 12rpx; }
-.location-row { display: flex; gap: 16rpx; align-items: center; }
-.location-row .hint { flex: 1; min-width: 0; }
-.rules-summary { border-top: 1rpx solid #eee; padding-top: 20rpx; }
-.rules-summary .hint { margin: 8rpx 0 0; font-size: 24rpx; }
-.progress-number { font-size: 40rpx; font-weight: 600; }
-.progress-number text { color: #666; font-size: 28rpx; font-weight: 400; }
-.edit-task { margin: 16rpx 0 0 auto; display: block; width: fit-content; }
-.challenge-card .hint:first-child { margin-top: 0; }
-.challenge-caption { margin-bottom: 0; text-align: center; font-size: 24rpx; }
-.recording-status { margin: 20rpx 0; color: #07883e; }
-.record-filters { margin: 24rpx 0 8rpx; justify-content: flex-start; }
-.record-player { display: flex; gap: 20rpx; align-items: center; }
-.record-player .hint { margin: 8rpx 0 0; font-size: 24rpx; }
+.task-overview { margin-bottom: 24px; }
+.task-heading { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.task-heading .page-title { flex: 1; min-width: 0; font-size: 20px; }
+.published-time { margin-top: 8px; font-size: 12px; }
+.spell { margin: 20px 0 24px; font-size: 26px; line-height: 1.5; font-weight: 650; overflow-wrap: anywhere; }
+.challenge-section { padding-top: 24px; padding-bottom: 24px; }
+.challenge-section button { width: 100%; }
+.challenge-caption { margin-top: 12px; text-align: center; }
+.recording-status { margin: 16px 0; color: var(--brand); font-weight: 600; }
+.page .recording-button { background: #b42328; }
+.result-section .title { margin-top: 8px; }
+.saved-spell { margin-top: 12px; overflow-wrap: anywhere; }
+.decision-actions, .management, .recovery-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.decision-actions button { flex: 1; min-width: 100px; }
+.recovery-actions button:first-child { flex: 1; min-width: 150px; }
+.location-address { margin-bottom: 12px; }
+.task-map { height: 156px; }
+.rules-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 0; }
+.rule-value { font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.rules-summary .meta { margin-top: 4px; }
+.deadline-caption { border-top: 1px solid var(--line); padding-top: 12px; }
+.participant-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.participant-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.participant-row > view:last-child { text-align: right; }
+.record-player { display: flex; gap: 12px; align-items: flex-start; }
+.record-info { flex: 1; min-width: 0; }
+.record-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.record-name { min-width: 0; overflow-wrap: anywhere; }
+.ordinal { flex-shrink: 0; font-size: 12px; color: var(--brand); }
