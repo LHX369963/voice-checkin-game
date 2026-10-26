@@ -1,70 +1,49 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
-<view class="page task-page {{glassTheme ? 'glass-theme' : ''}}">
-  <view class="hint" wx:if="{{loading}}">正在加载…</view>
+<view class="page task-page">
+  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#52645b" />正在加载任务</view>
   <view wx:if="{{task}}">
-    <view class="card task-overview">
-      <view class="row"><view class="title">{{task.place_name}}</view><text class="badge {{task.status === 'open' ? 'active' : ''}}">{{task.statusText}}</text></view>
-      <view class="hint publisher">
-        <image wx:if="{{task.creatorAvatarSrc}}" class="publisher-avatar" src="{{task.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" />
-        <view wx:else class="publisher-avatar publisher-placeholder">头像</view>
-        <view>{{task.creator_name}} 发布 · {{task.visibility === 'directed' ? '好友定向' : '公开任务'}}</view>
-      </view>
-      <view class="hint">发布于 {{task.timeText}}</view>
-      <map class="map task-map" latitude="{{task.latitude}}" longitude="{{task.longitude}}" scale="17" markers="{{markers}}" />
-      <view class="location-row"><view class="hint">{{task.address}}</view><button class="toolbar-button glass-button" size="mini" bindtap="openLocation">查看地点</button></view>
-      <view class="rules-summary"><view class="progress-number">{{task.success_count}}<text> / {{task.max_success_count}} 人已打卡</text></view><view class="hint">半径 {{task.radius}} 米 · {{task.deadline ? task.deadlineText + ' 截止' : '不限时间'}}</view></view>
-      <button wx:if="{{canEdit}}" class="glass-button edit-task" size="mini" bindtap="editTask" disabled="{{phase === 'preparing' || phase === 'recording' || phase === 'submitting' || loading || managing}}">编辑任务</button>
-      <view class="toolbar management" wx:if="{{canManage}}">
-        <button wx:if="{{task.status === 'open'}}" size="mini" data-action="close" bindtap="manageTask" disabled="{{managing || phase === 'recording' || phase === 'preparing' || phase === 'submitting'}}">结束任务</button>
-        <button size="mini" data-action="delete" bindtap="manageTask" disabled="{{managing || phase === 'recording' || phase === 'preparing' || phase === 'submitting'}}">删除任务</button>
-      </view>
+    <view class="task-overview">
+      <view class="task-heading"><view class="page-title">{{task.place_name}}</view><text class="badge {{task.status === 'open' ? 'active' : ''}}">{{task.statusText}}</text></view>
+      <view class="publisher"><image wx:if="{{task.creatorAvatarSrc}}" class="publisher-avatar" src="{{task.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{task.creator_name}} 发布</view><text class="badge {{task.visibility === 'directed' ? 'info' : ''}}">{{task.visibility === 'directed' ? '好友定向' : '公开任务'}}</text></view>
+      <view class="meta published-time">发布于 {{task.timeText}}</view>
     </view>
-    <view class="invitation" wx:if="{{task.assignment_state === 'pending' && task.status === 'open'}}">
-      <view class="title">待接受的任务</view>
-      <view class="toolbar"><button size="mini" data-decision="rejected" bindtap="decideAssignment" disabled="{{managing}}">拒绝</button><button size="mini" type="primary" data-decision="accepted" bindtap="decideAssignment" disabled="{{managing}}">接受任务</button></view>
+    <view class="section invitation" wx:if="{{task.assignment_state === 'pending' && task.status === 'open'}}"><view class="section-heading"><view class="title">好友邀请你挑战</view><text class="badge pending">待接受</text></view><view class="decision-actions"><button data-decision="rejected" bindtap="decideAssignment" disabled="{{managing}}">拒绝</button><button class="button-primary" type="primary" data-decision="accepted" bindtap="decideAssignment" disabled="{{managing}}">接受任务</button></view></view>
+    <view class="section pending-upload" wx:if="{{pendingUpload}}"><view class="title">上次提交结果待确认</view><view class="recovery-actions"><button class="button-soft" bindtap="retryPending" loading="{{phase === 'submitting'}}" disabled="{{phase === 'submitting'}}">查询结果并重试</button><button class="button-link" size="mini" bindtap="discardPending" disabled="{{phase === 'submitting'}}">放弃重试</button></view></view>
+    <view class="section challenge-section" wx:if="{{task.canChallenge}}">
+      <view class="section-heading"><view class="title">说出打卡咒语</view><text class="badge active" wx:if="{{task.myCompleted}}">已成功 {{task.my_checkin_count}} 次</text></view>
+      <view class="spell">{{task.spell}}</view>
+      <view class="meta" wx:if="{{distanceText}}">{{distanceText}}</view>
+      <view class="meta" wx:if="{{isDevtools}}">语音打卡需要手机测试</view>
+      <view class="recording-status" wx:if="{{statusText}}" aria-role="status">{{statusText}}<text wx:if="{{phase === 'recording'}}"> · {{seconds}} 秒</text></view>
+      <button class="button-primary {{phase === 'recording' ? 'recording-button' : ''}}" type="primary" bindtap="action" loading="{{phase === 'preparing' || phase === 'submitting'}}" disabled="{{loading || managing || pendingUpload || phase === 'preparing' || phase === 'submitting'}}">{{phase === 'recording' ? '结束并打卡' : phase === 'submitting' ? '正在验证' : phase === 'preparing' ? '正在准备' : task.myCompleted ? '再次念咒打卡' : '开始念咒打卡'}}</button>
+      <view class="meta challenge-caption">{{task.allow_repeat ? '可重复成功 · 每次独立记录' : '每人成功一次'}}</view>
     </view>
-    <view class="hint success" wx:if="{{task.myCompleted}}">你已成功 {{task.my_checkin_count}} 次 · {{completedAt}}</view>
-    <view class="pending-upload" wx:if="{{pendingUpload}}">
-      <view class="hint">上次提交结果待确认</view>
-      <button bindtap="retryPending" loading="{{phase === 'submitting'}}" disabled="{{phase === 'submitting'}}">查询结果并重试</button>
-      <button size="mini" bindtap="discardPending" disabled="{{phase === 'submitting'}}">放弃重试</button>
-    </view>
-    <view class="card challenge-card" wx:if="{{task.canChallenge}}">
-      <view class="hint">到达地点，说出咒语</view><view class="spell">{{task.spell}}</view>
-      <view class="hint" wx:if="{{distanceText}}">{{distanceText}}</view>
-      <view class="hint" wx:if="{{isDevtools}}">语音打卡需要手机测试。</view>
-      <view class="recording-status" wx:if="{{statusText}}">{{statusText}}<text wx:if="{{phase === 'recording'}}"> · {{seconds}} 秒</text></view>
-      <button class="glass-button glass-primary" type="primary" bindtap="action" loading="{{phase === 'preparing' || phase === 'submitting'}}" disabled="{{loading || managing || pendingUpload || phase === 'preparing' || phase === 'submitting'}}">{{phase === 'recording' ? '结束并打卡' : phase === 'submitting' ? '正在验证' : phase === 'preparing' ? '正在准备' : task.myCompleted ? '再次念咒打卡' : '开始念咒打卡'}}</button>
-      <view class="hint challenge-caption">{{task.allow_repeat ? '允许重复成功 · 每次独立记录' : '每名玩家可成功一次'}}</view>
-    </view>
-    <view class="card result-card" wx:else>
+    <view class="section result-section" wx:else>
+      <icon wx:if="{{task.myCompleted}}" type="success" size="32" color="#087f5b" />
       <view class="title {{task.myCompleted ? 'success' : ''}}">{{task.status === 'deleted' ? '任务已删除' : task.myCompleted ? '你已打卡成功' : task.assignmentText || task.statusText}}</view>
-      <view wx:if="{{task.myCompleted}}" class="hint">{{completedAt}}</view>
+      <view class="meta" wx:if="{{task.myCompleted}}">累计 {{task.my_checkin_count}} 次 · {{completedAt}}</view>
       <view class="hint">{{task.status === 'open' ? task.visibility === 'directed' ? '接收者接受后可打卡' : '首次成功名额已满或本人已完成' : '打卡记录已保留'}}</view>
-      <view class="hint" wx:if="{{elapsedText}}">本次验证用时 {{elapsedText}}</view>
-      <view>咒语：{{task.spell}}</view>
+      <view class="meta" wx:if="{{elapsedText}}">本次验证用时 {{elapsedText}}</view>
+      <view class="saved-spell">咒语：{{task.spell}}</view>
     </view>
-    <view class="error" wx:if="{{error}}">{{error}}</view>
-    <view class="participants" wx:if="{{canManage && assignments.length}}">
-      <view class="title">任务参与者</view>
-      <view class="record" wx:for="{{assignments}}" wx:key="player_id"><view>{{item.nickname}}</view><view class="hint">{{item.stateText}} · 完成 {{item.checkin_count}} 次</view></view>
+    <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}</view>
+    <view class="section location-section">
+      <view class="section-heading"><view class="title">任务地点</view><button class="button-link" size="mini" bindtap="openLocation">查看地点</button></view>
+      <view class="meta location-address">{{task.address || task.place_name}}</view>
+      <map class="map task-map" latitude="{{task.latitude}}" longitude="{{task.longitude}}" scale="17" markers="{{markers}}" />
+      <view class="rules-summary"><view><view class="rule-value">{{task.success_count}} / {{task.max_success_count}}</view><view class="meta">首次成功人数</view></view><view><view class="rule-value">{{task.radius}} 米</view><view class="meta">打卡半径</view></view></view>
+      <view class="meta deadline-caption">{{task.deadline ? task.deadlineText + ' 截止' : '不限时间'}}</view>
     </view>
-    <view class="card">
-      <view class="section-heading"><view class="title">成功打卡记录</view><text class="hint">{{recordCount}} 条</text></view>
-      <view class="toolbar record-filters">
-        <button size="mini" class="glass-button {{recordScope === 'task' ? 'glass-primary' : ''}} toolbar-button" type="{{recordScope === 'task' ? 'primary' : 'default'}}" data-scope="task" bindtap="setRecordScope">本任务</button>
-        <button size="mini" class="glass-button {{recordScope === 'place' ? 'glass-primary' : ''}} toolbar-button" type="{{recordScope === 'place' ? 'primary' : 'default'}}" data-scope="place" bindtap="setRecordScope">同地点全部</button>
-        <button size="mini" class="glass-button {{recordScope === 'mine' ? 'glass-primary' : ''}} toolbar-button" data-scope="mine" bindtap="setRecordScope">我的历次</button>
-      </view>
-      <view class="hint" wx:if="{{recordsLoading}}">正在读取记录…</view>
-      <view class="hint" wx:if="{{!visibleRecords.length && !recordsLoading && !error}}">暂无可见的成功记录。</view>
-      <view class="record record-player" wx:for="{{visibleRecords}}" wx:key="id">
-        <image wx:if="{{item.avatarSrc}}" class="publisher-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="成功玩家头像" /><view wx:else class="publisher-avatar publisher-placeholder">头像</view>
-        <view><view>{{item.nickname}} · 第 {{item.ordinal}} 次</view><view class="hint">{{item.timeText}}<text wx:if="{{recordScope === 'place'}}"> · {{item.spell}}</text><text wx:if="{{item.deleted_at}}"> · 任务已删除</text></view></view>
-      </view>
+    <view class="section" wx:if="{{canManage}}"><view class="section-heading"><view class="title">任务管理</view><button wx:if="{{canEdit}}" class="button-link" size="mini" bindtap="editTask" disabled="{{phase === 'preparing' || phase === 'recording' || phase === 'submitting' || loading || managing}}">编辑任务</button></view><view class="management"><button wx:if="{{task.status === 'open'}}" size="mini" data-action="close" bindtap="manageTask" disabled="{{managing || phase === 'recording' || phase === 'preparing' || phase === 'submitting'}}">结束任务</button><button class="button-danger" size="mini" data-action="delete" bindtap="manageTask" disabled="{{managing || phase === 'recording' || phase === 'preparing' || phase === 'submitting'}}">删除任务</button></view></view>
+    <view class="section participants" wx:if="{{canManage && assignments.length}}"><view class="title">任务参与者</view><view class="record participant-row" wx:for="{{assignments}}" wx:key="player_id"><view class="participant-name">{{item.nickname}}</view><view><view class="meta">{{item.stateText}}</view><view class="meta">完成 {{item.checkin_count}} 次</view></view></view></view>
+    <view class="section history-section">
+      <view class="section-heading"><view class="title">成功记录</view><text class="meta">{{recordCount}} 条</text></view>
+      <view class="tabs record-filters"><button size="mini" class="tab {{recordScope === 'task' ? 'selected' : ''}}" data-scope="task" bindtap="setRecordScope">本任务</button><button size="mini" class="tab {{recordScope === 'place' ? 'selected' : ''}}" data-scope="place" bindtap="setRecordScope">同地点</button><button size="mini" class="tab {{recordScope === 'mine' ? 'selected' : ''}}" data-scope="mine" bindtap="setRecordScope">我的历次</button></view>
+      <view class="loading" wx:if="{{recordsLoading}}"><icon type="waiting" size="18" color="#52645b" />正在读取记录</view>
+      <view class="hint" wx:if="{{!visibleRecords.length && !recordsLoading && !error}}">暂无可见的成功记录</view>
+      <view class="record record-player" wx:for="{{visibleRecords}}" wx:key="id"><image wx:if="{{item.avatarSrc}}" class="publisher-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="成功玩家头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="record-info"><view class="record-heading"><text class="record-name">{{item.nickname}}</text><text class="ordinal">第 {{item.ordinal}} 次</text></view><view class="meta">{{item.timeText}}<text wx:if="{{recordScope === 'place'}}"> · {{item.spell}}</text><text wx:if="{{item.deleted_at}}"> · 任务已删除</text></view></view></view>
       <button wx:if="{{recordsMore}}" size="mini" bindtap="loadMoreRecords" loading="{{recordsLoading}}" disabled="{{recordsLoading}}">更多记录</button>
     </view>
   </view>
-  <view class="error" wx:if="{{error && !task}}">{{error}}</view>
-  <button class="glass-button" wx:if="{{!task && !loading}}" bindtap="loadTask">重新加载</button>
+  <view class="error" wx:if="{{error && !task}}" aria-role="alert">{{error}}</view><button wx:if="{{!task && !loading}}" bindtap="loadTask">重新加载</button>
 </view>
