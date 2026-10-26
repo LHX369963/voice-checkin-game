@@ -52,3 +52,28 @@ test('基础样式禁用装饰主题，主表单保留原生控件和提交互�
   for (const control of ['radio-group', 'radio', 'switch', 'slider', 'picker', 'input']) assert.ok(markup.includes('<' + control))
   assert.match(markup, /bindtap="publish"[^>]*disabled="\{\{[^}]*!serviceReady[^}]*!place[^}]*!spell/)
 })
+
+test('全部注册页面使用同一主题与固定字号，清除已移除主题调用', () => {
+  for (const page of pages) {
+    const markup = fs.readFileSync(path.join(root, page + '.wxml'), 'utf8')
+    const styles = fs.readFileSync(path.join(root, page + '.wxss'), 'utf8')
+    assert.doesNotMatch(markup + styles, /glassTheme|glass-theme|glass-button|bd-card|bd-button|backdrop-filter|gradient/)
+    assert.doesNotMatch(styles, /font-size:\s*[^;}]*(?:rpx|vw)|letter-spacing:\s*-/)
+  }
+  const api = fs.readFileSync(path.join(root, 'utils/api.js'), 'utf8')
+  assert.doesNotMatch(api, /isGlassTheme|setGlassTheme|THEME_KEY/)
+})
+
+test('原生导航和页面引用的本地图标存在且可解码为有尺寸的 PNG', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'))
+  const assets = new Set(app.tabBar.list.flatMap(item => [item.iconPath, item.selectedIconPath]))
+  for (const page of pages) {
+    const markup = fs.readFileSync(path.join(root, page + '.wxml'), 'utf8')
+    for (const match of markup.matchAll(/src="(\/assets\/[^"{}]+)"/g)) assets.add(match[1].slice(1))
+  }
+  for (const asset of assets) {
+    const image = fs.readFileSync(path.join(root, asset))
+    assert.equal(image.subarray(1, 4).toString(), 'PNG', asset)
+    assert.ok(image.readUInt32BE(16) > 0 && image.readUInt32BE(20) > 0, asset)
+  }
+})
