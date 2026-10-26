@@ -142,6 +142,7 @@ class V2Tests(unittest.TestCase):
             self.assertEqual(value['record']['ordinal'], index)
             self.assertEqual((value['task']['participant_count'], value['task']['checkin_count'], value['task']['my_checkin_count']), (1, index, index))
             self.assertEqual(value['task']['status'], 'active')
+            self.assertIs(value['task']['can_checkin'], True)
         self.assertEqual(self.success(task, 'alice', self.alice)[0].status_code, 409)
         for metric, score in (('completed_tasks', 1), ('checkins', 3)):
             ranking = self.client.get('/api/rankings?metric=' + metric, headers=self.header_for(self.bob)).json()
