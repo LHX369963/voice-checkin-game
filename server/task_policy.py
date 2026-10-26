@@ -25,8 +25,8 @@ def value(row, timestamp, avatar_url):
     full = task['participant_count'] >= task['participant_limit']
     eligible = task['visibility'] == 'public' or task['assignment_state'] == 'accepted'
     task.update(lifecycle=lifecycle, is_full=full, allow_repeat=bool(task['allow_repeat']),
-        can_checkin=lifecycle == 'active' and eligible and (
-            task['allow_repeat'] if task['my_checkin_count'] else not full),
+        can_checkin=bool(lifecycle == 'active' and eligible and (
+            task['allow_repeat'] if task['my_checkin_count'] else not full)),
         can_edit=task['viewer_id'] == task['creator_id'] and lifecycle == 'active'
             and task['checkin_count'] == 0 and task['response_count'] == 0,
         creator_avatar_url=avatar_url(task['creator_id'], task['creator_avatar_version']) if task['creator_avatar_version'] else '')
