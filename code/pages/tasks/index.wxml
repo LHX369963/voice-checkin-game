@@ -30,7 +30,8 @@
       <view wx:else class="publisher-avatar publisher-placeholder">头像</view>
       <view class="publisher-name">{{item.creator_name}} 发布</view><text class="success" wx:if="{{item.myCompleted}}">你已打卡</text>
     </view>
-    <view class="hint card-footer">{{item.status === 'open' ? (item.deadline ? item.deadlineText + ' 截止' : '不限时间') : item.statusText + ' · ' + item.completedTimeText}}</view>
+    <view class="hint card-footer">发布于 {{item.timeText}}</view>
+    <view class="hint">{{item.status === 'open' ? (item.deadline ? item.deadlineText + ' 截止' : '不限时间') : item.statusText + ' · ' + item.completedTimeText}}</view>
   </view>
   <view class="hint list-footer" wx:if="{{tasks.length && !loading}}">{{hasMore ? '继续上滑查看更多任务' : '已显示全部任务 · ' + totalCount + ' 项'}}</view>
 </view>

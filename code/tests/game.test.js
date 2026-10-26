@@ -135,6 +135,20 @@ test('原生页面路由、tabBar与基础验证设置入口完整', t => {
   assert.equal(calls.at(-1).options.url, '/pages/infrastructure/index')
 })
 
+test('任务发布时间与排行榜失败展示有明确语义', async t => {
+  const tasks = fs.readFileSync(path.join(__dirname, '../pages/tasks/index.wxml'), 'utf8')
+  assert.match(tasks, /发布于 \{\{item.timeText\}\}/)
+  const ranking = fs.readFileSync(path.join(__dirname, '../pages/rankings/index.wxml'), 'utf8')
+  assert.match(ranking, /wx:if="\{\{!loading && !error\}\}">\{\{totalCount\}\} 人上榜/)
+  const { wx, loadPage } = fixture(t)
+  const request = wx.request
+  wx.request = options => options.url.endsWith('/rankings')
+    ? options.success({ statusCode: 404, data: { detail: 'Not Found' } }) : request(options)
+  const page = loadPage('rankings')
+  await page.onShow()
+  assert.match(page.data.error, /排行服务尚未更新/)
+})
+
 test('排行入口、当前玩家排名和头像使用服务端统计', async t => {
   const { loadPage, wx, calls } = fixture(t)
   loadPage('profile').openRankings()
