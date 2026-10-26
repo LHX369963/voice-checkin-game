@@ -12,7 +12,7 @@ def ranking_rows(db, player_id, metric='checkins'):
             FROM players p JOIN checkins c ON c.player_id = p.id
             LEFT JOIN avatars a ON a.player_id = p.id GROUP BY p.id
         ), ranked AS (
-            SELECT *, ''' + score + ''' AS completed_count,
+            SELECT *, ''' + score + ''' AS score,
                 ROW_NUMBER() OVER (ORDER BY ''' + score + ''' DESC, id) AS rank,
                 COUNT(*) OVER () AS total_count FROM counts
         ) SELECT * FROM ranked WHERE rank <= ? OR id = ? ORDER BY rank

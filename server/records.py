@@ -13,5 +13,5 @@ def player_records(db, player_id, before=None, viewer_id=None):
     rows = db.execute('SELECT c.id, c.task_id, t.place_name, t.spell, c.created_at, c.ordinal, c.task_version, t.deleted_at'
         + base + ' AND (:before IS NULL OR c.id < :before) ORDER BY c.id DESC LIMIT :limit', params).fetchall()
     visible = rows[:PAGE_SIZE]
-    return {'completed_count': totals['checkin_count'], **dict(totals), 'visible_record_count': visible_total,
+    return {**dict(totals), 'visible_record_count': visible_total,
             'records': [dict(row) for row in visible], 'next_cursor': visible[-1]['id'] if len(rows) > PAGE_SIZE else None}

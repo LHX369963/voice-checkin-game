@@ -1,5 +1,5 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
-"""公开声控打卡游戏 API。
+"""声控打卡游戏 API。
 
 身份由微信 code2Session 的 OpenID 确定，玩家会话用于后续请求。
 发布阶段检查咒语内容安全；打卡阶段依次验证版本、位置、录音和咒语。
@@ -166,6 +166,10 @@ def optional_player(authorization: str | None = Header(default=None)):
     return current_player(authorization) if authorization else None
 
 
+def wire_records(records):
+    return {**records, 'completed_count': records['checkin_count']}
+
+
 class FriendInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     player_id: int = Field(gt=0, le=9007199254740991, strict=True)
@@ -231,7 +235,7 @@ def friend_profile(other_id: ResourceId, before: int | None = Query(default=None
             raise HTTPException(403, "成为好友后可查看打卡记录，关系可能已解除")
         friend = db.execute("""SELECT p.id, p.nickname, a.version FROM players p
             LEFT JOIN avatars a ON a.player_id = p.id WHERE p.id = ?""", (other_id,)).fetchone()
-        records = player_records(db, other_id, before, viewer_id=player['id'])
+        records = wire_records(player_records(db, other_id, before, viewer_id=player['id']))
     return {"id": friend["id"], "nickname": friend["nickname"],
             "avatar_url": avatar_url(other_id, friend["version"]) if friend["version"] else "",
             **records}
@@ -490,7 +494,7 @@ def me(before: int | None = Query(default=None, gt=0, le=9007199254740991), play
         db.execute("BEGIN")
         avatar = db.execute("SELECT version FROM avatars WHERE player_id = ?", (player["id"],)).fetchone()
         published = db.execute("SELECT COUNT(*) FROM tasks WHERE creator_id = ?", (player["id"],)).fetchone()[0]
-        records = player_records(db, player["id"], before)
+        records = wire_records(player_records(db, player["id"], before))
     return {**player, "avatar_url": avatar_url(player["id"], avatar["version"]) if avatar else "",
             "published_count": published, **records}
 
@@ -502,8 +506,8 @@ def rankings(metric: Literal['completed_tasks', 'checkins'] | None = None,
     with database() as db:
         rows = ranking_rows(db, player["id"], metric)
     values = [{"id": row["id"], "nickname": row["nickname"], "rank": row["rank"],
-               "completed_count": row["completed_count"],
-               **({'completed_task_count': row['completed_task_count'], 'checkin_count': row['checkin_count'], 'score': row['completed_count']} if protocol == 2 else {}),
+               "completed_count": row["checkin_count"],
+               **({'completed_task_count': row['completed_task_count'], 'checkin_count': row['checkin_count'], 'score': row['score']} if protocol == 2 else {}),
                "avatar_url": avatar_url(row["id"], row["version"]) if row["version"] else ""} for row in rows]
     return {"players": [value for value in values if value["rank"] <= RANK_LIMIT],
             "my_rank": next((value for value in values if value["id"] == player["id"]), None),
@@ -642,8 +646,9 @@ def edit_task(task_id: ResourceId, body: TaskUpdate, protocol=Depends(client_pro
     check_spell(body.spell, player['id'])
     with database() as db:
         db.execute('BEGIN IMMEDIATE')
-        current = task_policy.read(db, task_id, player['id'], now(), avatar_url)
-        task_management.edit(db, current, body, player['id'], now())
+        timestamp = now()
+        current = task_policy.read(db, task_id, player['id'], timestamp, avatar_url)
+        task_management.edit(db, current, body, player['id'], timestamp)
     return find_task(task_id, player['id'], protocol)
 
 
@@ -670,8 +675,9 @@ def decide_assignment(task_id: ResourceId, body: AssignmentDecision, protocol=De
     require_v2(protocol)
     with database() as db:
         db.execute('BEGIN IMMEDIATE')
-        task = task_policy.read(db, task_id, player['id'], now(), avatar_url)
-        assignment = assignments.decide(db, task, player['id'], body.decision, body.version, now())
+        timestamp = now()
+        task = task_policy.read(db, task_id, player['id'], timestamp, avatar_url)
+        assignment = assignments.decide(db, task, player['id'], body.decision, body.version, timestamp)
     return {'assignment': assignment, 'task': find_task(task_id, player['id'], protocol)}
 
 
@@ -680,8 +686,9 @@ def close_task(task_id: ResourceId, body: TaskVersion, protocol=Depends(client_p
     require_v2(protocol)
     with database() as db:
         db.execute('BEGIN IMMEDIATE')
-        task = task_policy.read(db, task_id, player['id'], now(), avatar_url)
-        task_management.finish(db, task, player['id'], body.version, now())
+        timestamp = now()
+        task = task_policy.read(db, task_id, player['id'], timestamp, avatar_url)
+        task_management.finish(db, task, player['id'], body.version, timestamp)
     return {'task': find_task(task_id, player['id'], protocol)}
 
 
@@ -691,8 +698,9 @@ def delete_task(task_id: ResourceId, version: int = Query(ge=1, le=9007199254740
     require_v2(protocol)
     with database() as db:
         db.execute('BEGIN IMMEDIATE')
-        task = task_policy.read(db, task_id, player['id'], now(), avatar_url)
-        task_management.finish(db, task, player['id'], version, now(), delete=True)
+        timestamp = now()
+        task = task_policy.read(db, task_id, player['id'], timestamp, avatar_url)
+        task_management.finish(db, task, player['id'], version, timestamp, delete=True)
     return {'task': find_task(task_id, player['id'], protocol)}
 
 
@@ -725,9 +733,10 @@ def complete_task(task, player, transcript, reason, request_id=None):
         previous = checkins.replay(db, player['id'], request_id, task['id'], task['version'])
         if previous:
             return previous
-        current = task_policy.read(db, task['id'], player['id'], now(), avatar_url)
+        timestamp = now()
+        current = task_policy.read(db, task['id'], player['id'], timestamp, avatar_url)
         task_policy.require_checkin(current, task['version'])
-        return checkins.complete(db, current, player, transcript, reason, now(), request_id)
+        return checkins.complete(db, current, player, transcript, reason, timestamp, request_id)
 
 
 def checkin_result(record, player_id, protocol):
