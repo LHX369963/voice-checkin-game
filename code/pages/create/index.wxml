@@ -36,7 +36,8 @@
     </view>
   </view>
   <view class="hint">{{visibility === 'directed' ? '接收者接受后可打卡' : '符合条件的玩家均可挑战'}} · {{allowRepeat ? '每次成功独立计入记录' : '每人成功一次'}}</view>
-  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <view class="error" wx:if="{{serviceError || error}}">{{serviceError || error}}</view>
+  <button class="glass-button" wx:if="{{!serviceReady && !checkingService}}" bindtap="checkService">重新检查服务</button>
   <button class="glass-button" wx:if="{{editing && !loaded && !loading}}" bindtap="loadTask">重新加载任务</button>
-  <button class="glass-button glass-primary" type="primary" bindtap="publish" loading="{{publishing}}" disabled="{{publishing || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : visibility === 'directed' ? '发布定向任务' : '发布公开任务'}}</button>
+  <button class="glass-button glass-primary" type="primary" bindtap="publish" loading="{{publishing || checkingService}}" disabled="{{publishing || checkingService || !serviceReady || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : visibility === 'directed' ? '发布定向任务' : '发布公开任务'}}</button>
 </view>

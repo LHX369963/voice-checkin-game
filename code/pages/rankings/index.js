@@ -14,13 +14,17 @@ Page({
   async loadRankings() {
     if (!this._visible || this._destroyed) return
     const request = ++this._load
+    const metric = this.data.metric
     this.setData({ loading: true, error: '' })
     try {
+      await api.requireCapabilities(['rankings'])
+      if (!this._visible || request !== this._load) return
       const player = await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
-      const result = await api.request('/rankings' + (this.data.metric === 'checkins' ? '?metric=checkins' : ''))
+      const result = await api.request('/rankings?metric=' + metric)
       if (!this._visible || request !== this._load) return
-      const view = item => ({ ...item, score: item.score === undefined ? item.completed_count : item.score, avatarSrc: item.avatar_url ? api.SERVICE_URL + item.avatar_url : '' })
+      api.validateRankings(result, metric)
+      const view = item => ({ ...item, avatarSrc: item.avatar_url ? api.SERVICE_URL + item.avatar_url : '' })
       this.setData({ players: result.players.map(view), myRank: result.my_rank ? view(result.my_rank) : null,
         playerId: player.id, totalCount: result.total_count, limit: result.limit })
     } catch (error) {

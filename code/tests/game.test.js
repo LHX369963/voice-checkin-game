@@ -7,6 +7,96 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
+test('旧版422字段错误转成单条中文提示并保留HTTP状态', async t => {
+  const detail = ['participant_limit', 'visibility', 'recipient_ids', 'allow_repeat'].map(field => ({
+    type: 'extra_forbidden', loc: ['body', field], msg: 'Extra inputs are not permitted' }))
+  const { api } = fixture(t, { wx: { request: options => options.success({ statusCode: 422, data: { detail } }) } })
+  await assert.rejects(api.request('/me'), error => error.statusCode === 422 && error.code === 'UPGRADE_REQUIRED'
+    && /服务器版本较旧/.test(error.message) && !/Extra inputs/.test(error.message))
+})
+
+test('服务升级后可重试，缺少定向能力仍不得向后端提交', async t => {
+  const { api, wx, loadPage, calls } = fixture(t)
+  let capabilities = []
+  const original = wx.request
+  wx.request = options => options.url.endsWith('/api/health') ? options.success({ statusCode: 200,
+    data: { ok: true, protocols: [1, 2], capabilities } }) : original(options)
+  const page = loadPage('create')
+  await page.onShow()
+  assert.equal(page.data.serviceReady, false)
+  capabilities = ['task_management']
+  await page.checkService()
+  assert.equal(page.data.serviceReady, true)
+  assert.equal(page.data.error, '')
+  await assert.rejects(api.request('/tasks', { method: 'POST', data: { visibility: 'directed' } }), /服务器版本较旧/)
+  assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'POST'), false)
+})
+
+test('排行榜拒绝旧口径和错误score，不将失败转换为空榜', async t => {
+  for (const change of [{ metric: undefined }, { metric: 'checkins' }, { score: 3 }]) {
+    const { wx, loadPage } = fixture(t)
+    const original = wx.request
+    const row = { id: 1, rank: 1, completed_task_count: 1, checkin_count: 3, score: 1, ...('score' in change ? change : {}) }
+    const result = { players: [row], my_rank: row, total_count: 1, limit: 50, metric: 'completed_tasks', ...('metric' in change ? change : {}) }
+    wx.request = options => options.url.includes('/api/rankings') ? options.success({ statusCode: 200, data: result }) : original(options)
+    const page = loadPage('rankings')
+    await page.onShow()
+    assert.match(page.data.error, /统计口径/)
+    assert.equal(page.data.players.length, 0)
+  }
+})
+
+test('集成地址限开发版本并隔离玩家与待确认记录存储', t => {
+  const local = 'http://127.0.0.1:18183'
+  for (const envVersion of ['develop', 'trial', 'release']) {
+    const { api, storage } = fixture(t, { wx: {
+      getAccountInfoSync: () => ({ miniProgram: { envVersion } }),
+      getStorageSync: key => key === 'game.integrationServiceUrl' ? local : undefined
+    } })
+    assert.equal(api.SERVICE_URL, envVersion === 'develop' ? local : 'https://spell.haarry.top')
+    api.savePlayer({ id: 1, token: 'local-test' })
+    assert.equal(storage.has(envVersion === 'develop' ? 'game.player@' + local : 'game.player'), true)
+  }
+  const { api } = fixture(t, { wx: { getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
+    getStorageSync: () => 'http://untrusted.example' } })
+  assert.equal(api.SERVICE_URL, 'https://spell.haarry.top')
+})
+
+test('旧服务阻止V2任务提交，公开与定向均保留完整配置', async t => {
+  for (const visibility of ['public', 'directed']) {
+    const { wx, loadPage, calls } = fixture(t)
+    const original = wx.request
+    wx.request = options => options.url.endsWith('/api/health')
+      ? options.success({ statusCode: 200, data: { ok: true, completion_rule: 'success_limit' } }) : original(options)
+    const page = loadPage('create')
+    page.setData({ place: { name: '地点', address: '', latitude: 0, longitude: 0 }, spell: '芝麻开门', visibility,
+      recipients: visibility === 'directed' ? [{ id: 2, nickname: '好友' }] : [] })
+    await page.onShow()
+    await page.publish()
+    assert.equal(calls.filter(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks')).length, 0)
+    assert.match(page.data.error, /服务器版本较旧/)
+    assert.equal(page.data.serviceReady, false)
+    assert.equal(page.data.visibility, visibility)
+  }
+})
+
+test('能力探测匿名合并并发请求，失败后重试重新读取', async t => {
+  const { api, wx } = fixture(t)
+  let pending
+  let count = 0
+  wx.request = options => { count += 1; pending = options }
+  const first = api.requireCapabilities(['task_management'])
+  const second = api.requireCapabilities(['rankings'])
+  assert.equal(count, 1)
+  assert.equal(pending.header.Authorization, undefined)
+  pending.success({ statusCode: 200, data: { ok: true, protocols: [1, 2], capabilities: ['task_management', 'rankings'] } })
+  await Promise.all([first, second])
+  const retry = api.requireCapabilities(['rankings'])
+  assert.equal(count, 2)
+  pending.fail({ errMsg: 'request:fail timeout' })
+  await assert.rejects(retry, /无法确认服务器版本/)
+})
+
 function fixture(t, overrides = {}) {
   // overrides 注入任务数据或延迟的微信回调，便于复现乱序响应、退出和中断场景。
   const calls = []
@@ -42,6 +132,11 @@ function fixture(t, overrides = {}) {
     request(options) {
       calls.push({ name: 'request', options })
       const route = options.url.split('/api')[1].split('?')[0]
+      if (route === '/health') {
+        options.success({ statusCode: 200, data: { ok: true, protocols: [1, 2],
+          capabilities: ['task_management', 'directed_tasks', 'repeat_checkins', 'idempotency', 'rankings'] } })
+        return
+      }
       if (route === '/tasks/' + task.id && options.method === 'PATCH') {
         task = { ...task, ...options.data, version: task.version + 1 }
         options.success({ statusCode: 200, data: task })
@@ -144,7 +239,7 @@ test('任务发布时间与排行榜失败展示有明确语义', async t => {
   assert.match(ranking, /wx:if="\{\{!loading && !error\}\}">\{\{totalCount\}\} 人上榜/)
   const { wx, loadPage } = fixture(t)
   const request = wx.request
-  wx.request = options => options.url.endsWith('/rankings')
+  wx.request = options => options.url.includes('/api/rankings')
     ? options.success({ statusCode: 404, data: { detail: 'Not Found' } }) : request(options)
   const page = loadPage('rankings')
   await page.onShow()
@@ -156,9 +251,9 @@ test('排行入口、当前玩家排名和头像使用服务端统计', async t 
   loadPage('profile').openRankings()
   assert.equal(calls.at(-1).options.url, '/pages/rankings/index')
   const request = wx.request
-  wx.request = options => options.url.endsWith('/rankings') ? options.success({ statusCode: 200, data: {
-    players: [{ id: 2, nickname: '朋友', rank: 1, completed_count: 5, avatar_url: '/api/players/2/avatar?version=2' }],
-    my_rank: { id: 1, nickname: '甲', rank: 55, completed_count: 1, avatar_url: '' }, total_count: 55, limit: 50
+  wx.request = options => options.url.includes('/api/rankings') ? options.success({ statusCode: 200, data: {
+    players: [{ id: 2, nickname: '朋友', rank: 1, completed_count: 5, completed_task_count: 4, checkin_count: 5, score: 4, avatar_url: '/api/players/2/avatar?version=2' }],
+    my_rank: { id: 1, nickname: '甲', rank: 55, completed_count: 1, completed_task_count: 1, checkin_count: 1, score: 1, avatar_url: '' }, total_count: 55, limit: 50, metric: 'completed_tasks'
   } }) : request(options)
   const page = loadPage('rankings')
   await page.onShow()
@@ -173,7 +268,7 @@ test('排行离开页面后失效旧响应，重返页面读取新结果', async
   let pending
   const { loadPage, wx } = fixture(t)
   const request = wx.request
-  wx.request = options => options.url.endsWith('/rankings') ? (pending = options) : request(options)
+  wx.request = options => options.url.includes('/api/rankings') ? (pending = options) : request(options)
   const page = loadPage('rankings')
   const first = page.onShow()
   await new Promise(done => setImmediate(done))
@@ -184,7 +279,7 @@ test('排行离开页面后失效旧响应，重返页面读取新结果', async
   assert.equal(page.data.myRank, null)
   const second = page.onShow()
   await new Promise(done => setImmediate(done))
-  pending.success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 0, limit: 50 } })
+  pending.success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 0, limit: 50, metric: 'completed_tasks' } })
   await second
   assert.equal(page.data.totalCount, 0)
   assert.equal(page.data.loading, false)
@@ -194,7 +289,7 @@ test('排行失败可重试，旧刷新不能覆盖新统计', async t => {
   const pending = []
   const { loadPage, wx } = fixture(t)
   const request = wx.request
-  wx.request = options => options.url.endsWith('/rankings') ? pending.push(options) : request(options)
+  wx.request = options => options.url.includes('/api/rankings') ? pending.push(options) : request(options)
   const page = loadPage('rankings')
   const failed = page.onShow()
   await new Promise(done => setImmediate(done))
@@ -206,7 +301,7 @@ test('排行失败可重试，旧刷新不能覆盖新统计', async t => {
   await new Promise(done => setImmediate(done))
   const current = page.onPullDownRefresh()
   await new Promise(done => setImmediate(done))
-  pending[2].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 3, limit: 50 } })
+  pending[2].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 3, limit: 50, metric: 'completed_tasks' } })
   await current
   pending[1].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 1, limit: 50 } })
   await old
@@ -1644,7 +1739,8 @@ test('排行切换双指标使旧请求失效，错误不展示过期榜单', as
   const current = page.setMetric({ currentTarget: { dataset: { metric: 'checkins' } } })
   await new Promise(done => setImmediate(done))
   assert.equal(pending[1].path, '/rankings?metric=checkins')
-  pending[1].resolve({ players: [{ id: 1, score: 3 }], my_rank: { id: 1, score: 3 }, total_count: 1, limit: 50 })
+  pending[1].resolve({ players: [{ id: 1, rank: 1, score: 3, completed_task_count: 1, checkin_count: 3 }],
+    my_rank: { id: 1, rank: 1, score: 3, completed_task_count: 1, checkin_count: 3 }, total_count: 1, limit: 50, metric: 'checkins' })
   await current
   pending[0].resolve({ players: [], my_rank: null, total_count: 0, limit: 50 })
   await old
