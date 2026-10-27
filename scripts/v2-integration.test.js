@@ -12,9 +12,10 @@ const root = path.resolve(__dirname, '..')
 const base = process.env.VOICE_CHECKIN_INTEGRATION_URL || 'http://127.0.0.1:18183'
 assert.match(base, /^http:\/\/127\.0\.0\.1:\d{1,5}$/)
 assert.ok(new URL(base).port > 0 && new URL(base).port <= 65535)
-const python = path.join(process.env.USERPROFILE, '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe')
+const python = process.env.VOICE_CHECKIN_PYTHON || 'python'
+const shell = process.env.VOICE_CHECKIN_POWERSHELL || (process.platform === 'win32' ? 'pwsh.exe' : 'pwsh')
 const pythonOptions = { cwd: path.join(root, 'server'), encoding: 'utf8', timeout: 20000,
-  env: { ...process.env, PYTHONPATH: path.join(root, 'work/test-dependencies'), PYTHONIOENCODING: 'utf-8',
+  env: { ...process.env, PYTHONIOENCODING: 'utf-8',
     GAME_DATABASE: 'file:integration-contract?mode=memory&cache=shared', WECHAT_APP_ID: '', WECHAT_APP_SECRET: '', SPEECH_URL: 'http://127.0.0.1:1' } }
 
 async function waitFor(check, label, timeout = 8000) {
@@ -371,9 +372,8 @@ print(json.dumps(results))
     const key = 'restart-' + task.id
     const original = await bob.api.upload(task.id, 'integration:success', position, 1, key)
     const previous = await status()
-    const shell = path.join(process.env.USERPROFILE, '.cache/codex-runtimes/codex-primary-runtime/dependencies/native/powershell/pwsh.exe')
     for (const action of ['stop', 'start']) execFileSync(shell, ['-NoProfile', '-File', path.join(__dirname, 'v2-integration.ps1'),
-      '-Action', action, '-Port', new URL(base).port], { encoding: 'utf8', timeout: 25000 })
+      '-Action', action, '-Port', new URL(base).port, '-Python', python], { encoding: 'utf8', timeout: 25000 })
     const current = await status()
     assert.notEqual(current.pid, previous.pid)
     assert.equal(current.database, previous.database)
