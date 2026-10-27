@@ -4,16 +4,10 @@
  * 页面负责展示和交互；服务器负责身份校验、任务状态和打卡结果。
  * AppSecret、微信 access_token 及模型配置均留在服务器，前端保存游戏会话。
  */
-const DEFAULT_SERVICE_URL = 'https://spell.haarry.top'
-function serviceUrl() {
-  if (typeof wx.getAccountInfoSync !== 'function' || wx.getAccountInfoSync().miniProgram.envVersion !== 'develop') return DEFAULT_SERVICE_URL
-  const value = wx.getStorageSync('game.integrationServiceUrl')
-  const local = typeof value === 'string' && value.match(/^http:\/\/127\.0\.0\.1:(\d{1,5})$/)
-  return (local && Number(local[1]) > 0 && Number(local[1]) <= 65535) || value === 'https://spell-v2-test.haarry.top' ? value : DEFAULT_SERVICE_URL
-}
-const SERVICE_URL = serviceUrl()
-const PLAYER_KEY = 'game.player' + (SERVICE_URL === DEFAULT_SERVICE_URL ? '' : '@' + SERVICE_URL)
-const CHECKIN_KEY = 'game.pendingCheckin' + (SERVICE_URL === DEFAULT_SERVICE_URL ? '' : '@' + SERVICE_URL)
+const { BUILD_TARGET, V1_URL, resolveService } = require('./service-config')
+const SERVICE_URL = resolveService(wx)
+const PLAYER_KEY = 'game.player' + (SERVICE_URL === V1_URL ? '' : '@' + SERVICE_URL)
+const CHECKIN_KEY = 'game.pendingCheckin' + (SERVICE_URL === V1_URL ? '' : '@' + SERVICE_URL)
 const { isCoordinate, positionAccuracy } = require('./location')
 // 一个运行周期共用登录 Promise，避免多个页面同时用不同 code 重复创建登录请求。
 let pendingPlayer
@@ -258,7 +252,7 @@ function formatTime(value) {
   const date = new Date(value)
   return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
 }
-module.exports = { SERVICE_URL, errorText, invoke, player, savePlayer, ensurePlayer, applyTheme,
+module.exports = { SERVICE_URL, BUILD_TARGET, errorText, invoke, player, savePlayer, ensurePlayer, applyTheme,
   requireCapabilities, validateRankings,
   newRequestId, pendingCheckin, saveCheckin, clearCheckin,
   request, authorize, location, chooseLocation, upload, uploadAvatar, taskView, recordView, formatTime,
