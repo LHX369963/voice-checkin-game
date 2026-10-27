@@ -56,6 +56,12 @@ def status():
     return result
 
 
+def ensure_port_available(port=18183):
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind(('127.0.0.1', port))
+
+
 def start():
     if sys.platform != 'linux' or ROOT == Path('/opt/voice-checkin-game') or ROOT.is_relative_to(Path('/opt/voice-checkin-game')):
         raise RuntimeError('Run this controller from an independent Linux V2 directory')
@@ -69,8 +75,7 @@ def start():
         raise RuntimeError('The data directory escapes the V2 deployment')
     if not ENV_FILE.is_file() or not os.access(ENV_FILE, os.R_OK):
         raise RuntimeError('The server credential file is unavailable to the launcher')
-    with socket.socket() as probe:
-        probe.bind(('127.0.0.1', 18183))
+    ensure_port_available()
     RUNTIME.mkdir(mode=0o700, exist_ok=True)
     DATABASE.parent.mkdir(mode=0o700, exist_ok=True)
     # The child shell loads server credentials; values never pass through this controller.
