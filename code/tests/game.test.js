@@ -53,13 +53,13 @@ test('集成地址限开发版本并隔离玩家与待确认记录存储', t => 
       getAccountInfoSync: () => ({ miniProgram: { envVersion } }),
       getStorageSync: key => key === 'game.integrationServiceUrl' ? local : undefined
     } })
-    assert.equal(api.SERVICE_URL, envVersion === 'develop' ? local : 'https://spell.haarry.top')
+    assert.equal(api.SERVICE_URL, envVersion === 'develop' ? local : 'https://spell-v2-test.haarry.top')
     api.savePlayer({ id: 1, token: 'local-test' })
-    assert.equal(storage.has(envVersion === 'develop' ? 'game.player@' + local : 'game.player'), true)
+    assert.equal(storage.has('game.player@' + api.SERVICE_URL), true)
   }
   const { api } = fixture(t, { wx: { getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
     getStorageSync: () => 'http://untrusted.example' } })
-  assert.equal(api.SERVICE_URL, 'https://spell.haarry.top')
+  assert.equal(api.SERVICE_URL, 'https://spell-v2-test.haarry.top')
 })
 
 test('旧服务阻止V2任务提交，公开与定向均保留完整配置', async t => {
@@ -1673,7 +1673,7 @@ test('录音断网后保留幂等键，重试恢复原结果并避免再次上�
   await page._submission
   assert.equal(page.data.pendingUpload, true)
   assert.equal(api.pendingCheckin(1).requestId, key)
-  assert.ok(storage.get('game.pendingCheckin'))
+  assert.ok(storage.get('game.pendingCheckin@' + api.SERVICE_URL))
   let uploaded = 0
   api.upload = async () => { uploaded++; throw new Error('unexpected upload') }
   api.request = async path => {
