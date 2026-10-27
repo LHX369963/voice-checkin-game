@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet('start', 'stop', 'status', 'test')][string]$Action = 'start',
-    [ValidateRange(1, 65535)][int]$Port = 18183
+    [ValidateRange(1, 65535)][int]$Port = 18183,
+    [ValidateNotNullOrEmpty()][string]$Python = 'python'
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -11,6 +12,10 @@ $baseUrl = "http://127.0.0.1:$Port"
 $databasePath = Join-Path $projectRoot 'work/v2-integration/game.sqlite'
 $logPath = Join-Path $projectRoot 'work/v2-integration/server.log'
 $entryPath = Join-Path $projectRoot 'server/local_integration.py'
+
+function Get-PythonPath {
+    return (Get-Command -Name $Python -CommandType Application -ErrorAction Stop).Source
+}
 
 function Get-LocalStatus {
     try { return Invoke-RestMethod -Uri "$baseUrl/integration/status" -NoProxy -TimeoutSec 1 }
@@ -37,17 +42,19 @@ function Assert-RouteReadiness {
 function Start-LocalService {
     $status = Get-LocalStatus
     if ($status) { Assert-LocalStatus $status; Assert-RouteReadiness; return $status }
-    $pythonPath = Join-Path $env:USERPROFILE '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe'
-    if (-not (Test-Path -LiteralPath $pythonPath)) { $pythonPath = (Get-Command python -ErrorAction Stop).Source }
-    $previousPythonPath = $env:PYTHONPATH
+    $pythonPath = Get-PythonPath
     $previousEncoding = $env:PYTHONIOENCODING
     try {
-        $env:PYTHONPATH = Join-Path $projectRoot 'work/test-dependencies'
         $env:PYTHONIOENCODING = 'utf-8'
-        $process = Start-Process -FilePath $pythonPath -ArgumentList @('-B', ('"' + $entryPath + '"'), '--port', $Port) `
-            -WorkingDirectory (Join-Path $projectRoot 'server') -WindowStyle Hidden -PassThru
+        $startOptions = @{
+            FilePath = $pythonPath
+            ArgumentList = @('-B', ('"' + $entryPath + '"'), '--port', $Port)
+            WorkingDirectory = Join-Path $projectRoot 'server'
+            PassThru = $true
+        }
+        if ($IsWindows) { $startOptions.WindowStyle = 'Hidden' }
+        $process = Start-Process @startOptions
     } finally {
-        $env:PYTHONPATH = $previousPythonPath
         $env:PYTHONIOENCODING = $previousEncoding
     }
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -97,14 +104,24 @@ switch ($Action) {
         throw 'Graceful shutdown did not finish; the verified service was not force-killed.'
     }
     'test' {
+        $pythonPath = Get-PythonPath
         $status = Start-LocalService
         $nodePath = (Get-Command node -ErrorAction SilentlyContinue).Source
         if (-not $nodePath) { $nodePath = Join-Path $env:ProgramFiles 'nodejs/node.exe' }
         $previousUrl = $env:VOICE_CHECKIN_INTEGRATION_URL
+        $previousPython = $env:VOICE_CHECKIN_PYTHON
+        $previousShell = $env:VOICE_CHECKIN_POWERSHELL
         try {
             $env:VOICE_CHECKIN_INTEGRATION_URL = $baseUrl
+            $env:VOICE_CHECKIN_PYTHON = $pythonPath
+            $shellName = if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' }
+            $env:VOICE_CHECKIN_POWERSHELL = Join-Path $PSHOME $shellName
             & $nodePath --test --test-reporter=tap (Join-Path $PSScriptRoot 'v2-integration.test.js')
             if ($LASTEXITCODE -ne 0) { throw 'HTTP integration tests failed.' }
-        } finally { $env:VOICE_CHECKIN_INTEGRATION_URL = $previousUrl }
+        } finally {
+            $env:VOICE_CHECKIN_INTEGRATION_URL = $previousUrl
+            $env:VOICE_CHECKIN_PYTHON = $previousPython
+            $env:VOICE_CHECKIN_POWERSHELL = $previousShell
+        }
     }
 }
