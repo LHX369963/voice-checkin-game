@@ -9,4 +9,7 @@ ingress:
   # 其余已定义的语音服务路径转给独立推理进程。
   - hostname: spell.haarry.top
     service: http://127.0.0.1:18181
+  - hostname: spell-v2-test.haarry.top
+    path: ^/api/.*$
+    service: http://127.0.0.1:18183
   - service: http_status:404
