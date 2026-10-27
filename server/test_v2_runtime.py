@@ -1,5 +1,7 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-27
 import os
+import importlib.util
+import socket
 import subprocess
 import sys
 import tempfile
@@ -87,6 +89,26 @@ else:
                                     capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse((root / 'data' / 'game.sqlite').exists())
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux listener lifecycle contract')
+    def test_restart_port_probe_accepts_time_wait_but_rejects_an_active_listener(self):
+        source = Path(__file__).parents[1] / 'scripts' / 'v2_service.py'
+        spec = importlib.util.spec_from_file_location('v2_controller', source)
+        controller = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(controller)
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(('127.0.0.1', 0))
+            port = listener.getsockname()[1]
+            listener.listen()
+            with self.assertRaises(OSError):
+                controller.ensure_port_available(port)
+            with socket.create_connection(('127.0.0.1', port)) as client:
+                peer, _ = listener.accept()
+                peer.shutdown(socket.SHUT_WR)
+                peer.close()
+                self.assertEqual(client.recv(1), b'')
+        controller.ensure_port_available(port)
 
 
 if __name__ == '__main__':
