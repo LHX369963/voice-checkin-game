@@ -14,7 +14,7 @@
   <view class="map-messages">
     <view class="error glass" wx:if="{{error}}">{{error}}<button class="glass-button" size="mini" bindtap="loadTasks">重试</button></view>
     <view class="hint glass" wx:if="{{loading}}">正在加载任务…</view>
-    <view class="error glass" wx:if="{{locationError}}">{{locationError}}</view>
+    <view class="error glass" wx:if="{{locationError}}">{{locationError}}<button wx:if="{{permissionScope}}" class="glass-button" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
   </view>
   <view class="map-sheet" wx:if="{{selected}}">
     <bd-card tone="{{glassTheme ? 'glass' : 'plain'}}" padding="compact">

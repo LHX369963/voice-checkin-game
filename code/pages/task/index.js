@@ -11,8 +11,13 @@ const presentation = require('../../utils/presentation')
 const { startRecorder, stopRecorder, statRecording } = require('../../utils/recorder')
 const { assessLocation } = require('../../utils/location')
 Page({
-  data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', phase: 'idle',
+  data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', permissionScope: '', phase: 'idle',
     statusText: '', seconds: 0, distanceText: '', success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false },
+  onPermissionSettings(event) {
+    if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
+      this.setData({ permissionScope: '', error: '' })
+    }
+  },
   onLoad(options) {
     this._taskId = Number(options.id)
     this._visible = true
@@ -48,7 +53,7 @@ Page({
   async loadTask() {
     // 详情刷新也使用请求代次，返回编辑页后可以安全读取新版本任务。
     const request = ++this._load
-    this.setData({ loading: true, error: this._stopError || '' })
+    this.setData({ loading: true, error: this._stopError || (this.data.permissionScope ? this.data.error : '') })
     try {
       await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
@@ -103,7 +108,7 @@ Page({
     // 每次开始念咒分配一个操作代次，后续 await 均验证它仍属于可见页面。
     const operation = ++this._operation
     const current = () => this._visible && !this._destroyed && operation === this._operation
-    this.setData({ phase: 'preparing', error: '', statusText: '正在定位' })
+    this.setData({ phase: 'preparing', error: '', permissionScope: '', statusText: '正在定位' })
     try {
       await api.ensurePlayer()
       if (!current()) return
@@ -123,7 +128,7 @@ Page({
         this._recorderHandlers, () => !this._destroyed)
     } catch (error) {
       this._discard = true
-      if (current()) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error) })
+      if (current()) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
     }
   },
   onRecordStart() {
@@ -153,7 +158,7 @@ Page({
   onRecordError(error) {
     this._stopError = ''
     this.clearTimer()
-    if (this._visible) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error) })
+    if (this._visible) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
   },
   onRecordInterruptionBegin() { this.interruptRecording() },
   onRecordPause() { this.interruptRecording() },
@@ -205,7 +210,7 @@ Page({
       // 名额用完、重复完成或任务变化时，刷新服务器状态后恢复对应界面。
       if (error.statusCode === 409) await this.loadTask()
       if (current()) this.setData({ phase: this.data.task.canChallenge ? 'idle' : 'completed',
-        statusText: '', error: api.errorText(error) })
+        statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
     }
   },
   editTask() {

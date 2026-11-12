@@ -7,9 +7,14 @@ const { sortTasksByDistance } = require('../../utils/location')
 
 Page({
   // data 是可渲染状态；_position、_selectedId、请求代次等内部状态放在页面实例上。
-  data: { loading: true, error: '', locationError: '', tasks: [], markers: [], selected: null, recommended: false,
+  data: { loading: true, error: '', permissionScope: '', locationError: '', tasks: [], markers: [], selected: null, recommended: false,
     latitude: 0, longitude: 0, hasCenter: false, hasLocation: false, locating: false },
   // 任务刷新和定位各用一个计数器，较早返回的请求不能覆盖新结果。
+  onPermissionSettings(event) {
+    if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
+      this.setData({ permissionScope: '', locationError: '' })
+    }
+  },
   onLoad() { this._visible = true; this._load = 0; this._locate = 0 },
   onShow() {
     theme.applyTheme(this)
@@ -54,7 +59,7 @@ Page({
   },
   async locate() {
     const request = ++this._locate
-    this.setData({ locating: true, locationError: '' })
+    this.setData({ locating: true, locationError: '', permissionScope: '' })
     try {
       const position = await api.location()
       if (!this._visible || request !== this._locate) return
@@ -68,7 +73,7 @@ Page({
       })
       this.applyTasks()
     } catch (error) {
-      if (this._visible && request === this._locate) this.setData({ locationError: api.errorText(error) })
+      if (this._visible && request === this._locate) this.setData({ locationError: api.errorText(error), permissionScope: error.permissionScope || '' })
     } finally {
       if (this._visible && request === this._locate) this.setData({ locating: false })
     }
