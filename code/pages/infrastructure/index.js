@@ -6,7 +6,7 @@
  * 录音与游戏共用 RecorderManager，播放器属于本页，卸载时必须销毁。
  */
 const { CHECKIN_RADIUS_METERS, isCoordinate, assessLocation } = require('../../utils/location')
-const { startRecorder, stopRecorder } = require('../../utils/recorder')
+const { startRecorder, stopRecorder, statRecording } = require('../../utils/recorder')
 const { applyTheme } = require('../../utils/theme')
 
 const TARGET_STORAGE_KEY = 'infrastructure.target'
@@ -27,20 +27,6 @@ function invoke(api, options = {}) {
 
 function errorText(error) {
   return error.errMsg || error.message || '操作失败，请重试'
-}
-
-function statRecording(filePath) {
-  // 原生录音 stop 回调返回临时路径，先检查文件已生成且非空。
-  return new Promise((resolve, reject) => {
-    wx.getFileSystemManager().stat({
-      path: filePath,
-      success: ({ stats }) => {
-        if (stats.isFile() && stats.size > 0) resolve(stats.size)
-        else reject(new Error('录音文件为空或不是音频文件路径，请重新录制'))
-      },
-      fail: reject
-    })
-  })
 }
 
 function aiResponse(result) {

@@ -8,7 +8,7 @@
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
-const { startRecorder, stopRecorder } = require('../../utils/recorder')
+const { startRecorder, stopRecorder, statRecording } = require('../../utils/recorder')
 const { assessLocation } = require('../../utils/location')
 Page({
   data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', phase: 'idle',
@@ -160,8 +160,7 @@ Page({
       // 文件存在性检查与最终定位并行；校验通过后才发起上传。
       const [location] = await Promise.all([
         this._positionAtStop || api.location().then(position => ({ position }), error => ({ error })),
-        new Promise((resolve, reject) => wx.getFileSystemManager().stat({ path: result.tempFilePath,
-          success: ({ stats }) => stats.isFile() && stats.size > 0 ? resolve() : reject(new Error('录音文件为空，请重录')), fail: reject }))
+        statRecording(result.tempFilePath)
       ])
       if (!current()) return
       if (location.error) throw location.error
