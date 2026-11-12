@@ -104,12 +104,15 @@ async function uploadAvatar(filePath) {
   const current = player()
   const result = await call('uploadFile', { url: SERVICE_URL + '/api/me/avatar', filePath, name: 'file',
     header: { Authorization: 'Bearer ' + current.token } }, current.token)
-  savePlayer({ ...player(), avatar_url: result.avatar_url })
+  const cached = player()
+  if (cached && cached.token === current.token) savePlayer({ ...cached, avatar_url: result.avatar_url })
   return result
 }
 async function updatePlayerProfile({ nickname }) {
+  const current = player()
   const result = await request('/me', { method: 'PATCH', data: { nickname } })
-  savePlayer({ ...player(), nickname: result.nickname })
+  const cached = player()
+  if (current && cached && cached.token === current.token) savePlayer({ ...cached, nickname: result.nickname })
   return result
 }
 module.exports = { SERVICE_URL, errorText, invoke, player, ensurePlayer,
