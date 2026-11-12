@@ -94,7 +94,9 @@ function fixture(t, overrides = {}) {
   let definition
   const apiModule = { exports: {} }
   const apiFile = path.join(__dirname, '../utils/api.js')
-  vm.runInNewContext(fs.readFileSync(apiFile, 'utf8'), { wx, module: apiModule, exports: apiModule.exports }, { filename: apiFile })
+  vm.runInNewContext(fs.readFileSync(apiFile, 'utf8'), {
+    wx, module: apiModule, exports: apiModule.exports, require: createRequire(apiFile)
+  }, { filename: apiFile })
   vm.runInNewContext(pageSource, {
     wx,
     require: name => name === '../../utils/api' ? apiModule.exports : createRequire(pageFile)(name),
@@ -147,7 +149,10 @@ test('判定边界为报告精度加 10 米，未知精度不能通过', () => {
   assert.equal(horizontal.allowedDistance, 40)
   assert.equal(assessLocation({ ...north(109), accuracy: 100 }, origin).status, 'inside')
   assert.equal(assessLocation({ ...north(111), accuracy: 100 }, origin).status, 'outside')
-  assert.equal(assessLocation({ ...origin, accuracy: 3, horizontalAccuracy: 0 }, origin).accuracy, 3)
+  for (const horizontalAccuracy of [undefined, 0, -1, NaN, Infinity]) {
+    assert.equal(assessLocation({ ...origin, accuracy: 3, horizontalAccuracy }, origin).accuracy, 3)
+    assert.equal(assessLocation({ ...origin, horizontalAccuracy }, origin).accuracy, null)
+  }
 })
 
 test('打开页面不会自动定位、录音、登录或访问语音服务', t => {

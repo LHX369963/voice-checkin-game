@@ -117,7 +117,8 @@ Page({
       this._submittedAt = null
       this.setData({ elapsedText: '' })
       // 16 kHz 单声道匹配转写输入，24 kbps MP3 降低上传体积，单段上限为 60 秒。
-      api.startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' })
+      api.startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' },
+        this._recorderHandlers, () => !this._destroyed)
     } catch (error) {
       api.releaseRecorder(this)
       if (current()) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error) })

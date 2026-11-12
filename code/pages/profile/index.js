@@ -18,7 +18,7 @@ Page({
       if (!this._visible || request !== this._load) return
       const player = await api.request('/me')
       if (!this._visible || request !== this._load) return
-      this.setData({ player, nickname: player.nickname, avatarSrc: player.avatar_url ? api.SERVICE_URL + player.avatar_url : '',
+      this.setData({ player, nickname: player.nickname, avatarSrc: api.avatarUrl(player.avatar_url),
         records: player.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) })) })
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
@@ -43,7 +43,7 @@ Page({
       api.savePlayer({ ...api.player(), ...result })
       if (!this._destroyed) {
         this.setData({ player: { ...this.data.player, avatar_url: result.avatar_url },
-          avatarSrc: api.SERVICE_URL + result.avatar_url })
+          avatarSrc: api.avatarUrl(result.avatar_url) })
         if (this._visible) wx.showToast({ title: '头像已保存', icon: 'success' })
       }
     } catch (error) {

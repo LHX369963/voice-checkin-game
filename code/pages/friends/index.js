@@ -22,7 +22,7 @@ Page({
       const result = await api.request('/players/search?q=' + encodeURIComponent(keyword))
       if (this._destroyed || generation !== this._search) return
       this.setData({ results: result.players.map(item => ({ ...item,
-        avatarSrc: item.avatar_url ? api.SERVICE_URL + item.avatar_url : '',
+        avatarSrc: api.avatarUrl(item.avatar_url),
         actionText: { friends: '已是好友', incoming: '请处理收到的申请', outgoing: '已发送申请', none: '添加' }[item.relationship] })),
       searched: true, hasMore: result.has_more })
     } catch (error) {
@@ -42,7 +42,7 @@ Page({
       if (this._destroyed || generation !== this._load) return
       const result = await api.request('/friends')
       if (this._destroyed || generation !== this._load) return
-      const view = items => items.map(item => ({ ...item, avatarSrc: item.avatar_url ? api.SERVICE_URL + item.avatar_url : '' }))
+      const view = items => items.map(item => ({ ...item, avatarSrc: api.avatarUrl(item.avatar_url) }))
       this.setData({ friends: view(result.friends), incoming: view(result.incoming), outgoing: view(result.outgoing) })
     } catch (error) {
       if (!this._destroyed && generation === this._load) this.setData({ error: api.errorText(error) })

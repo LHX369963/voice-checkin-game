@@ -387,7 +387,7 @@ Page({
         recordingInfo: '', fileStatus: '等待录音文件', audioStatus: '尚未加载新录音',
         playStatus: '等待新录音', playError: '', playSeconds: '0.0',
         rawTranscript: '', transcriptText: '', judgeResult: null, aiError: '', aiStatus: '新录音尚未上传' })
-      startRecorder(this, RECORD_OPTIONS)
+      startRecorder(this, RECORD_OPTIONS, this._recorderHandlers, () => !this._destroyed)
     } catch (error) {
       if (!this._destroyed && request === this._recordRequest) {
         this._captureActive = false

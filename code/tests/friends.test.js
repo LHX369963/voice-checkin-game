@@ -9,7 +9,7 @@ function fixture(request, pageFile = '../pages/friends/index.js') {
   let definition
   const calls = []
   const api = { applyTheme() {}, ensurePlayer: async () => ({ id: 1 }),
-    errorText: error => error.message, SERVICE_URL: 'https://test', formatTime: value => '时间:' + value,
+    errorText: error => error.message, avatarUrl: value => value ? 'https://test' + value : '', formatTime: value => '时间:' + value,
     invoke: async () => ({ confirm: true }),
     request: async (url, options) => {
       calls.push({ url, options })
