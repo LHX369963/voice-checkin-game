@@ -21,15 +21,15 @@ function savePlayer(value) { wx.setStorageSync(PLAYER_KEY, value) }
 /**
  * wx.request 的 HTTP 非 2xx 也进入 success，因此在这里统一检查状态码。
  * uploadFile 的 data 通常为 JSON 字符串；普通 request 通常已解析成对象。
- * 401 清除缓存，下次 ensurePlayer 将重新调用微信登录。
+ * 当前会话收到 401 时清除缓存，下次 ensurePlayer 将重新调用微信登录。
  */
-function response(result) {
+function response(result, token) {
   let body
   try { body = typeof result.data === 'string' ? JSON.parse(result.data) : result.data } catch (error) {
     throw new Error('服务返回无效内容（HTTP ' + result.statusCode + '）')
   }
   if (result.statusCode < 200 || result.statusCode >= 300) {
-    if (result.statusCode === 401) wx.removeStorageSync(PLAYER_KEY)
+    if (result.statusCode === 401 && token && player()?.token === token) wx.removeStorageSync(PLAYER_KEY)
     const detail = body && body.detail
     const error = new Error(typeof detail === 'string' ? detail
       : Array.isArray(detail) ? detail.map(item => item.msg).join('；') : '请求失败（HTTP ' + result.statusCode + '）')
@@ -39,10 +39,10 @@ function response(result) {
   return body
 }
 
-function call(name, options) {
+function call(name, options, token) {
   return new Promise((resolve, reject) => wx[name]({
     ...options,
-    success: result => { try { resolve(response(result)) } catch (error) { reject(error) } },
+    success: result => { try { resolve(response(result, token)) } catch (error) { reject(error) } },
     fail: reject
   }))
 }
@@ -50,7 +50,7 @@ function call(name, options) {
 function request(path, options = {}) {
   const current = path === '/login' ? null : player()
   return call('request', { url: SERVICE_URL + '/api' + path, ...options,
-    header: { 'content-type': 'application/json', ...(current ? { Authorization: 'Bearer ' + current.token } : {}) } })
+    header: { 'content-type': 'application/json', ...(current ? { Authorization: 'Bearer ' + current.token } : {}) } }, current && current.token)
 }
 /**
  * 缓存用于业务请求，首次进入当前运行周期仍向微信获取新的临时 code。
@@ -90,12 +90,12 @@ function upload(taskId, filePath, position, version) {
   return call('uploadFile', { url: SERVICE_URL + '/api/tasks/' + taskId + '/checkins', filePath, name: 'file',
     header: { Authorization: 'Bearer ' + current.token },
     formData: { version: String(version), latitude: String(position.latitude), longitude: String(position.longitude),
-      accuracy: String(locationAccuracy(position)) } })
+      accuracy: String(locationAccuracy(position)) } }, current.token)
 }
 async function uploadAvatar(filePath) {
   const current = player()
   const result = await call('uploadFile', { url: SERVICE_URL + '/api/me/avatar', filePath, name: 'file',
-    header: { Authorization: 'Bearer ' + current.token } })
+    header: { Authorization: 'Bearer ' + current.token } }, current.token)
   savePlayer({ ...player(), avatar_url: result.avatar_url })
   return result
 }

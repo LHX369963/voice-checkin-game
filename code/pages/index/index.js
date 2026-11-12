@@ -27,7 +27,7 @@ Page({
     try {
       const { tasks } = await api.request('/tasks')
       if (!this._visible || request !== this._load) return
-      this._tasks = tasks.map(presentation.taskView)
+      this._tasks = tasks
       this.applyTasks()
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
@@ -36,7 +36,7 @@ Page({
     }
   },
   applyTasks() {
-    const tasks = sortTasksByDistance(this._tasks || [], this._position)
+    const tasks = sortTasksByDistance((this._tasks || []).map(presentation.taskView), this._position)
     const nearest = tasks.find(task => task.canChallenge) || null
     // 手选优先，其后为最近待打卡任务，最后允许查看已结束任务或空列表。
     const selected = tasks.find(task => task.id === this._selectedId) || nearest || tasks[0] || null

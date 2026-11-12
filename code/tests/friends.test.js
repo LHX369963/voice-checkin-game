@@ -103,6 +103,39 @@ test('搜索列出同名玩家并区分关系，空输入不请求', async () =>
   assert.equal(page.data.hasMore, true)
 })
 
+test('刷新好友清除先前搜索关系和提示，保留搜索昵称', async () => {
+  const { page } = fixture(async url => url === '/friends'
+    ? { friends: [{ id: 2 }], incoming: [], outgoing: [] }
+    : { players: [{ id: 2, relationship: 'outgoing' }], has_more: true })
+  page.setData({ keyword: '小明' })
+  await page.searchPlayers()
+  assert.equal(page.data.results[0].relationship, 'outgoing')
+  await page.refresh()
+  assert.equal(page.data.friends[0].id, 2)
+  assert.equal(page.data.results.length, 0)
+  assert.equal(page.data.searched, false)
+  assert.equal(page.data.searching, false)
+  assert.equal(page.data.hasMore, false)
+  assert.equal(page.data.keyword, '小明')
+})
+
+test('刷新好友后先前搜索的延迟结果失效', async () => {
+  let resolveSearch
+  const { page } = fixture(url => url === '/friends'
+    ? { friends: [{ id: 2 }], incoming: [], outgoing: [] }
+    : new Promise(resolve => { resolveSearch = resolve }))
+  page.setData({ keyword: '小明' })
+  const pending = page.searchPlayers()
+  await new Promise(resolve => setImmediate(resolve))
+  await page.refresh()
+  resolveSearch({ players: [{ id: 2, relationship: 'none' }], has_more: true })
+  await pending
+  assert.equal(page.data.results.length, 0)
+  assert.equal(page.data.searched, false)
+  assert.equal(page.data.searching, false)
+  assert.equal(page.data.hasMore, false)
+})
+
 test('搜索接口未部署时明确提示后端更新，避免误认为没有玩家', async () => {
   const { page } = fixture(async () => { throw Object.assign(new Error('Not Found'), { statusCode: 404 }) })
   page.setData({ keyword: '小明' })
