@@ -27,7 +27,12 @@ Page({
     }
     this.setData({ isDevtools: wx.getDeviceInfo().platform === 'devtools' })
   },
-  onShow() { theme.applyTheme(this); this._visible = true; this.loadTask() },
+  onShow() {
+    theme.applyTheme(this)
+    this._visible = true
+    if (this._stopError) this.startTimer()
+    this.loadTask()
+  },
   onHide() {
     // 离开页面终止本次操作，录音停止回调可以到达，但该段录音会被丢弃。
     this._visible = false
@@ -35,14 +40,15 @@ Page({
     this._operation += 1
     this.clearTimer()
     this._discard = true
-    stopRecorder(this)
-    this.setData({ phase: this.data.task && !this.data.task.canChallenge ? 'completed' : 'idle', seconds: 0 })
+    if (this.requestRecordingStop()) {
+      this.setData({ phase: this.data.task && !this.data.task.canChallenge ? 'completed' : 'idle', seconds: 0 })
+    }
   },
   onUnload() { this.onHide(); this._destroyed = true },
   async loadTask() {
     // 详情刷新也使用请求代次，返回编辑页后可以安全读取新版本任务。
     const request = ++this._load
-    this.setData({ loading: true, error: '' })
+    this.setData({ loading: true, error: this._stopError || '' })
     try {
       await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
@@ -60,7 +66,7 @@ Page({
     const task = presentation.taskView(result.task)
     const player = api.player()
     const records = result.records.map(presentation.recordView)
-    this.setData({ task, records, phase: task.canChallenge ? 'idle' : 'completed', success: task.myCompleted,
+    this.setData({ task, records, phase: this._stopError ? 'recording' : task.canChallenge ? 'idle' : 'completed', success: task.myCompleted,
       completedAt: task.myCompletedAt,
       canEdit: !!(player && player.id === task.creator_id && task.status === 'open' && task.success_count === 0),
       visibleRecords: this.data.recordScope === 'place' ? records : records.filter(record => record.task_id === task.id),
@@ -87,7 +93,7 @@ Page({
       // 最终定位与录音编码同时开始，减少端到端等待。
       // 将失败包装成普通结果，避免录音 stop 回调到达前出现未处理的 Promise 拒绝。
       this._positionAtStop = api.location().then(position => ({ position }), error => ({ error }))
-      stopRecorder(this)
+      this.requestRecordingStop()
       return
     }
     if (this.data.phase !== 'idle' || this.data.loading || !this.data.task) return
@@ -122,22 +128,30 @@ Page({
   },
   onRecordStart() {
     // 以原生 onStart 为真正录音起点，按钮点击和系统开始采集之间可能存在延迟。
-    if (!this._visible || this._discard) { stopRecorder(this); return }
-    this.setData({ phase: 'recording', seconds: 0, statusText: '正在录音，请念出上方咒语' })
     this._started = Date.now()
+    if (!this._visible || this._discard) { this.requestRecordingStop(); return }
+    this.setData({ phase: 'recording', seconds: 0, statusText: '正在录音，请念出上方咒语' })
+    this.startTimer()
+  },
+  startTimer() {
     this.clearTimer()
     this._timer = setInterval(() => {
       if (this._visible) this.setData({ seconds: Math.floor((Date.now() - this._started) / 1000) })
     }, 1000)
   },
   onRecordStop(result) {
+    this._stopError = ''
     this.clearTimer()
-    if (this._discard || !this._visible) return
+    if (this._discard || !this._visible) {
+      if (this._visible) this.setData({ phase: this.data.task.canChallenge ? 'idle' : 'completed', statusText: '录音已中断，请重新开始' })
+      return
+    }
     // 达到录音时长上限自动停止时，从 stop 回调起计时；手动停止使用点击时间。
     if (this._submittedAt === null) this._submittedAt = Date.now()
     this._submission = this.submitRecording(result)
   },
   onRecordError(error) {
+    this._stopError = ''
     this.clearTimer()
     if (this._visible) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error) })
   },
@@ -147,8 +161,20 @@ Page({
     // 来电、系统打断或暂停使当前录音无效，不能把不完整录音自动用于打卡。
     this._discard = true
     this.clearTimer()
-    stopRecorder(this)
-    if (this._visible) this.setData({ phase: 'idle', statusText: '录音已中断，请重新开始' })
+    if (this.requestRecordingStop() && this._visible) this.setData({ phase: 'idle', statusText: '录音已中断，请重新开始' })
+  },
+  requestRecordingStop() {
+    if (this._stopError) this.setData({ error: '' })
+    try {
+      stopRecorder(this)
+      this._stopError = ''
+      return true
+    } catch (error) {
+      this._stopError = api.errorText(error)
+      this.setData({ phase: 'recording', statusText: '停止录音失败，请再次停止', error: this._stopError })
+      if (this._visible) this.startTimer()
+      return false
+    }
   },
   clearTimer() { clearInterval(this._timer); this._timer = null },
   async submitRecording(result) {

@@ -535,6 +535,55 @@ test('切后台后延迟到达的播放事件会再次停止音频', t => {
   assert.ok(calls.some(call => call.name === 'audio.stop'))
 })
 
+test('停止录音同步失败后保留归属，再次停止可生成录音文件', async t => {
+  const { page, recorder, loadPage, timers } = fixture(t)
+  await page.startRecording()
+  const stop = recorder.stop
+  recorder.stop = () => { throw new Error('stop failed') }
+  page.stopRecording()
+  assert.equal(page.data.recordState, 'recording')
+  assert.equal(page._captureActive, true)
+  assert.match(page.data.recordError, /stop failed/)
+  assert.equal(timers.size, 1)
+  const next = loadPage()
+  await next.startRecording()
+  assert.match(next.data.recordError, /正在停止/)
+  recorder.stop = stop
+  page.stopRecording()
+  await page._recordingCheck
+  assert.equal(page.data.hasRecording, true)
+  assert.equal(timers.size, 0)
+})
+
+test('离页停止录音同步失败后继续停止播放、取消请求及销毁播放器', async t => {
+  const { page, recorder, calls, timers } = fixture(t)
+  await page.startRecording()
+  const stop = recorder.stop
+  recorder.stop = () => { throw new Error('stop failed') }
+  let aborted = false
+  page._aiTask = { abort() { aborted = true } }
+  page.setData({ playState: 'playing' })
+  page.onHide()
+  assert.equal(page.data.recordState, 'recording')
+  assert.equal(aborted, true)
+  assert.equal(calls.some(call => call.name === 'audio.stop'), true)
+  assert.equal(timers.size, 0)
+  page.onShow()
+  recorder.stop = stop
+  page.stopRecording()
+  await page._recordingCheck
+  assert.equal(page.data.recordState, 'idle')
+  assert.equal(page.data.hasRecording, false)
+  await page.startRecording()
+  recorder.stop = () => { throw new Error('stop failed') }
+  page.onUnload()
+  assert.equal(page._destroyed, true)
+  assert.equal(calls.some(call => call.name === 'audio.destroy'), true)
+  assert.equal(timers.size, 0)
+  recorder.stop = stop
+  recorder.stop()
+})
+
 test('重复打开页面不重复注册录音监听，新页面可以录音', async t => {
   const { page, loadPage, recorder } = fixture(t)
   await page.startRecording()

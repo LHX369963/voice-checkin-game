@@ -376,6 +376,54 @@ test('未到达地点不启动录音或上传', async t => {
   assert.equal(calls.some(call => call.name === 'record.start' || call.name === 'uploadFile'), false)
 })
 
+test('停止录音同步失败后保留归属并可再次停止提交', async t => {
+  const { loadPage, recorder, timers } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  const stop = recorder.stop
+  recorder.stop = () => { throw new Error('stop failed') }
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+  assert.match(page.data.error, /stop failed/)
+  assert.equal(timers.size, 1)
+  const next = loadPage('task', { id: '1' })
+  await next.loadTask()
+  await next.action()
+  assert.match(next.data.error, /正在停止/)
+  recorder.stop = stop
+  await page.action()
+  await page._submission
+  assert.equal(page.data.phase, 'completed')
+  assert.equal(timers.size, 0)
+})
+
+test('离页停止录音同步失败后完成卸载，返回页面可重试停止', async t => {
+  const { loadPage, recorder, timers, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  const stop = recorder.stop
+  recorder.stop = () => { throw new Error('stop failed') }
+  page.onHide()
+  assert.equal(timers.size, 0)
+  page.onShow()
+  await page.loadTask()
+  assert.equal(page.data.phase, 'recording')
+  assert.match(page.data.error, /stop failed/)
+  recorder.stop = stop
+  await page.action()
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+  await page.action()
+  recorder.stop = () => { throw new Error('stop failed') }
+  page.onUnload()
+  assert.equal(page._destroyed, true)
+  assert.equal(timers.size, 0)
+  recorder.stop = stop
+  recorder.stop()
+})
+
 test('完成位置与录音流程，上传音频并显示服务器成功结果', async t => {
   const { loadPage, calls } = fixture(t)
   const page = loadPage('task', { id: '1' })
