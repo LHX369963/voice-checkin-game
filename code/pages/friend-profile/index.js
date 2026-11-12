@@ -1,9 +1,11 @@
 // AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-24
 const api = require('../../utils/api')
+const theme = require('../../utils/theme')
+const presentation = require('../../utils/presentation')
 Page({
   data: { profile: null, records: [], loading: false, error: '', hasMore: false },
   onLoad(options) { this._friendId = Number(options.id); this._generation = 0; this._visible = true },
-  onShow() { this._visible = true; api.applyTheme(this); return this.loadProfile() },
+  onShow() { this._visible = true; theme.applyTheme(this); return this.loadProfile() },
   onHide() {
     this._visible = false
     this._generation += 1
@@ -25,10 +27,10 @@ Page({
       if (!this._visible || generation !== this._generation) return
       const result = await api.request('/friends/' + this._friendId + '/profile' + (append ? '?before=' + this._cursor : ''))
       if (!this._visible || generation !== this._generation) return
-      const records = result.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) }))
+      const records = result.records.map(record => ({ ...record, timeText: presentation.formatTime(record.created_at) }))
       this._cursor = result.next_cursor
       this.setData({ profile: { nickname: result.nickname, completed_count: result.completed_count,
-        avatarSrc: api.avatarUrl(result.avatar_url) },
+        avatarSrc: presentation.avatarUrl(result.avatar_url) },
       records: append ? this.data.records.concat(records) : records, hasMore: result.next_cursor !== null })
     } catch (error) {
       if (!this._visible || generation !== this._generation) return

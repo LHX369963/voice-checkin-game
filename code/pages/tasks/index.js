@@ -1,13 +1,15 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 // 原生可滚动任务列表：服务端返回完整列表，客户端排序、筛选后按批次展示。
 const api = require('../../utils/api')
+const theme = require('../../utils/theme')
+const presentation = require('../../utils/presentation')
 const { sortTasksByDistance } = require('../../utils/location')
 const PAGE_SIZE = 20
 Page({
   data: { loading: false, error: '', locationError: '', locating: false, hasLocation: false,
     mode: 'public', tasks: [], allTasks: [], hasMore: false, totalCount: 0 },
   onLoad() { this._visible = true; this._load = 0; this._locate = 0; this._visibleCount = PAGE_SIZE },
-  onShow() { api.applyTheme(this); this._visible = true; return this.refresh() },
+  onShow() { theme.applyTheme(this); this._visible = true; return this.refresh() },
   onHide() { this._visible = false; this._load += 1; this._locate += 1; this.setData({ locating: false }) },
   onUnload() { this.onHide() },
   refresh() { return Promise.all([this.loadTasks(), this.locate()]) },
@@ -31,9 +33,9 @@ Page({
       const { tasks } = await api.request('/tasks')
       if (!this._visible || request !== this._load) return
       this.setData({ allTasks: tasks.map(task => {
-        const view = api.taskView(task)
-        return { ...view, timeText: api.formatTime(view.created_at),
-          completedTimeText: view.status !== 'open' ? api.formatTime(view.closed_at) : '' }
+        const view = presentation.taskView(task)
+        return { ...view, timeText: presentation.formatTime(view.created_at),
+          completedTimeText: view.status !== 'open' ? presentation.formatTime(view.closed_at) : '' }
       }) })
       this.applyFilter()
     } catch (error) {

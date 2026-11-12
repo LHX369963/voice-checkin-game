@@ -6,7 +6,8 @@
  * 录音与游戏共用 RecorderManager，播放器属于本页，卸载时必须销毁。
  */
 const { CHECKIN_RADIUS_METERS, isCoordinate, assessLocation } = require('../../utils/location')
-const { getRecorder, getRecorderOwner, startRecorder, releaseRecorder, applyTheme } = require('../../utils/api')
+const { startRecorder, stopRecorder } = require('../../utils/recorder')
+const { applyTheme } = require('../../utils/theme')
 
 const TARGET_STORAGE_KEY = 'infrastructure.target'
 // 基础验证保留较高码率用于听感检查；游戏打卡页面采用更小的上传码率。
@@ -116,14 +117,13 @@ Page({
       isDevtools: device.platform === 'devtools',
       environment: `${device.platform} · 基础库 ${base.SDKVersion}`
     })
-    this._recorder = getRecorder()
     this._audio = wx.createInnerAudioContext()
-    // 录音事件由 utils/api.js 按所属页面分发，避免重复注册全局监听。
+    // 录音事件由 utils/recorder.js 按所属页面分发，避免重复注册全局监听。
     this._recorderHandlers = {
       Start: () => {
         if (this._destroyed) return
         if (!this._visible || this._discardRecording) {
-          this._recorder.stop()
+          stopRecorder(this)
           return
         }
         this.setData({ recordState: 'recording', recordStatus: '正在录音，请说出测试咒语' })
@@ -378,7 +378,6 @@ Page({
     try {
       await this.authorize('scope.record')
       if (this._destroyed || !this._visible || request !== this._recordRequest) return
-      if (getRecorderOwner()) throw new Error('上一段录音正在停止，请稍后重试')
       this.stopPlayback()
       this._recordingPath = ''
       this._discardRecording = false
@@ -391,7 +390,7 @@ Page({
     } catch (error) {
       if (!this._destroyed && request === this._recordRequest) {
         this._captureActive = false
-        releaseRecorder(this)
+        this._discardRecording = true
         this.setData({ recordState: 'idle', recordStatus: '未能开始录音', recordError: errorText(error) })
       }
     } finally {
@@ -404,7 +403,7 @@ Page({
     if (!this._captureActive || this.data.recordState === 'stopping') return
     this.clearRecordTimer()
     this.setData({ recordState: 'stopping', recordStatus: '正在生成录音文件' })
-    this._recorder.stop()
+    stopRecorder(this)
   },
 
   interruptRecording() {
@@ -414,7 +413,7 @@ Page({
       this._discardRecording = true
       if (this.data.recordState === 'stopping') return
       this.setData({ recordState: 'stopping', hasRecording: false, recordStatus: '录音已中断，正在停止' })
-      this._recorder.stop()
+      stopRecorder(this)
     } else if (this.data.recordState === 'authorizing') {
       this.setData({ recordState: 'idle', recordStatus: '录音请求已取消，请重新开始' })
     }

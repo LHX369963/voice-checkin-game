@@ -1,4 +1,4 @@
-// 日志模板的完整日期格式化工具；游戏页面的简短时间展示由 utils/api.js 负责。
+// 日志模板的完整日期格式化工具；游戏页面的简短时间展示由 utils/presentation.js 负责。
 const formatTime = date => {
   const year = date.getFullYear()
   const month = date.getMonth() + 1

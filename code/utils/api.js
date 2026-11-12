@@ -1,49 +1,15 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 /**
- * 小程序公共边界：微信登录、游戏 HTTP 请求、隐私授权及全局录音管理。
+ * 微信登录、游戏 HTTP 请求、隐私授权及会话缓存。
  * 页面负责展示和交互；服务器负责身份校验、任务状态和打卡结果。
  * AppSecret、微信 access_token 及模型配置均留在服务器，前端保存游戏会话。
  */
 const SERVICE_URL = 'https://spell.haarry.top'
 const { locationAccuracy } = require('./location')
 const PLAYER_KEY = 'game.player'
-const THEME_KEY = 'game.glassTheme'
 // 一个运行周期共用登录 Promise，避免多个页面同时用不同 code 重复创建登录请求。
 let pendingPlayer
 let loggedIn = false
-let recorderManager
-let recorderSession
-
-/**
- * RecorderManager 是小程序级单例，监听器也在此统一注册。
- * 事件发给发起本次录音的页面，避免基础验证和游戏页收到彼此的录音。
- */
-function getRecorder() {
-  if (!recorderManager) {
-    recorderManager = wx.getRecorderManager()
-    // RecorderManager 无 off 接口，跨页面复用一组监听并按录音归属分发。
-    ;['Start', 'Stop', 'Error', 'InterruptionBegin', 'Pause'].forEach(event => {
-      recorderManager['on' + event](result => {
-        const session = recorderSession
-        // 先释放归属，再通知原页面，页面才能在停止回调后启动下一次录音。
-        if (event === 'Stop' || event === 'Error') recorderSession = null
-        if (session && session.canDispatch()) session.handlers[event](result)
-      })
-    })
-  }
-  return recorderManager
-}
-function getRecorderOwner() { return recorderSession ? recorderSession.owner : null }
-// 页面启动失败时按归属释放，防止清掉另一个页面持有的录音。
-function releaseRecorder(owner) { if (getRecorderOwner() === owner) recorderSession = null }
-// owner 为归属标识；handlers 提供 Start/Stop/Error/InterruptionBegin/Pause；canDispatch 判断页面是否可接收事件。
-function startRecorder(owner, options, handlers, canDispatch) {
-  if (recorderSession) throw new Error('上一段录音正在停止，请稍后重试')
-  const manager = getRecorder()
-  recorderSession = { owner, handlers, canDispatch }
-  try { manager.start(options) } catch (error) { releaseRecorder(owner); throw error }
-}
-
 function errorText(error) { return error.errMsg || error.message || '操作失败，请重试' }
 /** 将微信 success/fail 回调包装成 Promise；options 中的参数原样传给对应接口。 */
 function invoke(name, options = {}) {
@@ -51,19 +17,6 @@ function invoke(name, options = {}) {
 }
 function player() { return wx.getStorageSync(PLAYER_KEY) || null }
 function savePlayer(value) { wx.setStorageSync(PLAYER_KEY, value) }
-
-/** 外观偏好保存在当前设备，未设置时使用简洁样式；页面显示时同步读取。 */
-function isGlassTheme() { return wx.getStorageSync(THEME_KEY) === true }
-function applyTheme(page) {
-  const glassTheme = isGlassTheme()
-  page.setData({ glassTheme })
-  wx.setNavigationBarColor({ frontColor: '#000000', backgroundColor: glassTheme ? '#eff8f6' : '#ffffff' })
-  wx.setTabBarStyle({ backgroundColor: glassTheme ? '#f4faf8' : '#ffffff' })
-}
-function setGlassTheme(enabled, page) {
-  wx.setStorageSync(THEME_KEY, enabled)
-  applyTheme(page)
-}
 
 /**
  * wx.request 的 HTTP 非 2xx 也进入 success，因此在这里统一检查状态码。
@@ -139,34 +92,17 @@ function upload(taskId, filePath, position, version) {
     formData: { version: String(version), latitude: String(position.latitude), longitude: String(position.longitude),
       accuracy: String(locationAccuracy(position)) } })
 }
-function uploadAvatar(filePath) {
+async function uploadAvatar(filePath) {
   const current = player()
-  return call('uploadFile', { url: SERVICE_URL + '/api/me/avatar', filePath, name: 'file',
+  const result = await call('uploadFile', { url: SERVICE_URL + '/api/me/avatar', filePath, name: 'file',
     header: { Authorization: 'Bearer ' + current.token } })
+  savePlayer({ ...player(), avatar_url: result.avatar_url })
+  return result
 }
-/** 图片地址由服务器返回相对路径，统一拼接服务域名，保持各任务页面展示一致。 */
-function avatarUrl(path) { return path ? SERVICE_URL + path : '' }
-function taskView(task) {
-  // 个人成功与任务结束分别展示；截止时间到达后，页面也立即停止提供挑战入口。
-  const status = task.status === 'open' && task.deadline && Date.parse(task.deadline) <= Date.now() ? 'expired' : task.status
-  return { ...task, status, closed_at: task.closed_at || (status === 'expired' ? task.deadline : null),
-    creatorAvatarSrc: avatarUrl(task.creator_avatar_url),
-    statusText: status === 'open' ? '进行中' : status === 'expired' ? '已截止' : '已结束',
-    progressText: task.success_count + ' / ' + task.max_success_count + ' 人已打卡',
-    deadlineText: task.deadline ? formatTime(task.deadline) : '不限时间',
-    myCompleted: !!task.my_checkin_at,
-    myCompletedAt: task.my_checkin_at ? formatTime(task.my_checkin_at) : '',
-    canChallenge: status === 'open' && !task.my_checkin_at }
+async function updatePlayerProfile({ nickname }) {
+  const result = await request('/me', { method: 'PATCH', data: { nickname } })
+  savePlayer({ ...player(), nickname: result.nickname })
+  return result
 }
-function recordView(record) {
-  return { ...record, timeText: formatTime(record.created_at),
-    avatarSrc: avatarUrl(record.avatar_url) }
-}
-function formatTime(value) {
-  // 服务器保存带时区的 ISO 时间，Date 转为当前设备本地时间后展示。
-  const date = new Date(value)
-  return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
-}
-module.exports = { SERVICE_URL, errorText, invoke, player, savePlayer, ensurePlayer, isGlassTheme, applyTheme, setGlassTheme,
-  request, authorize, location, upload, uploadAvatar, avatarUrl, taskView, recordView, formatTime,
-  getRecorder, getRecorderOwner, startRecorder, releaseRecorder }
+module.exports = { SERVICE_URL, errorText, invoke, player, ensurePlayer,
+  request, authorize, location, upload, uploadAvatar, updatePlayerProfile }

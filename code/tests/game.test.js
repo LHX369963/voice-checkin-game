@@ -93,6 +93,9 @@ function fixture(t, overrides = {}) {
     return module.exports
   }
   const api = loadModule('../utils/api.js')
+  const recording = loadModule('../utils/recorder.js')
+  const presentation = loadModule('../utils/presentation.js')
+  const theme = loadModule('../utils/theme.js')
   const pages = []
   function loadPage(name, options = {}) {
     // 接收 Page 定义并提供最小 setData，实现页面代码与微信运行时的隔离。
@@ -119,7 +122,7 @@ function fixture(t, overrides = {}) {
   }
   // 每项测试结束调用页面卸载，及时释放计时器，避免影响后续测试。
   t.after(() => { for (const page of pages) if (page.onUnload && !page._destroyed) page.onUnload() })
-  return { wx, calls, storage, api, loadPage, recorder, emit, timers, listeners }
+  return { wx, calls, storage, api, recording, presentation, theme, loadPage, recorder, emit, timers, listeners }
 }
 
 test('原生页面路由、tabBar与基础验证设置入口完整', t => {
@@ -148,8 +151,8 @@ test('使用微信原生登录，同一运行周期并行请求复用登录结�
 })
 
 test('会话失效保留具体错误并清除本机身份', async t => {
-  const { api } = fixture(t, { wx: { request: options => options.success({ statusCode: 401, data: { detail: '身份失效' } }) } })
-  api.savePlayer({ id: 1, token: 'expired' })
+  const { api, storage } = fixture(t, { wx: { request: options => options.success({ statusCode: 401, data: { detail: '身份失效' } }) } })
+  storage.set('game.player', { id: 1, token: 'expired' })
   await assert.rejects(api.request('/me'), /身份失效/)
   assert.equal(api.player(), null)
 })
@@ -487,6 +490,8 @@ test('上传期间卸载，延迟响应不会更新已卸载页面', async t => 
 test('重复打开详情页不会重复注册录音监听', async t => {
   const { loadPage, listeners } = fixture(t)
   const first = loadPage('task', { id: '1' })
+  await first.loadTask()
+  await first.action()
   first.onUnload()
   const second = loadPage('task', { id: '1' })
   await second.loadTask()
@@ -494,10 +499,10 @@ test('重复打开详情页不会重复注册录音监听', async t => {
 })
 
 test('其他页面的录音停止回调到达前，游戏不能抢占或串用录音', async t => {
-  const { loadPage, api, recorder, emit, calls, listeners } = fixture(t)
+  const { loadPage, api, recorder, emit, calls, listeners, recording } = fixture(t)
   let stopped = 0
   const previous = {}
-  api.startRecorder(previous, {}, { Start() {}, Stop() { stopped += 1 } }, () => true)
+  recording.startRecorder(previous, {}, { Start() {}, Stop() { stopped += 1 } }, () => true)
   const stop = recorder.stop
   recorder.stop = () => {}
   recorder.stop()
@@ -505,7 +510,7 @@ test('其他页面的录音停止回调到达前，游戏不能抢占或串用�
   await page.loadTask()
   await page.action()
   assert.match(page.data.error, /上一段录音正在停止/)
-  assert.equal(api.getRecorderOwner(), previous)
+  assert.throws(() => recording.startRecorder({}, {}, {}, () => true), /上一段录音正在停止/)
   emit('Stop', { tempFilePath: 'wxfile://previous.mp3', duration: 2000 })
   assert.equal(stopped, 1)
   assert.equal(calls.some(call => call.name === 'uploadFile'), false)
@@ -594,13 +599,13 @@ test('首页、公开及个人任务列表、详情展示发布者头像', async
 })
 
 test('发布者未设置头像时保留任务资料并使用空图片地址', async t => {
-  const { loadPage, api } = fixture(t, { task: { creator_avatar_url: '' } })
+  const { loadPage, api, presentation } = fixture(t, { task: { creator_avatar_url: '' } })
   const home = loadPage('index')
   await home.loadTasks()
   assert.equal(home.data.selected.creatorAvatarSrc, '')
   assert.equal(home.data.selected.creator_name, '甲')
   const source = { id: 1, creator_avatar_url: '/api/players/1/avatar?version=1' }
-  const formatted = api.taskView(source)
+  const formatted = presentation.taskView(source)
   assert.notEqual(formatted, source)
   assert.equal(source.creatorAvatarSrc, undefined)
 })
@@ -1027,14 +1032,14 @@ test('待打卡按距离置顶，已结束按完成时间倒序，更新定位�
       closed_at: '2026-01-02T01:00:00Z', created_at: '2026-01-01T00:00:00Z' },
     { id: 1, creator_id: 1, status: 'open', latitude: 0.01, longitude: 0 }
   ]
-  const { loadPage, api } = fixture(t, { tasks, wx: {
+  const { loadPage, api, presentation } = fixture(t, { tasks, wx: {
     getLocation: options => options.success({ latitude, longitude: 0, accuracy: 5 })
   } })
   await api.ensurePlayer()
   const page = loadPage('tasks')
   await page.onShow()
   assert.deepEqual(Array.from(page.data.tasks, task => task.id), [1, 3, 2, 4])
-  assert.equal(page.data.tasks[2].completedTimeText, api.formatTime(tasks[2].closed_at))
+  assert.equal(page.data.tasks[2].completedTimeText, presentation.formatTime(tasks[2].closed_at))
   latitude = 1
   await page.locate()
   assert.deepEqual(Array.from(page.data.tasks, task => task.id), [3, 1, 2, 4])
@@ -1044,7 +1049,7 @@ test('待打卡按距离置顶，已结束按完成时间倒序，更新定位�
 
 test('任务响应到达时已过截止时间，列表同步显示截止状态和结束时间', async t => {
   const deadline = '2026-01-01T08:00:00+08:00'
-  const { loadPage, api } = fixture(t, { tasks: [
+  const { loadPage, api, presentation } = fixture(t, { tasks: [
     { id: 1, status: 'open', deadline, closed_at: null },
     { id: 2, status: 'open', deadline: null, closed_at: null }
   ] })
@@ -1054,7 +1059,7 @@ test('任务响应到达时已过截止时间，列表同步显示截止状态�
   assert.equal(expired.status, 'expired')
   assert.equal(expired.statusText, '已截止')
   assert.equal(expired.closed_at, deadline)
-  assert.equal(expired.completedTimeText, api.formatTime(deadline))
+  assert.equal(expired.completedTimeText, presentation.formatTime(deadline))
   assert.equal(page.data.tasks.find(task => task.id === 2).completedTimeText, '')
 })
 
@@ -1089,8 +1094,8 @@ test('分批展示先排完待打卡，再显示按完成时间倒序的已结�
 })
 
 test('微信登录请求提交临时凭证，不携带本机缓存会话', async t => {
-  const { api, calls } = fixture(t)
-  api.savePlayer({ id: 2, nickname: '缓存昵称', token: 'cached-token', identity_mode: 'wechat' })
+  const { api, calls, storage } = fixture(t)
+  storage.set('game.player', { id: 2, nickname: '缓存昵称', token: 'cached-token', identity_mode: 'wechat' })
   const player = await api.ensurePlayer()
   const login = calls.find(call => call.name === 'request' && call.options.url.endsWith('/login'))
   assert.equal(login.options.header.Authorization, undefined)
@@ -1099,8 +1104,8 @@ test('微信登录请求提交临时凭证，不携带本机缓存会话', async
 })
 
 test('微信登录失败后重试使用新的原生登录凭证', async t => {
-  const { api, calls, wx } = fixture(t, { wx: { login: options => options.fail({ errMsg: 'login:fail' }) } })
-  api.savePlayer({ id: 2, token: 'cached-token', identity_mode: 'wechat' })
+  const { api, calls, wx, storage } = fixture(t, { wx: { login: options => options.fail({ errMsg: 'login:fail' }) } })
+  storage.set('game.player', { id: 2, token: 'cached-token', identity_mode: 'wechat' })
   await assert.rejects(api.ensurePlayer(), error => error.errMsg === 'login:fail')
   assert.equal(api.player().token, 'cached-token')
   assert.equal(calls.some(call => call.name === 'request'), false)
@@ -1111,8 +1116,8 @@ test('微信登录失败后重试使用新的原生登录凭证', async t => {
 })
 
 test('缓存微信身份在新的运行周期也重新登录，原生空凭证不能发送到服务端', async t => {
-  const { api, calls, wx } = fixture(t, { wx: { login: options => options.success({}) } })
-  api.savePlayer({ id: 1, token: 'previous-token', identity_mode: 'wechat' })
+  const { api, calls, wx, storage } = fixture(t, { wx: { login: options => options.success({}) } })
+  storage.set('game.player', { id: 1, token: 'previous-token', identity_mode: 'wechat' })
   await assert.rejects(api.ensurePlayer(), /未获取到微信登录凭证/)
   assert.equal(calls.some(call => call.name === 'request'), false)
   wx.login = options => options.success({ code: 'fresh-native-code' })
@@ -1131,7 +1136,7 @@ test('我发布的通过微信登录建立身份后再展示本人任务', async
 })
 
 test('点击结束录音时并行定位，录音停止后复用该次新定位上传', async t => {
-  const { loadPage, recorder, emit, wx, calls } = fixture(t)
+  const { loadPage, recorder, emit, wx, calls, recording } = fixture(t)
   const page = loadPage('task', { id: '1' })
   await page.loadTask()
   await page.action()
@@ -1293,12 +1298,12 @@ test('首次使用默认简洁主题，设置页不发起登录或网络请求',
 })
 
 test('玻璃开关保存在本机，跨页及重新进入后同步，并可恢复简洁样式', async t => {
-  const { loadPage, api, calls } = fixture(t)
+  const { loadPage, api, calls, theme } = fixture(t)
   const settings = loadPage('settings')
   settings.onShow()
   settings.onThemeChange({ detail: { value: true } })
   assert.equal(settings.data.glassTheme, true)
-  assert.equal(api.isGlassTheme(), true)
+  assert.equal(theme.isGlassTheme(), true)
   const home = loadPage('index')
   await home.onShow()
   assert.equal(home.data.glassTheme, true)
@@ -1308,6 +1313,72 @@ test('玻璃开关保存在本机，跨页及重新进入后同步，并可恢�
   again.onThemeChange({ detail: { value: false } })
   await home.onShow()
   assert.equal(home.data.glassTheme, false)
-  assert.equal(api.isGlassTheme(), false)
+  assert.equal(theme.isGlassTheme(), false)
   assert.equal(calls.filter(call => call.name === 'setTabBarStyle').at(-1).options.backgroundColor, '#ffffff')
+})
+
+
+test('同页中断后连续重试等待原Stop，旧音频丢弃后再开启新录音', async t => {
+  const { loadPage, recorder, emit, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  const stop = recorder.stop
+  recorder.stop = () => calls.push({ name: 'delayed.stop' })
+  emit('InterruptionBegin')
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await page.action()
+    assert.match(page.data.error, /上一段录音正在停止/)
+    assert.equal(calls.filter(call => call.name === 'record.start').length, 1)
+  }
+  page.interruptRecording()
+  assert.equal(calls.filter(call => call.name === 'delayed.stop').length, 1)
+  emit('Stop', { tempFilePath: 'wxfile://discarded.mp3', duration: 2000 })
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+  recorder.stop = stop
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+  assert.equal(calls.filter(call => call.name === 'record.start').length, 2)
+})
+
+test('录音停止按发起者执行，开始失败释放占用，停止事件可启动下一段', t => {
+  const { recording, recorder, emit, calls } = fixture(t)
+  const first = {}, next = {}
+  const start = recorder.start
+  recorder.start = () => { throw new Error('启动失败') }
+  assert.throws(() => recording.startRecorder(first, {}, {}, () => true), /启动失败/)
+  recorder.start = start
+  let stopped = 0
+  const handlers = { Start() {}, Stop() {
+    stopped += 1
+    recording.startRecorder(next, {}, { Start() {}, Stop() {} }, () => true)
+  } }
+  recording.startRecorder(first, {}, handlers, () => true)
+  recording.stopRecorder(next)
+  assert.equal(calls.filter(call => call.name === 'record.stop').length, 0)
+  recording.stopRecorder(first)
+  assert.equal(stopped, 1)
+  assert.equal(calls.filter(call => call.name === 'record.start').length, 2)
+  emit('Stop', {})
+})
+
+test('昵称和头像更新各自保存资料字段并保留完整登录会话', async t => {
+  const { api, wx, storage } = fixture(t)
+  await api.ensurePlayer()
+  storage.set('game.player', { ...api.player(), avatar_url: '/before', extra: '保留资料' })
+  wx.request = options => {
+    assert.deepEqual(Object.keys(options.data), ['nickname'])
+    options.success({ statusCode: 200, data: { nickname: options.data.nickname, token: 'other', avatar_url: '/other' } })
+  }
+  await api.updatePlayerProfile({ nickname: '修改昵称', token: 'input-token' })
+  assert.equal(api.player().nickname, '修改昵称')
+  assert.equal(api.player().avatar_url, '/before')
+  assert.equal(api.player().token, 'test-player-token')
+  wx.uploadFile = options => options.success({ statusCode: 200,
+    data: JSON.stringify({ avatar_url: '/new', token: 'other', nickname: '其他昵称' }) })
+  await api.uploadAvatar('wxfile://avatar.jpg')
+  assert.equal(api.player().avatar_url, '/new')
+  assert.equal(api.player().nickname, '修改昵称')
+  assert.equal(api.player().token, 'test-player-token')
+  assert.equal(api.player().extra, '保留资料')
 })
