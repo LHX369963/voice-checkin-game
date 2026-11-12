@@ -192,6 +192,44 @@ for (const operation of ['request', 'upload', 'uploadAvatar']) {
   })
 }
 
+for (const operation of ['uploadAvatar', 'updatePlayerProfile']) {
+  for (const renew of [false, true]) {
+    test(operation + ' 延迟成功保留' + (renew ? '新登录资料' : '会话清空状态并允许重新登录'), async t => {
+      const pending = []
+      let logins = 0
+      const { api } = fixture(t, { wx: {
+        request(options) {
+          if (options.url.endsWith('/login')) options.success({ statusCode: 200,
+            data: { id: 1, token: 'token-' + ++logins, nickname: '当前昵称', avatar_url: '/current' } })
+          else pending.push(options)
+        },
+        uploadFile: options => pending.push(options)
+      } })
+      await api.ensurePlayer()
+      const delayed = operation === 'uploadAvatar' ? api.uploadAvatar('wxfile://avatar')
+        : api.updatePlayerProfile({ nickname: '旧昵称' })
+      const expired = api.request('/me')
+      pending[1].success({ statusCode: 401, data: { detail: '身份失效' } })
+      await assert.rejects(expired, /身份失效/)
+      assert.equal(api.player(), null)
+      if (renew) await api.ensurePlayer()
+      pending[0].success({ statusCode: 200, data: { nickname: '旧昵称', avatar_url: '/old' } })
+      await delayed
+      if (renew) {
+        assert.equal(api.player().token, 'token-2')
+        assert.equal(api.player().nickname, '当前昵称')
+        assert.equal(api.player().avatar_url, '/current')
+      } else {
+        assert.equal(api.player(), null)
+        const current = await api.ensurePlayer()
+        assert.equal(current.id, 1)
+        assert.equal(current.token, 'token-2')
+      }
+      assert.equal(logins, 2)
+    })
+  }
+}
+
 test('微信登录失败保留已有会话缓存', async t => {
   const { api, storage } = fixture(t, { wx: {
     request: options => options.success({ statusCode: 401, data: { detail: '登录凭证失效' } })
