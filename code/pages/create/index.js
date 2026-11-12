@@ -2,10 +2,10 @@
 // 发布和编辑共用一个页面；路由 id 表示编辑现有任务，未传入时创建公开任务。
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
-const { isCoordinate } = require('../../utils/location')
+const { CHECKIN_RADIUS_METERS, isCoordinate } = require('../../utils/location')
 Page({
   data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '',
-    editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: '10', moreSettings: false,
+    editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: String(CHECKIN_RADIUS_METERS), moreSettings: false,
     hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '' },
   onLoad(options = {}) {
     this._visible = true
@@ -47,7 +47,7 @@ Page({
       const deadline = task.deadline ? new Date(task.deadline) : null
       this.setData({ place: { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address },
         spell: task.spell, loaded: true, maxSuccessCount: String(task.max_success_count), radius: String(task.radius),
-        hasDeadline: !!deadline, moreSettings: task.radius !== 10 || !!deadline,
+        hasDeadline: !!deadline, moreSettings: task.radius !== CHECKIN_RADIUS_METERS || !!deadline,
         ...(deadline ? { deadlineDate: deadline.getFullYear() + '-' + String(deadline.getMonth() + 1).padStart(2, '0') + '-' + String(deadline.getDate()).padStart(2, '0'),
           deadlineTime: String(deadline.getHours()).padStart(2, '0') + ':' + String(deadline.getMinutes()).padStart(2, '0') } : {}),
         markers: [{ id: 1, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45 }] })
