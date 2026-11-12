@@ -58,6 +58,58 @@ class GameTests(unittest.TestCase):
         return self.client.post("/api/me/avatar", headers=header or self.header, data=data,
                                 files={"file": ("avatar.png", raw, "image/png")})
 
+    def test_rankings_require_identity_and_have_explicit_empty_state(self):
+        self.assertEqual(self.client.get('/api/rankings').status_code, 401)
+        response = self.client.get('/api/rankings', headers=self.header)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'players': [], 'my_rank': None, 'total_count': 0, 'limit': 50})
+
+    def test_rankings_use_success_counts_stable_ties_and_current_profiles(self):
+        with game.database() as db:
+            db.execute('UPDATE tasks SET participant_limit = 2 WHERE id = ?', (self.task['id'],))
+        with patch.object(game, 'verify_audio', return_value=('芝麻开门', '一致')):
+            self.assertEqual(self.checkin().status_code, 200)
+        result = self.client.get('/api/rankings', headers=self.header).json()
+        self.assertEqual([(row['id'], row['completed_count'], row['rank']) for row in result['players']],
+                         [(self.bob['id'], 1, 1)])
+        self.assertIsNone(result['my_rank'])
+        self.client.patch('/api/me', headers=self.bob_header, json={'nickname': '榜单新昵称'})
+        avatar = self.avatar(header=self.bob_header).json()['avatar_url']
+        with patch.object(game, 'verify_audio', return_value=('芝麻开门', '一致')):
+            self.assertEqual(self.checkin(self.header).status_code, 200)
+        result = self.client.get('/api/rankings', headers=self.bob_header).json()
+        self.assertEqual([row['id'] for row in result['players']], [self.alice['id'], self.bob['id']])
+        self.assertEqual(result['my_rank']['rank'], 2)
+        self.assertEqual(result['my_rank']['nickname'], '榜单新昵称')
+        self.assertEqual(result['my_rank']['avatar_url'], avatar)
+        self.assertNotIn('token', str(result))
+        self.assertNotIn('openid', str(result))
+        second = self.client.post('/api/tasks', headers=self.bob_header, json=self.body).json()
+        with patch.object(game, 'verify_audio', return_value=('芝麻开门', '一致')):
+            self.assertEqual(self.client.post(f"/api/tasks/{second['id']}/checkins", headers=self.bob_header,
+                data={'latitude': 0, 'longitude': 0, 'accuracy': 5, 'version': second['version']},
+                files={'file': ('recording.mp3', b'audio', 'audio/mpeg')}).status_code, 200)
+        result = self.client.get('/api/rankings', headers=self.bob_header).json()
+        self.assertEqual([(row['id'], row['completed_count']) for row in result['players']],
+                         [(self.bob['id'], 2), (self.alice['id'], 1)])
+
+    def test_rankings_bound_list_and_keep_personal_rank_outside_top_50(self):
+        with game.database() as db:
+            db.execute('UPDATE tasks SET participant_limit = 55, closed_at = ? WHERE id = ?', (game.now(), self.task['id']))
+            for index in range(55):
+                player_id = db.execute('INSERT INTO players(nickname, token, openid) VALUES (?, ?, ?)',
+                                       (f'玩家{index}', f'local-token-{index}', f'local-id-{index}')).lastrowid
+                db.execute("INSERT INTO task_assignments VALUES (?, ?, 'public', 'accepted', ?, ?)", (self.task['id'], player_id, game.now(), game.now()))
+                db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, ?, ?, ?)",
+                           (self.task['id'], player_id, '芝麻开门', '一致', game.now()))
+            last_player = db.execute('SELECT token FROM players WHERE id = ?', (player_id,)).fetchone()
+        result = self.client.get('/api/rankings', headers={'Authorization': 'Bearer ' + last_player['token']}).json()
+        self.assertEqual(len(result['players']), 50)
+        self.assertEqual(result['total_count'], 55)
+        self.assertEqual(result['my_rank']['rank'], 55)
+        self.assertEqual(result['my_rank']['completed_count'], 1)
+        self.assertEqual(result['players'][-1]['rank'], 50)
+
     def test_friend_request_accept_remove_and_restore_identity(self):
         path = '/api/friends/' + str(self.alice['id'])
         self.assertEqual(self.client.post('/api/friends', headers=self.header,
@@ -157,6 +209,7 @@ class GameTests(unittest.TestCase):
             for i in range(23):
                 task = db.execute('INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)',
                                   (self.alice['id'], '地点', '', '咒语', game.now())).lastrowid
+                db.execute("INSERT INTO task_assignments VALUES (?, ?, 'public', 'accepted', ?, ?)", (task, self.bob['id'], game.now(), game.now()))
                 db.execute('INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, ?, ?, ?)',
                            (task, self.bob['id'], '咒语', '匹配', game.now()))
         path = '/api/friends/' + str(self.bob['id']) + '/profile'
@@ -345,6 +398,18 @@ class GameTests(unittest.TestCase):
     def test_missing_task(self):
         self.assertEqual(self.client.get("/api/tasks/999").status_code, 404)
 
+    def test_invalid_resource_ids_are_rejected_before_database_access(self):
+        for value in ("0", "-1", str(2 ** 80)):
+            for path in (f"/api/tasks/{value}", f"/api/players/{value}/avatar", f"/api/friends/{value}/profile"):
+                with self.subTest(path=path):
+                    self.assertEqual(self.client.get(path, headers=self.header).status_code, 422)
+        for version in (True, 1.5, 2 ** 80):
+            self.assertEqual(self.edit(version=version).status_code, 422)
+
+    def test_excessive_content_length_is_bounded_before_integer_conversion(self):
+        response = self.client.post("/api/login", content=b"{}", headers={"content-length": "9" * 5000})
+        self.assertEqual(response.status_code, 413)
+
     def test_any_player_can_win_and_task_ends(self):
         with patch.object(game, "verify_audio", return_value=("纸马开门", "读音一致")) as verify:
             result = self.checkin()
@@ -403,6 +468,28 @@ class GameTests(unittest.TestCase):
         bob = self.client.get("/api/me", headers=self.bob_header).json()
         self.assertEqual(alice["published_count"], 1)
         self.assertEqual(bob["completed_count"], 1)
+
+    def test_my_record_pages_preserve_total_and_cursor_when_new_record_arrives(self):
+        with game.database() as db:
+            for index in range(23):
+                task_id = db.execute("""INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at)
+                    VALUES (?, ?, '', 0, 0, '芝麻开门', ?)""", (self.alice["id"], f"地点{index}", game.now())).lastrowid
+                db.execute("INSERT INTO task_assignments VALUES (?, ?, 'public', 'accepted', ?, ?)", (task_id, self.bob['id'], game.now(), game.now()))
+                db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, '私有转写', '一致', ?)",
+                           (task_id, self.bob["id"], game.now()))
+        first = self.client.get("/api/me", headers=self.bob_header).json()
+        self.assertEqual((len(first["records"]), first["completed_count"]), (20, 23))
+        game.complete_task(self.task, self.bob, "芝麻开门", "一致")
+        second = self.client.get("/api/me", headers=self.bob_header, params={"before": first["next_cursor"]}).json()
+        self.assertEqual((len(second["records"]), second["completed_count"]), (3, 24))
+        self.assertIsNone(second["next_cursor"])
+        ids = [record["id"] for record in first["records"] + second["records"]]
+        self.assertEqual(len(set(ids)), 23)
+        self.assertEqual(ids, sorted(ids, reverse=True))
+        self.assertEqual(self.client.get("/api/me", headers=self.header).json()["records"], [])
+        self.assertNotIn("transcript", str(first["records"]))
+        for before in (0, -1, 2 ** 80, "invalid"):
+            self.assertEqual(self.client.get("/api/me", headers=self.bob_header, params={"before": before}).status_code, 422)
 
     def test_records_include_other_tasks_at_same_place(self):
         other = self.client.post("/api/tasks", json={**self.body, "spell": "一路顺风"}, headers=self.header).json()
@@ -534,7 +621,8 @@ class GameTests(unittest.TestCase):
             self.assertEqual((task["success_count"], task["max_success_count"], task["radius"], task["status"]), (1, 1, 10, "completed"))
             with game.database() as db:
                 self.assertEqual(db.execute("SELECT transcript FROM checkins WHERE id = 1").fetchone()[0], "芝麻开门")
-                # 升级后的约束允许一个任务有多名不同玩家，重复玩家仍受数据库约束。
+                # 同一序号受唯一约束；重复成功通过新序号分配。
+                db.execute("INSERT INTO task_assignments VALUES (1, 1, 'public', 'accepted', ?, ?)", (game.now(), game.now()))
                 db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (1, 1, '芝麻开门', '一致', ?)", (game.now(),))
             with self.assertRaises(sqlite3.IntegrityError), game.database() as db:
                 db.execute("INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (1, 1, '芝麻开门', '一致', ?)", (game.now(),))
@@ -560,6 +648,49 @@ class GameTests(unittest.TestCase):
         with patch.object(game.httpx, "Client") as client:
             client.return_value.__enter__.return_value.post.side_effect = responses
             self.assertEqual(game.verify_audio(b"audio", "芝麻开门"), ("纸马开门", "音节一致"))
+
+    def test_upstream_audio_errors_keep_safe_actionable_status(self):
+        request = httpx.Request('POST', 'http://speech/v1/audio/transcriptions')
+        for upstream, expected in ((400, 400), (413, 413), (429, 503), (503, 503), (504, 504), (401, 502), (500, 502)):
+            with self.subTest(upstream=upstream), patch.object(game.httpx, 'Client') as client:
+                client.return_value.__enter__.return_value.post.return_value = httpx.Response(
+                    upstream, json={'detail': 'private-server-error'}, request=request)
+                with self.assertRaises(HTTPException) as error:
+                    game.verify_audio(b'audio', '芝麻开门')
+                self.assertEqual(error.exception.status_code, expected)
+                self.assertNotIn('private', error.exception.detail)
+
+    def test_malformed_speech_payload_never_creates_success(self):
+        request = httpx.Request("POST", "http://speech/test")
+        cases = [(payload, None, 502) for payload in (None, [], "text", {}, {"text": None}, {"text": 12})]
+        cases += [({"text": "芝麻开门"}, payload, 502) for payload in (None, [], True, "matched")]
+        cases += [({"text": "芝麻开门"}, {"match": True, "source": "exact", "reason": []}, 502),
+                  ({"text": "咒" * 501}, None, 400)]
+        for transcribed, judged, status in cases:
+            with self.subTest(transcribed=transcribed, judged=judged):
+                responses = [httpx.Response(200, json=transcribed, request=request),
+                             httpx.Response(200, json=judged, request=request)]
+                with patch.object(game.httpx, "Client") as client:
+                    client.return_value.__enter__.return_value.post.side_effect = responses
+                    response = self.checkin()
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(game.find_task(self.task["id"])["success_count"], 0)
+
+    def test_deadline_passing_during_moderation_cannot_create_task(self):
+        deadline = datetime.now(timezone.utc) + timedelta(hours=1)
+        with patch.object(game, "now", return_value=(deadline + timedelta(seconds=1)).isoformat()):
+            response = self.client.post("/api/tasks", headers=self.header,
+                                        json={**self.body, "deadline": deadline.isoformat()})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(len(self.client.get("/api/tasks").json()["tasks"]), 1)
+
+    def test_deadline_passing_during_moderation_cannot_replace_valid_task(self):
+        original = game.find_task(self.task["id"])
+        deadline = datetime.now(timezone.utc) + timedelta(hours=1)
+        with patch.object(game, "now", return_value=(deadline + timedelta(seconds=1)).isoformat()):
+            response = self.edit(spell="一路顺风", deadline=deadline.isoformat())
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(game.find_task(self.task["id"]), original)
 
     def edit(self, header=None, **changes):
         return self.client.patch("/api/tasks/" + str(self.task["id"]), headers=header or self.header,

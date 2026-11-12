@@ -6,31 +6,31 @@
 source 字段区分判定来源，游戏服务会拒绝诊断用编辑距离回退结果。
 """
 import json
+import math
 import os
 import unicodedata
-import subprocess
 from contextlib import asynccontextmanager
+from threading import Lock
 from time import perf_counter
 
 import numpy as np
 from pypinyin import lazy_pinyin
 
-import torch
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
-from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
-
-
-MAX_AUDIO_BYTES = 2 * 1024 * 1024
-MAX_AUDIO_SECONDS = 60
+from audio import MAX_AUDIO_BYTES, check_audio_tools, decode_audio
 
 
 STT_MODEL = os.getenv("STT_MODEL", "openai/whisper-small")
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "Qwen/Qwen2.5-3B-Instruct")
 FALLBACK_JUDGE_MODEL = os.getenv("FALLBACK_JUDGE_MODEL", "Qwen/Qwen2.5-0.5B-Instruct")
-# PyTorch 在 NVIDIA CUDA 与 AMD ROCm 上均通过 cuda 设备接口访问 GPU。
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-DTYPE = torch.float16 if DEVICE == "cuda" else torch.float32
+DEVICE = None
+DTYPE = None
+stt = None
+judge_tokenizer = None
+judge_model = None
+judge_loaded_name = None
+_inference_lock = Lock()
 # 数字按单个字符读音核对，如 123 对应“一二三”；此处没有把 123 改读为“一百二十三”。
 DIGIT_READINGS = str.maketrans("0123456789", "零一二三四五六七八九")
 
@@ -65,35 +65,38 @@ def spell_score(expected: str, spoken: str) -> float:
     return 1 - levenshtein(a, b) / max(len(a), len(b))
 
 
-print(f"Loading STT {STT_MODEL} on {DEVICE}", flush=True)
-# 模型常驻内存，避免每个请求重新加载权重；模型名和缓存位置由部署环境管理。
-stt = pipeline("automatic-speech-recognition", model=STT_MODEL, device=0 if DEVICE == "cuda" else -1, torch_dtype=DTYPE)
+def load_models():
+    """在启动阶段加载常驻模型；导入模块和测试请求处理时不加载权重。"""
+    global torch, DEVICE, DTYPE, stt, judge_tokenizer, judge_model, judge_loaded_name
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
 
-judge_tokenizer = None
-judge_model = None
-judge_loaded_name = None
-
-for candidate in (JUDGE_MODEL, FALLBACK_JUDGE_MODEL):
-    # 优先加载指定核对模型，必要时尝试较小候选；是否成功由健康接口报告。
-    try:
-        print(f"Loading judge {candidate} on {DEVICE}", flush=True)
-        tokenizer = AutoTokenizer.from_pretrained(candidate, trust_remote_code=True)
-        if tokenizer.pad_token is None and tokenizer.eos_token is not None:
-            tokenizer.pad_token = tokenizer.eos_token
-        model = AutoModelForCausalLM.from_pretrained(candidate, torch_dtype=DTYPE, low_cpu_mem_usage=True, trust_remote_code=True)
-        if DEVICE == "cuda":
-            model = model.to("cuda")
-        model.eval()
-        judge_tokenizer = tokenizer
-        judge_model = model
-        judge_loaded_name = candidate
-        break
-    except Exception as error:
-        print(f"Judge model load failed for {candidate}: {error}", flush=True)
+    # PyTorch 在 NVIDIA CUDA 与 AMD ROCm 上均通过 cuda 设备接口访问 GPU。
+    DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+    DTYPE = torch.float16 if DEVICE == "cuda" else torch.float32
+    print(f"Loading STT {STT_MODEL} on {DEVICE}", flush=True)
+    stt = pipeline("automatic-speech-recognition", model=STT_MODEL, device=0 if DEVICE == "cuda" else -1, torch_dtype=DTYPE)
+    judge_tokenizer = judge_model = judge_loaded_name = None
+    for candidate in (JUDGE_MODEL, FALLBACK_JUDGE_MODEL):
+        try:
+            print(f"Loading judge {candidate} on {DEVICE}", flush=True)
+            tokenizer = AutoTokenizer.from_pretrained(candidate, trust_remote_code=True)
+            if tokenizer.pad_token is None and tokenizer.eos_token is not None:
+                tokenizer.pad_token = tokenizer.eos_token
+            model = AutoModelForCausalLM.from_pretrained(candidate, torch_dtype=DTYPE, low_cpu_mem_usage=True, trust_remote_code=True)
+            if DEVICE == "cuda":
+                model = model.to("cuda")
+            model.eval()
+            judge_tokenizer, judge_model, judge_loaded_name = tokenizer, model, candidate
+            break
+        except Exception as error:
+            print(f"Judge model load failed for {candidate}: {error}", flush=True)
 
 @asynccontextmanager
 async def lifespan(app):
     """在开始服务前完成一次转写与核对推理，将设备初始化开销放到启动阶段。"""
+    check_audio_tools()
+    load_models()
     # 启动时完成 GPU 首次推理，减少首个打卡请求的等待。
     stt({"raw": np.zeros(16000, dtype=np.float32), "sampling_rate": 16000},
         generate_kwargs={"language": "zh", "task": "transcribe"}, return_timestamps=False)
@@ -111,7 +114,8 @@ async def limit_request_size(request: Request, call_next):
     length = request.headers.get("content-length", "0")
     if not length.isdecimal():
         return JSONResponse(status_code=400, content={"detail": "请求长度无效"})
-    if int(length) > MAX_AUDIO_BYTES:
+    significant = length.lstrip("0") or "0"
+    if len(significant) > len(str(MAX_AUDIO_BYTES)) or int(significant) > MAX_AUDIO_BYTES:
         return JSONResponse(status_code=413, content={"detail": "请求超过 2 MB 限制"})
     started = perf_counter()
     response = await call_next(request)
@@ -137,7 +141,7 @@ def fallback_judge(spell: str, transcript: str, reason: str | None = None):
 def health():
     """报告实际加载的模型与设备，不运行推理，也不代表某段录音已经通过验证。"""
     return {
-        "ok": True,
+        "ok": stt is not None,
         "device": DEVICE,
         "stt_model": STT_MODEL,
         "judge_model": judge_loaded_name,
@@ -145,35 +149,33 @@ def health():
 
 
 @app.post("/v1/audio/transcriptions")
-async def transcriptions(response: Response, file: UploadFile = File(...), model: str = Form(default="")):
+def transcriptions(response: Response, file: UploadFile = File(...), model: str = Form(default="")):
     """读取上传音频并转写为文本，model 字段为请求协议参数，实际模型由环境决定。"""
-    raw = await file.read(MAX_AUDIO_BYTES + 1)
-    if not raw:
-        raise HTTPException(status_code=400, detail="录音为空")
-    if len(raw) > MAX_AUDIO_BYTES:
-        raise HTTPException(status_code=413, detail="录音超过 2 MB 限制")
-    # FFmpeg 管道在内存中解码，限制处理前 60 秒，上传音频不持久保存。
+    raw = file.file.read(MAX_AUDIO_BYTES + 1)
     started = perf_counter()
-    decoded = subprocess.run(
-        ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", "pipe:0",
-         "-t", str(MAX_AUDIO_SECONDS), "-ar", "16000", "-ac", "1", "-f", "f32le", "pipe:1"],
-        input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15,
-    )
-    if decoded.returncode != 0 or not decoded.stdout:
-        raise HTTPException(status_code=400, detail="录音格式无法解码，请重新录制")
-    # FFmpeg 输出单声道 16 kHz 小端浮点样本，copy 得到可供推理独立持有的数组。
-    audio = np.frombuffer(decoded.stdout, dtype="<f4").copy()
+    audio = decode_audio(raw)
     decoded_at = perf_counter()
     # 超过 Whisper 单窗口长度的音频启用时间戳处理，短录音省去时间戳生成开销。
-    out = stt({"raw": audio, "sampling_rate": 16000},
-              generate_kwargs={"language": "zh", "task": "transcribe"}, return_timestamps=len(audio) > 30 * 16000)
+    try:
+        with _inference_lock:
+            out = stt({"raw": audio, "sampling_rate": 16000},
+                      generate_kwargs={"language": "zh", "task": "transcribe"}, return_timestamps=len(audio) > 30 * 16000)
+    except Exception:
+        raise HTTPException(status_code=503, detail="语音识别暂不可用，请稍后重试") from None
+    if not isinstance(out, dict) or not isinstance(out.get("text"), str):
+        raise HTTPException(status_code=502, detail="语音识别响应无效，请重试")
+    text = out["text"].strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="未识别到语音，请靠近麦克风重新录制")
+    if len(text) > 500:
+        raise HTTPException(status_code=400, detail="录音内容过长，请缩短后重新录制")
     response.headers["Server-Timing"] = f"decode;dur={(decoded_at - started) * 1000:.1f}, stt;dur={(perf_counter() - decoded_at) * 1000:.1f}"
-    return {"text": out.get("text", "").strip()}
+    return {"text": text}
 
 
 @app.post("/judge")
-async def judge_spell(spell: str = Form(..., min_length=1, max_length=20),
-                      transcript: str = Form(..., min_length=1, max_length=500)):
+def judge_spell(spell: str = Form(..., min_length=1, max_length=20),
+                transcript: str = Form(..., min_length=1, max_length=500)):
     """从低开销到模型推理逐级核对：规范文本一致 → 同序音节一致 → 小模型。
 
     音节快速核对忽略声调，要求整个序列一致；模型用于处理剩余的轻微识别差异。
@@ -181,6 +183,8 @@ async def judge_spell(spell: str = Form(..., min_length=1, max_length=20),
     """
     normalized_spell = normalize_spell(spell)
     normalized_transcript = normalize_spell(transcript)
+    if not normalized_spell or not normalized_transcript:
+        raise HTTPException(status_code=422, detail="咒语和转写须包含可朗读内容")
     phonetic_spell = " ".join(lazy_pinyin(normalized_spell.translate(DIGIT_READINGS)))
     phonetic_transcript = " ".join(lazy_pinyin(normalized_transcript.translate(DIGIT_READINGS)))
     # 完全一致的快速路径不占用核对模型推理，同音字误写可走后续 phonetic 路径。
@@ -205,7 +209,10 @@ async def judge_spell(spell: str = Form(..., min_length=1, max_length=20),
         return fallback_judge(spell, transcript)
 
     try:
-        score = model_judge(spell, transcript, phonetic_spell, phonetic_transcript)
+        with _inference_lock:
+            score = model_judge(spell, transcript, phonetic_spell, phonetic_transcript)
+        if isinstance(score, bool) or not math.isfinite(score) or not 0 <= score <= 1:
+            raise ValueError("模型判定分数无效")
         matched = score >= 0.5
         return {
             "match": matched,

@@ -1,0 +1,79 @@
+// AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-27
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+
+const root = path.resolve(__dirname, '..')
+const pages = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).pages
+const required = {
+  index: ['locate', 'createTask', 'showTasks', 'selectTask', 'openTask'],
+  tasks: ['setMode', 'toggleDeleted', 'onSearchInput', 'clearSearch', 'onStatusChange', 'onSortChange', 'openTask', 'createTask'],
+  create: ['choosePlace', 'onSpellInput', 'onVisibility', 'chooseRecipients', 'onCountInput', 'onRepeatSwitch', 'onRadiusInput', 'onRadiusSlide', 'onDeadlineSwitch', 'onDeadlineDate', 'onDeadlineTime', 'publish', 'checkService', 'loadTask'],
+  task: ['action', 'openLocation', 'editTask', 'manageTask', 'decideAssignment', 'retryPending', 'discardPending', 'setRecordScope', 'loadMoreRecords', 'loadTask'],
+  friends: ['searchPlayers', 'addFriend', 'decide', 'remove', 'openFriend', 'refresh'],
+  'friend-profile': ['loadProfile', 'openTask'],
+  recipients: ['onSelection', 'confirm', 'loadFriends'],
+  rankings: ['setMetric', 'loadRankings', 'openTasks'],
+  profile: ['openSettings', 'openFriends', 'openRankings', 'onChooseAvatar', 'editNickname', 'saveNickname', 'openTask', 'loadProfile'],
+  settings: ['openPermissions', 'openInfrastructure'],
+  infrastructure: ['chooseTarget', 'locate', 'startRecording', 'stopRecording', 'playRecording', 'stopPlayback', 'checkAiService', 'transcribeRecording', 'judgeTranscript', 'openSettings', 'openPrivacyContract']
+}
+
+for (const page of pages) test('模板事件与功能入口完整：' + page, () => {
+  const source = fs.readFileSync(path.join(root, page + '.js'), 'utf8')
+  const markup = fs.readFileSync(path.join(root, page + '.wxml'), 'utf8')
+  let definition
+  vm.runInNewContext(source, { Page: value => { definition = value }, require: () => ({}), wx: {} }, { filename: page })
+  const events = [...markup.matchAll(/(?:bind|catch):?[a-zA-Z]+="([a-zA-Z_$][\w$]*)"/g)].map(value => value[1])
+  for (const handler of events) assert.equal(typeof definition[handler], 'function', page + ': ' + handler)
+  for (const handler of required[page.split('/')[1]]) assert.ok(events.includes(handler), 'Missing entry: ' + handler)
+})
+
+test('主题文字和语义色在实际背景上具有可读对比度', () => {
+  const css = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
+  const colors = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[\da-f]{6})/gi)].map(value => [value[1], value[2]]))
+  const luminance = color => color.slice(1).match(/../g).map(value => parseInt(value, 16) / 255)
+    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
+  for (const [foreground, background] of [[colors.ink, colors.surface], [colors.muted, colors.surface],
+    [colors.muted, colors.canvas], [colors.surface, colors.brand], ['#076747', colors['brand-soft']],
+    [colors.danger, '#fff1f0'], [colors.warning, '#fff3d6'], [colors.info, '#eaf3fb']]) {
+    const values = [luminance(foreground), luminance(background)].sort((a, b) => a - b)
+    assert.ok((values[1] + 0.05) / (values[0] + 0.05) >= 4.5, foreground + ' on ' + background)
+  }
+})
+
+test('基础样式禁用装饰主题，主表单保留原生控件和提交互斥', () => {
+  const css = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
+  assert.doesNotMatch(css, /gradient|backdrop-filter|glass-theme|letter-spacing:\s*-/)
+  const markup = fs.readFileSync(path.join(root, 'pages/create/index.wxml'), 'utf8')
+  for (const control of ['radio-group', 'radio', 'switch', 'slider', 'picker', 'input']) assert.ok(markup.includes('<' + control))
+  assert.match(markup, /bindtap="publish"[^>]*disabled="\{\{[^}]*!serviceReady[^}]*!place[^}]*!spell/)
+})
+
+test('全部注册页面使用同一主题与固定字号，清除已移除主题调用', () => {
+  for (const page of pages) {
+    const markup = fs.readFileSync(path.join(root, page + '.wxml'), 'utf8')
+    const styles = fs.readFileSync(path.join(root, page + '.wxss'), 'utf8')
+    assert.doesNotMatch(markup + styles, /glassTheme|glass-theme|glass-button|bd-card|bd-button|backdrop-filter|gradient/)
+    assert.doesNotMatch(styles, /font-size:\s*[^;}]*(?:rpx|vw)|letter-spacing:\s*-/)
+  }
+  const api = fs.readFileSync(path.join(root, 'utils/api.js'), 'utf8')
+  assert.doesNotMatch(api, /isGlassTheme|setGlassTheme|THEME_KEY/)
+})
+
+test('原生导航和页面引用的本地图标存在且可解码为有尺寸的 PNG', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'))
+  const assets = new Set(app.tabBar.list.flatMap(item => [item.iconPath, item.selectedIconPath]))
+  for (const page of pages) {
+    const markup = fs.readFileSync(path.join(root, page + '.wxml'), 'utf8')
+    for (const match of markup.matchAll(/src="(\/assets\/[^"{}]+)"/g)) assets.add(match[1].slice(1))
+  }
+  for (const asset of assets) {
+    const image = fs.readFileSync(path.join(root, asset))
+    assert.equal(image.subarray(1, 4).toString(), 'PNG', asset)
+    assert.ok(image.readUInt32BE(16) > 0 && image.readUInt32BE(20) > 0, asset)
+  }
+})

@@ -1,8 +1,4 @@
 {
   "navigationBarTitleText": "BIT声控打卡",
-  "enablePullDownRefresh": true,
-  "usingComponents": {
-    "bd-card": "/vendor/aqua-ui/components/bd-card/bd-card",
-    "bd-button": "/vendor/aqua-ui/components/bd-button/bd-button"
-  }
+  "enablePullDownRefresh": true
 }

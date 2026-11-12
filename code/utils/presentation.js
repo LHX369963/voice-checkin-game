@@ -1,21 +1,26 @@
 // AI-created: company=OpenAI; model=gpt-6.1-sol; agent=Codex; date=2026-11-12
 const { SERVICE_URL } = require('./api')
-/** 图片地址由服务器返回相对路径，统一拼接服务域名，保持各任务页面展示一致。 */
 function avatarUrl(path) { return path ? SERVICE_URL + path : '' }
 function taskView(task) {
-  // 个人成功与任务结束分别展示；截止时间到达后，页面也立即停止提供挑战入口。
-  const status = task.status === 'open' && task.deadline && Date.parse(task.deadline) <= Date.now() ? 'expired' : task.status
-  return { ...task, status, closed_at: task.closed_at || (status === 'expired' ? task.deadline : null),
+  let status = ({ active: 'open', closed: 'completed' })[task.status] || task.status
+  if (status === 'open' && task.deadline && Date.parse(task.deadline) <= Date.now()) status = 'expired'
+  const closedAt = task.closed_at || (status === 'expired' ? task.deadline : null)
+  const count = task.participant_count === undefined ? task.success_count : task.participant_count
+  const limit = task.participant_limit === undefined ? task.max_success_count : task.participant_limit
+  const myCount = task.my_checkin_count === undefined ? (task.my_checkin_at ? 1 : 0) : task.my_checkin_count
+  return { ...task, status, closed_at: closedAt, success_count: count, max_success_count: limit, my_checkin_count: myCount,
+    is_full: count >= limit,
+    timeText: formatTime(task.created_at), completedTimeText: closedAt ? formatTime(closedAt) : '',
     creatorAvatarSrc: avatarUrl(task.creator_avatar_url),
-    statusText: status === 'open' ? '进行中' : status === 'expired' ? '已截止' : '已结束',
-    progressText: task.success_count + ' / ' + task.max_success_count + ' 人已打卡',
+    statusText: status === 'open' ? '进行中' : status === 'expired' ? '已截止' : status === 'deleted' ? '已删除' : '已结束',
+    assignmentText: ({ pending: '待接受', accepted: '已接受', rejected: '已拒绝', cancelled: '已取消' })[task.assignment_state] || '',
+    progressText: count + ' / ' + limit + ' 人已打卡',
     deadlineText: task.deadline ? formatTime(task.deadline) : '不限时间',
-    myCompleted: !!task.my_checkin_at,
-    myCompletedAt: task.my_checkin_at ? formatTime(task.my_checkin_at) : '',
-    canChallenge: status === 'open' && !task.my_checkin_at }
+    myCompleted: myCount > 0, myCompletedAt: task.my_checkin_at ? formatTime(task.my_checkin_at) : '',
+    canChallenge: status === 'open' && (typeof task.can_checkin === 'boolean' ? task.can_checkin : !task.my_checkin_at) }
 }
 function recordView(record) {
-  return { ...record, timeText: formatTime(record.created_at),
+  return { ...record, ordinal: record.ordinal || 1, timeText: formatTime(record.created_at),
     avatarSrc: avatarUrl(record.avatar_url) }
 }
 function formatTime(value) {
