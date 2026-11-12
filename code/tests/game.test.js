@@ -87,7 +87,7 @@ function fixture(t, overrides = {}) {
     if (cache.has(filename)) return cache.get(filename)
     const module = { exports: {} }
     cache.set(filename, module.exports)
-    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, wx,
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, wx, Date: overrides.Date || Date,
       require: name => loadModule(path.resolve(path.dirname(filename), name + '.js')) }, { filename })
     cache.set(filename, module.exports)
     return module.exports
@@ -102,7 +102,7 @@ function fixture(t, overrides = {}) {
     const filename = path.resolve(__dirname, '../pages/' + name + '/index.js')
     let definition = cache.get(filename)
     if (!definition) {
-      vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { wx,
+      vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { wx, Date: overrides.Date || Date,
         Page: value => { definition = value },
         require: name => loadModule(path.resolve(path.dirname(filename), name + '.js')),
         setInterval: callback => { timers.add(callback); return callback },
@@ -155,6 +155,50 @@ test('会话失效保留具体错误并清除本机身份', async t => {
   storage.set('game.player', { id: 1, token: 'expired' })
   await assert.rejects(api.request('/me'), /身份失效/)
   assert.equal(api.player(), null)
+})
+
+for (const operation of ['request', 'upload', 'uploadAvatar']) {
+  test(operation + ' 的旧会话响应保留新登录身份，当前会话失效时清除身份', async t => {
+    const pending = []
+    let logins = 0
+    const { api } = fixture(t, { wx: {
+      request(options) {
+        if (options.url.endsWith('/login')) options.success({ statusCode: 200,
+          data: { id: 1, token: 'token-' + ++logins } })
+        else pending.push(options)
+      },
+      uploadFile: options => pending.push(options)
+    } })
+    const run = () => operation === 'request' ? api.request('/me')
+      : operation === 'upload' ? api.upload(1, 'wxfile://audio', { latitude: 0, longitude: 0, accuracy: 5 }, 1)
+        : api.uploadAvatar('wxfile://avatar')
+    const reject = options => options.success({ statusCode: 401, data: { detail: '身份失效' } })
+    await api.ensurePlayer()
+    const first = api.request('/me')
+    const delayed = run()
+    assert.equal(pending[1].header.Authorization, 'Bearer token-1')
+    reject(pending[0])
+    await assert.rejects(first, /身份失效/)
+    await api.ensurePlayer()
+    assert.equal(api.player().token, 'token-2')
+    reject(pending[1])
+    await assert.rejects(delayed, /身份失效/)
+    assert.equal(api.player().token, 'token-2')
+    const current = run()
+    assert.equal(pending[2].header.Authorization, 'Bearer token-2')
+    reject(pending[2])
+    await assert.rejects(current, /身份失效/)
+    assert.equal(api.player(), null)
+  })
+}
+
+test('微信登录失败保留已有会话缓存', async t => {
+  const { api, storage } = fixture(t, { wx: {
+    request: options => options.success({ statusCode: 401, data: { detail: '登录凭证失效' } })
+  } })
+  storage.set('game.player', { id: 1, token: 'existing-token' })
+  await assert.rejects(api.ensurePlayer(), /登录凭证失效/)
+  assert.equal(api.player().token, 'existing-token')
 })
 
 test('地图读取公开任务，保留地图预览与默认图钉', async t => {
@@ -1110,6 +1154,43 @@ test('任务响应到达时已过截止时间，列表同步显示截止状态�
   assert.equal(expired.completedTimeText, presentation.formatTime(deadline))
   assert.equal(page.data.tasks.find(task => task.id === 2).completedTimeText, '')
 })
+
+for (const pageName of ['index', 'tasks']) {
+  test(pageName + ' 定位等待跨过截止时间后重新计算任务状态与排序', async t => {
+    let now = Date.parse('2026-01-01T00:00:00Z')
+    const deadline = '2026-01-01T00:00:01Z'
+    let location
+    const { loadPage, presentation } = fixture(t, {
+      Date: class extends Date { static now() { return now } },
+      tasks: [
+        { id: 1, latitude: 0, deadline, closed_at: null },
+        { id: 2, latitude: 1, deadline: null, closed_at: null },
+        { id: 3, latitude: 2, status: 'completed', closed_at: '2025-12-31T23:59:00Z' }
+      ],
+      wx: { getLocation: options => { location = options } }
+    })
+    const page = loadPage(pageName)
+    await page.loadTasks()
+    assert.equal(page.data.tasks.find(task => task.id === 1).status, 'open')
+    const pending = page.locate()
+    await new Promise(resolve => setImmediate(resolve))
+    now += 2000
+    location.success({ latitude: 0, longitude: 0, accuracy: 5 })
+    await pending
+    const expired = page.data.tasks.find(task => task.id === 1)
+    assert.equal(expired.status, 'expired')
+    assert.equal(expired.canChallenge, false)
+    assert.equal(expired.closed_at, deadline)
+    if (pageName === 'index') {
+      assert.equal(page.data.selected.id, 2)
+      assert.equal(page.data.recommended, true)
+      assert.match(page.data.markers.find(marker => marker.id === 1).callout.content, /已截止/)
+    } else {
+      assert.deepEqual(Array.from(page.data.tasks, task => task.id), [2, 1, 3])
+      assert.equal(expired.completedTimeText, presentation.formatTime(deadline))
+    }
+  })
+}
 
 test('定位失败时仍将待打卡放在前面，已结束按完成时间排序', async t => {
   const tasks = [

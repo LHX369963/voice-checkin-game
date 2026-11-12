@@ -13,7 +13,7 @@ Page({
     this.setData({ keyword: event.detail.value, results: [], searching: false, searched: false, hasMore: false })
   },
   async searchPlayers() {
-    if (this.data.busy || this.data.searching || this._destroyed) return
+    if (this.data.busy || this.data.loading || this.data.searching || this._destroyed) return
     const keyword = this.data.keyword.trim()
     if (!keyword) { this.setData({ error: '请输入玩家昵称' }); return }
     const generation = ++this._search
@@ -38,7 +38,8 @@ Page({
   async refresh() {
     if (this.data.busy || this._destroyed) return
     const generation = ++this._load
-    this.setData({ loading: true, error: '' })
+    this._search += 1
+    this.setData({ loading: true, error: '', results: [], searched: false, searching: false, hasMore: false })
     try {
       await api.ensurePlayer()
       if (this._destroyed || generation !== this._load) return
@@ -67,8 +68,6 @@ Page({
       if (!this._destroyed) this.setData({ busy: false })
     }
     if (succeeded && !this._destroyed) {
-      this._search += 1
-      this.setData({ results: [], searched: false, searching: false })
       wx.showToast({ title: '操作成功', icon: 'success' })
       await this.refresh()
     }
