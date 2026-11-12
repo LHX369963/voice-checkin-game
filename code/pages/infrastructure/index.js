@@ -108,12 +108,12 @@ Page({
     this._recorderHandlers = {
       Start: () => {
         if (this._destroyed) return
+        this._recordStartedAt = Date.now()
         if (!this._visible || this._discardRecording) {
-          stopRecorder(this)
+          this.requestRecordingStop()
           return
         }
         this.setData({ recordState: 'recording', recordStatus: '正在录音，请说出测试咒语' })
-        this._recordStartedAt = Date.now()
         this.clearRecordTimer()
         this._recordTimer = setInterval(() => {
           this.setData({ recordSeconds: Math.floor((Date.now() - this._recordStartedAt) / 1000) })
@@ -388,8 +388,8 @@ Page({
     // stop 是异步操作，等原生 Stop 回调提供路径后再检查文件。
     if (!this._captureActive || this.data.recordState === 'stopping') return
     this.clearRecordTimer()
-    this.setData({ recordState: 'stopping', recordStatus: '正在生成录音文件' })
-    stopRecorder(this)
+    this.setData({ recordState: 'stopping', recordStatus: '正在生成录音文件', recordError: '' })
+    this.requestRecordingStop()
   },
 
   interruptRecording() {
@@ -398,10 +398,24 @@ Page({
     if (this._captureActive) {
       this._discardRecording = true
       if (this.data.recordState === 'stopping') return
-      this.setData({ recordState: 'stopping', hasRecording: false, recordStatus: '录音已中断，正在停止' })
-      stopRecorder(this)
+      this.setData({ recordState: 'stopping', hasRecording: false, recordStatus: '录音已中断，正在停止', recordError: '' })
+      this.requestRecordingStop()
     } else if (this.data.recordState === 'authorizing') {
       this.setData({ recordState: 'idle', recordStatus: '录音请求已取消，请重新开始' })
+    }
+  },
+
+  requestRecordingStop() {
+    try {
+      stopRecorder(this)
+    } catch (error) {
+      this.clearRecordTimer()
+      this.setData({ recordState: 'recording', recordStatus: '停止录音失败，请再次停止', recordError: errorText(error) })
+      if (this._visible) {
+        this._recordTimer = setInterval(() => {
+          this.setData({ recordSeconds: Math.floor((Date.now() - this._recordStartedAt) / 1000) })
+        }, 1000)
+      }
     }
   },
 
