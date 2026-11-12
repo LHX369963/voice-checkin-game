@@ -129,10 +129,6 @@ async function location() {
   // GCJ-02 与微信选点、地图及服务器距离计算一致；高精度定位可能增加等待时间。
   return invoke('getLocation', { type: 'gcj02', isHighAccuracy: true })
 }
-async function chooseLocation() {
-  await authorize('scope.userLocation')
-  return invoke('chooseLocation')
-}
 function upload(taskId, filePath, position, version) {
   const current = player()
   // version 固定为开始录音时看到的任务版本；提交文字或本地判断不能代替音频验证。
@@ -169,5 +165,5 @@ function formatTime(value) {
   return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
 }
 module.exports = { SERVICE_URL, errorText, invoke, player, savePlayer, ensurePlayer, isGlassTheme, applyTheme, setGlassTheme,
-  request, authorize, location, chooseLocation, upload, uploadAvatar, taskView, recordView, formatTime,
+  request, authorize, location, upload, uploadAvatar, taskView, recordView, formatTime,
   getRecorder, getRecorderOwner, startRecorder, releaseRecorder }

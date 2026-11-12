@@ -30,8 +30,11 @@ Page({
       if (!this._visible || request !== this._load) return
       const { tasks } = await api.request('/tasks')
       if (!this._visible || request !== this._load) return
-      this.setData({ allTasks: tasks.map(task => ({ ...api.taskView(task), timeText: api.formatTime(task.created_at),
-        completedTimeText: task.status !== 'open' ? api.formatTime(task.closed_at) : '' })) })
+      this.setData({ allTasks: tasks.map(task => {
+        const view = api.taskView(task)
+        return { ...view, timeText: api.formatTime(view.created_at),
+          completedTimeText: view.status !== 'open' ? api.formatTime(view.closed_at) : '' }
+      }) })
       this.applyFilter()
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
