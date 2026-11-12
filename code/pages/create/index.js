@@ -114,7 +114,7 @@ Page({
       this._publishedTask = task
       this.finishPublish()
     } catch (error) {
-      if (!this._destroyed && this._visible) this.setData({ error: api.errorText(error),
+      if (!this._destroyed) this.setData({ error: api.errorText(error),
         loaded: !this.data.editing || (this.data.loaded && ![401, 403, 409].includes(error.statusCode)) })
     } finally {
       if (!this._destroyed) this.setData({ publishing: false })

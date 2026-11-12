@@ -216,6 +216,64 @@ for (const editing of [false, true]) {
   })
 }
 
+for (const editing of [false, true]) {
+  test((editing ? '编辑' : '发布') + '在后台收到失败响应后返回页面展示错误并执行对应重试', async t => {
+    const { loadPage, api, calls, wx } = fixture(t)
+    await api.ensurePlayer()
+    const page = loadPage('create', editing ? { id: '1' } : {})
+    if (editing) await page._initialLoad
+    else {
+      await page.choosePlace()
+      page.onSpellInput({ detail: { value: '芝麻开门' } })
+    }
+    const request = wx.request
+    let pending
+    let writes = 0
+    wx.request = options => {
+      if (options.method === (editing ? 'PATCH' : 'POST')) { pending = options; writes += 1 }
+      else request(options)
+    }
+    const publishing = page.publish()
+    await new Promise(resolve => setImmediate(resolve))
+    page.onHide()
+    const detail = editing ? '任务已更新或结束' : '发布失败，请重试'
+    pending.success({ statusCode: editing ? 409 : 500, data: { detail } })
+    await publishing
+    page.onShow()
+    assert.equal(page.data.error, detail)
+    assert.equal(page.data.publishing, false)
+    assert.equal(page.data.loaded, !editing)
+    assert.equal(calls.some(call => ['navigateBack', 'redirectTo'].includes(call.name)), false)
+    if (editing) {
+      await page.publish()
+      assert.equal(writes, 1)
+      await page.loadTask()
+      assert.equal(page.data.loaded, true)
+      assert.equal(page.data.error, '')
+    }
+    wx.request = request
+    await page.publish()
+    assert.equal(calls.some(call => call.name === (editing ? 'navigateBack' : 'redirectTo')), true)
+  })
+}
+
+test('发布请求发出后卸载页面，失败响应结束处理', async t => {
+  const { loadPage, calls, wx } = fixture(t)
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  const request = wx.request
+  let pending
+  wx.request = options => options.method === 'POST' && options.url.endsWith('/tasks')
+    ? (pending = options) : request(options)
+  const publishing = page.publish()
+  await new Promise(resolve => setImmediate(resolve))
+  page.onUnload()
+  pending.success({ statusCode: 500, data: { detail: '发布失败，请重试' } })
+  await publishing
+  assert.equal(calls.some(call => call.name === 'redirectTo'), false)
+})
+
 test('发布请求发出后卸载页面，成功响应结束处理', async t => {
   const { loadPage, calls, wx } = fixture(t)
   const page = loadPage('create')
