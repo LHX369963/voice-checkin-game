@@ -247,6 +247,36 @@ test('首页定位与任务刷新并行，完成后地图正常且解除加载',
   assert.equal(page.data.hasCenter, true)
 })
 
+for (const lifecycle of ['onHide', 'onUnload']) {
+  test('选点授权期间' + (lifecycle === 'onHide' ? '隐藏' : '卸载') + '页面，授权完成后结束选点', async t => {
+    let pending
+    const { loadPage, calls } = fixture(t, { wx: { getSetting: options => { pending = options } } })
+    const page = loadPage('create')
+    const choosing = page.choosePlace()
+    await new Promise(resolve => setImmediate(resolve))
+    page[lifecycle]()
+    pending.success({ authSetting: { 'scope.userLocation': true } })
+    await choosing
+    assert.equal(calls.some(call => call.name === 'chooseLocation'), false)
+    assert.equal(page.data.place, null)
+    if (lifecycle === 'onHide') assert.equal(page.data.choosing, false)
+  })
+}
+
+test('原生选点打开后隐藏创建页，返回时保存选中地点', async t => {
+  let pending
+  const { loadPage } = fixture(t, { wx: { chooseLocation: options => { pending = options } } })
+  const page = loadPage('create')
+  const choosing = page.choosePlace()
+  await new Promise(resolve => setImmediate(resolve))
+  page.onHide()
+  pending.success({ latitude: 0, longitude: 0, name: '返回地点', address: '返回地址' })
+  await choosing
+  page.onShow()
+  assert.equal(page.data.place.name, '返回地点')
+  assert.equal(page.data.choosing, false)
+})
+
 test('取消原生选点保留选定地点且无错误提示', async t => {
   const { loadPage, wx } = fixture(t)
   const page = loadPage('create')
@@ -895,6 +925,22 @@ test('待打卡按距离置顶，已结束按完成时间倒序，更新定位�
   assert.deepEqual(Array.from(page.data.tasks, task => task.id), [3, 1, 2, 4])
   await page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
   assert.deepEqual(Array.from(page.data.tasks, task => task.id), [3, 1, 2, 4])
+})
+
+test('任务响应到达时已过截止时间，列表同步显示截止状态和结束时间', async t => {
+  const deadline = '2026-01-01T08:00:00+08:00'
+  const { loadPage, api } = fixture(t, { tasks: [
+    { id: 1, status: 'open', deadline, closed_at: null },
+    { id: 2, status: 'open', deadline: null, closed_at: null }
+  ] })
+  const page = loadPage('tasks')
+  await page.onShow()
+  const expired = page.data.tasks.find(task => task.id === 1)
+  assert.equal(expired.status, 'expired')
+  assert.equal(expired.statusText, '已截止')
+  assert.equal(expired.closed_at, deadline)
+  assert.equal(expired.completedTimeText, api.formatTime(deadline))
+  assert.equal(page.data.tasks.find(task => task.id === 2).completedTimeText, '')
 })
 
 test('定位失败时仍将待打卡放在前面，已结束按完成时间排序', async t => {

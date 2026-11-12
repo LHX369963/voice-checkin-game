@@ -68,7 +68,9 @@ Page({
     if (this.data.choosing || this.data.publishing || !this.data.loaded) return
     this.setData({ choosing: true, error: '' })
     try {
-      const place = await api.chooseLocation()
+      await api.authorize('scope.userLocation')
+      if (this._destroyed || !this._visible) return
+      const place = await api.invoke('chooseLocation')
       if (this._destroyed) return
       if (!isCoordinate(place)) throw new Error('选点坐标无效，请重新选择')
       this.setData({ place: { latitude: place.latitude, longitude: place.longitude,
