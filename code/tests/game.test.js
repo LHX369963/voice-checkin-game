@@ -1511,3 +1511,72 @@ test('昵称和头像更新各自保存资料字段并保留完整登录会话',
   assert.equal(api.player().token, 'test-player-token')
   assert.equal(api.player().extra, '保留资料')
 })
+
+
+test('编辑昵称时刷新与设置返回保留草稿，取消后恢复资料值', async t => {
+  const { loadPage } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  page.editNickname()
+  page.onNicknameInput({ detail: { value: '编辑中的昵称' } })
+  await page.onPullDownRefresh()
+  assert.equal(page.data.nickname, '编辑中的昵称')
+  page.onHide()
+  page.onShow()
+  await page.loadProfile()
+  assert.equal(page.data.nickname, '编辑中的昵称')
+  assert.equal(page.data.editingNickname, true)
+  assert.equal(page.data.player.nickname, '甲')
+  page.editNickname()
+  assert.equal(page.data.nickname, '甲')
+})
+
+test('保存空白昵称显示填写提示并保留编辑状态', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  page.editNickname()
+  page.onNicknameInput({ detail: { value: '   ' } })
+  await page.saveNickname()
+  assert.equal(page.data.error, '请输入昵称')
+  assert.equal(page.data.editingNickname, true)
+  assert.equal(page.data.saving, false)
+  assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'PATCH'), false)
+})
+
+for (const initialDenied of [true, false]) {
+  for (const name of ['index', 'tasks', 'create', 'task']) {
+    test(name + (initialDenied ? '已拒绝权限' : '首次拒绝权限') + '后提供设置入口并可重试', async t => {
+      const scope = name === 'task' ? 'scope.record' : 'scope.userLocation'
+      const authSetting = { 'scope.record': true, 'scope.userLocation': true }
+      if (initialDenied) authSetting[scope] = false
+      else delete authSetting[scope]
+      const { loadPage, calls } = fixture(t, { wx: {
+        getSetting: options => options.success({ authSetting }),
+        authorize: options => { authSetting[options.scope] = false; options.fail({ errMsg: 'authorize:fail auth deny' }) }
+      } })
+      const page = loadPage(name, name === 'task' ? { id: '1' } : {})
+      if (name === 'task') await page.loadTask()
+      const run = () => name === 'task' ? page.action() : name === 'create' ? page.choosePlace() : page.locate()
+      await run()
+      assert.equal(page.data.permissionScope, scope)
+      const field = ['index', 'tasks'].includes(name) ? 'locationError' : 'error'
+      assert.match(page.data[field], /权限.*权限设置/)
+      const markup = fs.readFileSync(path.join(__dirname, '../pages/' + name + '/index.wxml'), 'utf8')
+      assert.match(markup, /wx:if="{{permissionScope}}"[^>]*open-type="openSetting"[^>]*bindopensetting="onPermissionSettings"/)
+      if (name === 'task') { page.onHide(); page.onShow(); await page.loadTask() }
+      page.onPermissionSettings({ detail: { authSetting } })
+      assert.equal(page.data.permissionScope, scope)
+      assert.match(page.data[field], /权限设置/)
+      authSetting[scope] = true
+      page.onPermissionSettings({ detail: { authSetting } })
+      assert.equal(page.data.permissionScope, '')
+      assert.equal(page.data[field], '')
+      await run()
+      if (name === 'task') assert.equal(page.data.phase, 'recording')
+      else if (name === 'create') assert.ok(page.data.place)
+      else assert.equal(page.data.hasLocation, true)
+      assert.equal(calls.some(call => call.name === 'record.start'), name === 'task')
+    })
+  }
+}

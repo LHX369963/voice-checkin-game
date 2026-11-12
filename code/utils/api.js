@@ -76,8 +76,16 @@ async function ensurePlayer() {
 async function authorize(scope) {
   await invoke('requirePrivacyAuthorize')
   const { authSetting } = await invoke('getSetting')
-  if (authSetting[scope] === false) throw new Error('权限已被拒绝，请在设置中开启相应权限')
-  if (!authSetting[scope]) await invoke('authorize', { scope })
+  const denied = () => Object.assign(new Error(
+    (scope === 'scope.record' ? '麦克风' : '位置') + '权限已关闭，请点击权限设置开启'), { permissionScope: scope })
+  if (authSetting[scope] === false) throw denied()
+  if (!authSetting[scope]) {
+    try { await invoke('authorize', { scope }) }
+    catch (error) {
+      if (/auth deny|auth denied/i.test(error.errMsg || '')) throw denied()
+      throw error
+    }
+  }
 }
 async function location() {
   await authorize('scope.userLocation')

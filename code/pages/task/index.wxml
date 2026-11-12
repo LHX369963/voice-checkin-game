@@ -29,7 +29,7 @@
       <view class="hint" wx:if="{{elapsedText}}">本次验证用时 {{elapsedText}}</view>
       <view>咒语：{{task.spell}}</view>
     </view>
-    <view class="error" wx:if="{{error}}">{{error}}</view>
+    <view class="error" wx:if="{{error}}">{{error}}<button wx:if="{{permissionScope}}" class="glass-button" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
     <view class="card">
       <view class="section-heading"><view class="title">成功打卡记录</view><text class="hint">{{visibleRecords.length}} 条</text></view>
       <view class="toolbar record-filters">
@@ -43,6 +43,6 @@
       </view>
     </view>
   </view>
-  <view class="error" wx:if="{{error && !task}}">{{error}}</view>
+  <view class="error" wx:if="{{error && !task}}">{{error}}<button wx:if="{{permissionScope}}" class="glass-button" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
   <button class="glass-button" wx:if="{{!task && !loading}}" bindtap="loadTask">重新加载</button>
 </view>

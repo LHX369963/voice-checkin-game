@@ -4,9 +4,14 @@ const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const { CHECKIN_RADIUS_METERS, isCoordinate } = require('../../utils/location')
 Page({
-  data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '',
+  data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '', permissionScope: '',
     editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: String(CHECKIN_RADIUS_METERS), moreSettings: false,
     hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '' },
+  onPermissionSettings(event) {
+    if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
+      this.setData({ permissionScope: '', error: '' })
+    }
+  },
   onLoad(options = {}) {
     this._visible = true
     this._destroyed = false
@@ -67,7 +72,7 @@ Page({
   async choosePlace() {
     // 使用微信原生选点界面，返回地点名、地址及 GCJ-02 坐标。
     if (this.data.choosing || this.data.publishing || !this.data.loaded) return
-    this.setData({ choosing: true, error: '' })
+    this.setData({ choosing: true, error: '', permissionScope: '' })
     try {
       await api.authorize('scope.userLocation')
       if (this._destroyed || !this._visible) return
@@ -78,7 +83,7 @@ Page({
         name: place.name || '选定地点', address: place.address || '' },
         markers: [{ id: 1, latitude: place.latitude, longitude: place.longitude, width: 30, height: 45 }] })
     } catch (error) {
-      if (!this._destroyed && error.errMsg !== 'chooseLocation:fail cancel') this.setData({ error: api.errorText(error) })
+      if (!this._destroyed && error.errMsg !== 'chooseLocation:fail cancel') this.setData({ error: api.errorText(error), permissionScope: error.permissionScope || '' })
     } finally {
       if (!this._destroyed) this.setData({ choosing: false })
     }

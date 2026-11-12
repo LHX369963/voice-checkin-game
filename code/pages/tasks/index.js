@@ -6,8 +6,13 @@ const presentation = require('../../utils/presentation')
 const { sortTasksByDistance } = require('../../utils/location')
 const PAGE_SIZE = 20
 Page({
-  data: { loading: false, error: '', locationError: '', locating: false, hasLocation: false,
+  data: { loading: false, error: '', permissionScope: '', locationError: '', locating: false, hasLocation: false,
     mode: 'public', tasks: [], allTasks: [], hasMore: false, totalCount: 0 },
+  onPermissionSettings(event) {
+    if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
+      this.setData({ permissionScope: '', locationError: '' })
+    }
+  },
   onLoad() { this._visible = true; this._load = 0; this._locate = 0; this._visibleCount = PAGE_SIZE },
   onShow() { theme.applyTheme(this); this._visible = true; return this.refresh() },
   onHide() { this._visible = false; this._load += 1; this._locate += 1; this.setData({ locating: false }) },
@@ -43,7 +48,7 @@ Page({
   async locate() {
     // 定位完成后重排已有任务，保留已经展开的数量。
     const request = ++this._locate
-    this.setData({ locating: true, locationError: '' })
+    this.setData({ locating: true, locationError: '', permissionScope: '' })
     try {
       const position = await api.location()
       if (!this._visible || request !== this._locate) return
@@ -51,7 +56,7 @@ Page({
       this.setData({ hasLocation: true })
       this.applyFilter()
     } catch (error) {
-      if (this._visible && request === this._locate) this.setData({ locationError: api.errorText(error) })
+      if (this._visible && request === this._locate) this.setData({ locationError: api.errorText(error), permissionScope: error.permissionScope || '' })
     } finally {
       if (this._visible && request === this._locate) this.setData({ locating: false })
     }

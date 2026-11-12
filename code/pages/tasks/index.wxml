@@ -7,7 +7,7 @@
     <button class="toolbar-button glass-button locate-list" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}">更新定位</button>
   </view>
   <view class="hint sort-caption">{{hasLocation ? '进行中按距离 · 已结束按结束时间' : '进行中优先 · 定位后按距离排序'}}</view>
-  <view class="error" wx:if="{{locationError}}">{{locationError}}</view>
+  <view class="error" wx:if="{{locationError}}">{{locationError}}<button wx:if="{{permissionScope}}" class="glass-button" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
   <view class="hint" wx:if="{{loading}}">正在加载…</view>
   <view class="error" wx:if="{{error}}">{{error}}<button class="glass-button" size="mini" bindtap="loadTasks">重试</button></view>
   <view class="card empty" wx:if="{{!loading && !tasks.length}}"><view class="title">暂无任务</view><view class="hint">{{mode === 'mine' ? '你还没有发布任务。' : '发布一个地点和咒语，让大家来挑战。'}}</view><button class="glass-button glass-primary" type="primary" bindtap="createTask">发布任务</button></view>

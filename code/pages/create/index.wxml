@@ -29,7 +29,7 @@
     </view>
   </view>
   <view class="hint">任务公开展示，符合条件的玩家均可挑战。咒语需通过内容安全检测。</view>
-  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <view class="error" wx:if="{{error}}">{{error}}<button wx:if="{{permissionScope}}" class="glass-button" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
   <button class="glass-button" wx:if="{{editing && !loaded && !loading}}" bindtap="loadTask">重新加载任务</button>
   <button class="glass-button glass-primary" type="primary" bindtap="publish" loading="{{publishing}}" disabled="{{publishing || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : '发布公开任务'}}</button>
 </view>
