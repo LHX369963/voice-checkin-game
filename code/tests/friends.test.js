@@ -10,6 +10,8 @@ function fixture(request, pageFile = '../pages/friends/index.js') {
   const calls = []
   const api = { applyTheme() {}, ensurePlayer: async () => ({ id: 1 }),
     errorText: error => error.message, avatarUrl: value => value ? 'https://test' + value : '', formatTime: value => '时间:' + value,
+    SERVICE_URL: 'https://test',
+    recordView: record => ({ ...record, ordinal: record.ordinal || 1, timeText: '时间:' + record.created_at }),
     invoke: async () => ({ confirm: true }),
     request: async (url, options) => {
       calls.push({ url, options })
@@ -20,7 +22,7 @@ function fixture(request, pageFile = '../pages/friends/index.js') {
   })
   const page = { ...definition, data: { ...definition.data }, setData(value) { Object.assign(this.data, value) } }
   page.onLoad({ id: '2' })
-  return { page, calls }
+  return { page, calls, api }
 }
 
 test('好友列表展示最新资料和头像，申请由本人身份发送', async () => {
@@ -193,4 +195,64 @@ test('好友列表主页入口限制为已接受的好友', () => {
   assert.equal(calls.length, 0)
   page.openFriend({ currentTarget: { dataset: { id: 2 } } })
   assert.equal(calls[0].url, '/pages/friend-profile/index?id=2')
+})
+
+test('关系冲突重新同步列表并使变更期间的旧搜索失效', async () => {
+  let resolveSearch, rejectMutation
+  const { page } = fixture((url, options) => {
+    if (url.startsWith('/players/search')) return new Promise(done => { resolveSearch = done })
+    if (options) return new Promise((done, fail) => { rejectMutation = fail })
+    return { friends: [], incoming: [{ id: 2, nickname: '新申请' }], outgoing: [] }
+  })
+  page.setData({ keyword: '朋友' })
+  const search = page.searchPlayers()
+  await new Promise(done => setImmediate(done))
+  const mutation = page.decide({ currentTarget: { dataset: { id: 2, accept: 'yes' } } })
+  await new Promise(done => setImmediate(done))
+  resolveSearch({ players: [{ id: 2, relationship: 'none' }], has_more: true })
+  await search
+  assert.equal(page.data.results.length, 0)
+  rejectMutation(Object.assign(new Error('好友申请已变化，请刷新'), { statusCode: 409 }))
+  await mutation
+  assert.equal(page.data.incoming[0].nickname, '新申请')
+  assert.equal(page.data.results.length, 0)
+  assert.equal(page.data.hasMore, false)
+  assert.equal(page.data.error, '好友申请已变化，请刷新')
+})
+
+test('会话失效清空好友资料并阻止并行旧搜索恢复数据', async () => {
+  let resolveSearch
+  const { page } = fixture(url => {
+    if (url.startsWith('/players/search')) return new Promise(done => { resolveSearch = done })
+    throw Object.assign(new Error('请重新登录'), { statusCode: 401 })
+  })
+  page.setData({ friends: [{ id: 2 }], incoming: [{ id: 3 }], outgoing: [{ id: 4 }], keyword: '朋友' })
+  const search = page.searchPlayers()
+  await new Promise(done => setImmediate(done))
+  await page.refresh()
+  resolveSearch({ players: [{ id: 2, relationship: 'friends' }], has_more: false })
+  await search
+  assert.equal(page.data.friends.length + page.data.incoming.length + page.data.outgoing.length, 0)
+  assert.equal(page.data.results.length, 0)
+  assert.equal(page.data.error, '请重新登录')
+  assert.equal(page.data.loading || page.data.searching, false)
+})
+
+test('解除好友确认框互斥，取消后可再次打开', async () => {
+  const pending = []
+  let confirmations = 0
+  const { page, api, calls } = fixture()
+  api.invoke = () => { confirmations += 1; return new Promise(done => { pending.push(done) }) }
+  const event = { currentTarget: { dataset: { id: 2 } } }
+  const first = page.remove(event)
+  const duplicate = page.remove(event)
+  const concurrentCount = confirmations
+  pending.splice(0).forEach(done => done({ confirm: false }))
+  await Promise.all([first, duplicate])
+  assert.equal(concurrentCount, 1)
+  assert.equal(calls.length, 0)
+  const second = page.remove(event)
+  assert.equal(confirmations, 2)
+  pending.splice(0).forEach(done => done({ confirm: false }))
+  await second
 })

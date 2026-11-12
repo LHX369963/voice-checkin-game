@@ -30,7 +30,9 @@ Page({
     const request = ++this._load
     this.setData({ loading: true, error: '' })
     try {
-      const { tasks } = await api.request('/tasks')
+      if (api.player()) await api.ensurePlayer()
+      if (!this._visible || request !== this._load) return
+      const { tasks } = await api.request('/tasks' + (api.player() ? '?scope=available' : ''))
       if (!this._visible || request !== this._load) return
       this._tasks = tasks
       this.applyTasks()

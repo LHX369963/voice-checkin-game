@@ -1,6 +1,18 @@
 /* AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-23 */
-.friend { display: flex; align-items: center; gap: 16rpx; padding: 20rpx 0; border-bottom: 1rpx solid #eee; }
-.friend:last-child { border-bottom: 0; }
-.friend-avatar { width: 72rpx; height: 72rpx; border-radius: 50%; flex-shrink: 0; }
+.search-controls { display: flex; align-items: center; gap: 8px; }
+.search-controls .input { flex: 1; min-width: 0; }
+.search-controls button { flex-shrink: 0; }
+.friend-row { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.friend-row:last-child { border-bottom: 0; }
+.friend-avatar { width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; }
 .friend-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.friend button { margin: 0; flex-shrink: 0; }
+.friend-name .meta { margin-top: 4px; }
+.friend-row button { flex-shrink: 0; }
+.friend-link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 44px; }
+.chevron { color: var(--muted); font-size: 20px; flex-shrink: 0; }
+.friend-pressed { background: var(--brand-soft); }
+.page .remove-friend { color: var(--danger); }
+.request-item { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.request-item:last-child { padding-bottom: 0; border-bottom: 0; }
+.request-item .friend-row { padding-bottom: 8px; border-bottom: 0; }
+.request-actions { display: flex; justify-content: flex-end; gap: 8px; }

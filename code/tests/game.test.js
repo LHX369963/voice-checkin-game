@@ -7,6 +7,96 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
+test('旧版422字段错误转成单条中文提示并保留HTTP状态', async t => {
+  const detail = ['participant_limit', 'visibility', 'recipient_ids', 'allow_repeat'].map(field => ({
+    type: 'extra_forbidden', loc: ['body', field], msg: 'Extra inputs are not permitted' }))
+  const { api } = fixture(t, { wx: { request: options => options.success({ statusCode: 422, data: { detail } }) } })
+  await assert.rejects(api.request('/me'), error => error.statusCode === 422 && error.code === 'UPGRADE_REQUIRED'
+    && /服务器版本较旧/.test(error.message) && !/Extra inputs/.test(error.message))
+})
+
+test('服务升级后可重试，缺少定向能力仍不得向后端提交', async t => {
+  const { api, wx, loadPage, calls } = fixture(t)
+  let capabilities = []
+  const original = wx.request
+  wx.request = options => options.url.endsWith('/api/health') ? options.success({ statusCode: 200,
+    data: { ok: true, protocols: [1, 2], capabilities } }) : original(options)
+  const page = loadPage('create')
+  await page.onShow()
+  assert.equal(page.data.serviceReady, false)
+  capabilities = ['task_management']
+  await page.checkService()
+  assert.equal(page.data.serviceReady, true)
+  assert.equal(page.data.error, '')
+  await assert.rejects(api.request('/tasks', { method: 'POST', data: { visibility: 'directed' } }), /服务器版本较旧/)
+  assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'POST'), false)
+})
+
+test('排行榜拒绝旧口径和错误score，不将失败转换为空榜', async t => {
+  for (const change of [{ metric: undefined }, { metric: 'checkins' }, { score: 3 }]) {
+    const { wx, loadPage } = fixture(t)
+    const original = wx.request
+    const row = { id: 1, rank: 1, completed_task_count: 1, checkin_count: 3, score: 1, ...('score' in change ? change : {}) }
+    const result = { players: [row], my_rank: row, total_count: 1, limit: 50, metric: 'completed_tasks', ...('metric' in change ? change : {}) }
+    wx.request = options => options.url.includes('/api/rankings') ? options.success({ statusCode: 200, data: result }) : original(options)
+    const page = loadPage('rankings')
+    await page.onShow()
+    assert.match(page.data.error, /统计口径/)
+    assert.equal(page.data.players.length, 0)
+  }
+})
+
+test('集成地址限开发版本并隔离玩家与待确认记录存储', t => {
+  const local = 'http://127.0.0.1:18183'
+  for (const envVersion of ['develop', 'trial', 'release']) {
+    const { api, storage } = fixture(t, { wx: {
+      getAccountInfoSync: () => ({ miniProgram: { envVersion } }),
+      getStorageSync: key => key === 'game.integrationServiceUrl' ? local : undefined
+    } })
+    assert.equal(api.SERVICE_URL, envVersion === 'develop' ? local : 'https://spell-v2-test.haarry.top')
+    api.savePlayer({ id: 1, token: 'local-test' })
+    assert.equal(storage.has('game.player@' + api.SERVICE_URL), true)
+  }
+  const { api } = fixture(t, { wx: { getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
+    getStorageSync: () => 'http://untrusted.example' } })
+  assert.equal(api.SERVICE_URL, 'https://spell-v2-test.haarry.top')
+})
+
+test('旧服务阻止V2任务提交，公开与定向均保留完整配置', async t => {
+  for (const visibility of ['public', 'directed']) {
+    const { wx, loadPage, calls } = fixture(t)
+    const original = wx.request
+    wx.request = options => options.url.endsWith('/api/health')
+      ? options.success({ statusCode: 200, data: { ok: true, completion_rule: 'success_limit' } }) : original(options)
+    const page = loadPage('create')
+    page.setData({ place: { name: '地点', address: '', latitude: 0, longitude: 0 }, spell: '芝麻开门', visibility,
+      recipients: visibility === 'directed' ? [{ id: 2, nickname: '好友' }] : [] })
+    await page.onShow()
+    await page.publish()
+    assert.equal(calls.filter(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks')).length, 0)
+    assert.match(page.data.error, /服务器版本较旧/)
+    assert.equal(page.data.serviceReady, false)
+    assert.equal(page.data.visibility, visibility)
+  }
+})
+
+test('能力探测匿名合并并发请求，失败后重试重新读取', async t => {
+  const { api, wx } = fixture(t)
+  let pending
+  let count = 0
+  wx.request = options => { count += 1; pending = options }
+  const first = api.requireCapabilities(['task_management'])
+  const second = api.requireCapabilities(['rankings'])
+  assert.equal(count, 1)
+  assert.equal(pending.header.Authorization, undefined)
+  pending.success({ statusCode: 200, data: { ok: true, protocols: [1, 2], capabilities: ['task_management', 'rankings'] } })
+  await Promise.all([first, second])
+  const retry = api.requireCapabilities(['rankings'])
+  assert.equal(count, 2)
+  pending.fail({ errMsg: 'request:fail timeout' })
+  await assert.rejects(retry, /无法确认服务器版本/)
+})
+
 function fixture(t, overrides = {}) {
   // overrides 注入任务数据或延迟的微信回调，便于复现乱序响应、退出和中断场景。
   const calls = []
@@ -41,7 +131,12 @@ function fixture(t, overrides = {}) {
     getFileSystemManager: () => ({ stat: invoke('stat', { stats: { isFile: () => true, size: 1000 } }) }),
     request(options) {
       calls.push({ name: 'request', options })
-      const route = options.url.split('/api')[1]
+      const route = options.url.split('/api')[1].split('?')[0]
+      if (route === '/health') {
+        options.success({ statusCode: 200, data: { ok: true, protocols: [1, 2],
+          capabilities: ['task_management', 'directed_tasks', 'repeat_checkins', 'idempotency', 'rankings'] } })
+        return
+      }
       if (route === '/tasks/' + task.id && options.method === 'PATCH') {
         task = { ...task, ...options.data, version: task.version + 1 }
         options.success({ statusCode: 200, data: task })
@@ -111,6 +206,7 @@ function fixture(t, overrides = {}) {
       cache.set(filename, definition)
     }
     const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data || {})),
+      getOpenerEventChannel: () => overrides.channel,
       setData(value, callback) {
         assert.ok(!this._destroyed, '卸载后不应更新页面')
         Object.assign(this.data, value)
@@ -131,11 +227,89 @@ test('原生页面路由、tabBar与基础验证设置入口完整', t => {
   for (const route of app.pages) {
     assert.ok(fs.existsSync(path.join(__dirname, '..', route + '.js')))
     const markup = fs.readFileSync(path.join(__dirname, '..', route + '.wxml'), 'utf8')
-    assert.doesNotMatch(markup, /<(web-view|canvas|checkbox)\b/)
+    assert.doesNotMatch(markup, /<(web-view|canvas)\b/)
+    if (route !== 'pages/recipients/index') assert.doesNotMatch(markup, /<checkbox\b/)
   }
   const { loadPage, calls } = fixture(t)
   loadPage('settings').openInfrastructure()
   assert.equal(calls.at(-1).options.url, '/pages/infrastructure/index')
+})
+
+test('任务发布时间与排行榜失败展示有明确语义', async t => {
+  const tasks = fs.readFileSync(path.join(__dirname, '../pages/tasks/index.wxml'), 'utf8')
+  assert.match(tasks, /发布于 \{\{item.timeText\}\}/)
+  const ranking = fs.readFileSync(path.join(__dirname, '../pages/rankings/index.wxml'), 'utf8')
+  assert.match(ranking, /wx:if="\{\{!loading && !error\}\}">\{\{totalCount\}\} 人上榜/)
+  const { wx, loadPage } = fixture(t)
+  const request = wx.request
+  wx.request = options => options.url.includes('/api/rankings')
+    ? options.success({ statusCode: 404, data: { detail: 'Not Found' } }) : request(options)
+  const page = loadPage('rankings')
+  await page.onShow()
+  assert.match(page.data.error, /排行服务尚未更新/)
+})
+
+test('排行入口、当前玩家排名和头像使用服务端统计', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  loadPage('profile').openRankings()
+  assert.equal(calls.at(-1).options.url, '/pages/rankings/index')
+  const request = wx.request
+  wx.request = options => options.url.includes('/api/rankings') ? options.success({ statusCode: 200, data: {
+    players: [{ id: 2, nickname: '朋友', rank: 1, completed_count: 5, completed_task_count: 4, checkin_count: 5, score: 4, avatar_url: '/api/players/2/avatar?version=2' }],
+    my_rank: { id: 1, nickname: '甲', rank: 55, completed_count: 1, completed_task_count: 1, checkin_count: 1, score: 1, avatar_url: '' }, total_count: 55, limit: 50, metric: 'completed_tasks'
+  } }) : request(options)
+  const page = loadPage('rankings')
+  await page.onShow()
+  assert.equal(page.data.players[0].completed_count, 5)
+  assert.ok(page.data.players[0].avatarSrc.endsWith('/api/players/2/avatar?version=2'))
+  assert.equal(page.data.myRank.rank, 55)
+  assert.equal(page.data.totalCount, 55)
+  assert.equal(page.data.playerId, 1)
+})
+
+test('排行离开页面后失效旧响应，重返页面读取新结果', async t => {
+  let pending
+  const { loadPage, wx } = fixture(t)
+  const request = wx.request
+  wx.request = options => options.url.includes('/api/rankings') ? (pending = options) : request(options)
+  const page = loadPage('rankings')
+  const first = page.onShow()
+  await new Promise(done => setImmediate(done))
+  page.onHide()
+  pending.success({ statusCode: 200, data: { players: [{ id: 2 }], my_rank: { rank: 1 }, total_count: 1, limit: 50 } })
+  await first
+  assert.equal(page.data.players.length, 0)
+  assert.equal(page.data.myRank, null)
+  const second = page.onShow()
+  await new Promise(done => setImmediate(done))
+  pending.success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 0, limit: 50, metric: 'completed_tasks' } })
+  await second
+  assert.equal(page.data.totalCount, 0)
+  assert.equal(page.data.loading, false)
+})
+
+test('排行失败可重试，旧刷新不能覆盖新统计', async t => {
+  const pending = []
+  const { loadPage, wx } = fixture(t)
+  const request = wx.request
+  wx.request = options => options.url.includes('/api/rankings') ? pending.push(options) : request(options)
+  const page = loadPage('rankings')
+  const failed = page.onShow()
+  await new Promise(done => setImmediate(done))
+  pending[0].fail({ errMsg: 'request:fail network' })
+  await failed
+  assert.ok(page.data.error)
+  assert.equal(page.data.loading, false)
+  const old = page.loadRankings()
+  await new Promise(done => setImmediate(done))
+  const current = page.onPullDownRefresh()
+  await new Promise(done => setImmediate(done))
+  pending[2].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 3, limit: 50, metric: 'completed_tasks' } })
+  await current
+  pending[1].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 1, limit: 50 } })
+  await old
+  assert.equal(page.data.totalCount, 3)
+  assert.equal(page.data.error, '')
 })
 
 test('使用微信原生登录，同一运行周期并行请求复用登录结果', async t => {
@@ -152,7 +326,7 @@ test('使用微信原生登录，同一运行周期并行请求复用登录结�
 
 test('会话失效保留具体错误并清除本机身份', async t => {
   const { api, storage } = fixture(t, { wx: { request: options => options.success({ statusCode: 401, data: { detail: '身份失效' } }) } })
-  storage.set('game.player', { id: 1, token: 'expired' })
+  storage.set('game.player@' + api.SERVICE_URL, { id: 1, token: 'expired' })
   await assert.rejects(api.request('/me'), /身份失效/)
   assert.equal(api.player(), null)
 })
@@ -164,7 +338,8 @@ for (const operation of ['request', 'upload', 'uploadAvatar']) {
     const { api } = fixture(t, { wx: {
       request(options) {
         if (options.url.endsWith('/login')) options.success({ statusCode: 200,
-          data: { id: 1, token: 'token-' + ++logins } })
+          data: { id: 1, token: 'token-' + ++logins, nickname: '当前昵称', identity_mode: 'wechat' } })
+        else if (options.url.endsWith('/health')) options.success({ statusCode: 200, data: { ok: true, protocols: [2], capabilities: ['idempotency'] } })
         else pending.push(options)
       },
       uploadFile: options => pending.push(options)
@@ -176,6 +351,7 @@ for (const operation of ['request', 'upload', 'uploadAvatar']) {
     await api.ensurePlayer()
     const first = api.request('/me')
     const delayed = run()
+    await new Promise(setImmediate)
     assert.equal(pending[1].header.Authorization, 'Bearer token-1')
     reject(pending[0])
     await assert.rejects(first, /身份失效/)
@@ -185,6 +361,7 @@ for (const operation of ['request', 'upload', 'uploadAvatar']) {
     await assert.rejects(delayed, /身份失效/)
     assert.equal(api.player().token, 'token-2')
     const current = run()
+    await new Promise(setImmediate)
     assert.equal(pending[2].header.Authorization, 'Bearer token-2')
     reject(pending[2])
     await assert.rejects(current, /身份失效/)
@@ -200,7 +377,7 @@ for (const operation of ['uploadAvatar', 'updatePlayerProfile']) {
       const { api } = fixture(t, { wx: {
         request(options) {
           if (options.url.endsWith('/login')) options.success({ statusCode: 200,
-            data: { id: 1, token: 'token-' + ++logins, nickname: '当前昵称', avatar_url: '/current' } })
+            data: { id: 1, token: 'token-' + ++logins, nickname: '当前昵称', identity_mode: 'wechat', avatar_url: '/current' } })
           else pending.push(options)
         },
         uploadFile: options => pending.push(options)
@@ -234,9 +411,51 @@ test('微信登录失败保留已有会话缓存', async t => {
   const { api, storage } = fixture(t, { wx: {
     request: options => options.success({ statusCode: 401, data: { detail: '登录凭证失效' } })
   } })
-  storage.set('game.player', { id: 1, token: 'existing-token' })
+  storage.set('game.player@' + api.SERVICE_URL, { id: 1, token: 'existing-token' })
   await assert.rejects(api.ensurePlayer(), /登录凭证失效/)
   assert.equal(api.player().token, 'existing-token')
+})
+
+test('旧请求的401不会清除重新登录后保存的新会话', async t => {
+  let pending
+  const { api } = fixture(t, { wx: { request: options => { pending = options } } })
+  api.savePlayer({ id: 1, token: 'expired' })
+  const request = api.request('/me')
+  api.savePlayer({ id: 1, token: 'renewed' })
+  pending.success({ statusCode: 401, data: { detail: '旧会话失效' } })
+  await assert.rejects(request, /旧会话失效/)
+  assert.equal(api.player().token, 'renewed')
+})
+
+test('401返回非JSON时仍清除对应会话，重新登录可以恢复', async t => {
+  const { api, wx } = fixture(t)
+  await api.ensurePlayer()
+  const request = wx.request
+  wx.request = options => options.success({ statusCode: 401, data: '<html>unauthorized</html>' })
+  await assert.rejects(api.request('/me'))
+  assert.equal(api.player(), null)
+  wx.request = request
+  assert.equal((await api.ensurePlayer()).id, 1)
+})
+
+test('登录的异常成功响应不得写入本机会话', async t => {
+  for (const data of [null, [], {}, { id: 1, token: '', nickname: '甲', identity_mode: 'wechat' },
+    { id: '1', token: 'token', nickname: '甲', identity_mode: 'wechat' }]) {
+    const { api } = fixture(t, { wx: { request: options => options.success({ statusCode: 200, data }) } })
+    await assert.rejects(api.ensurePlayer(), /服务|登录/)
+    assert.equal(api.player(), null)
+  }
+})
+
+test('异常HTTP响应体仍保留状态码供页面恢复和清理资料', async t => {
+  for (const statusCode of [401, 409, 503]) {
+    for (const data of ['<html>gateway error</html>', null, [], { detail: [null, {}, 42] }]) {
+      const { api } = fixture(t, { wx: { request: options => options.success({ statusCode, data }) } })
+      api.savePlayer({ id: 1, token: 'test-session' })
+      await assert.rejects(api.request('/me'), error => error.statusCode === statusCode)
+      if (statusCode === 401) assert.equal(api.player(), null)
+    }
+  }
 })
 
 test('地图读取公开任务，保留地图预览与默认图钉', async t => {
@@ -580,6 +799,7 @@ test('返回详情等待刷新期间点击开始，加载完成后可以录音�
   await page.action()
   assert.equal(page.data.phase, 'idle')
   assert.equal(calls.some(call => call.name === 'record.start' || call.name === 'getLocation'), false)
+  wx.request = request
   request(pending)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(page.data.loading, false)
@@ -1062,14 +1282,62 @@ test('打卡遇到任务版本变化时重新加载，保留错误且可按新�
   assert.equal(page.data.error, '任务已更新')
 })
 
-test('首页使用 Aqua 圆形定位按钮，保留无地图时的定位入口', () => {
+test('详情刷新期间阻止开始录音，完成刷新后恢复操作', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  let pending
+  const request = wx.request
+  wx.request = options => options.url.endsWith('/tasks/1') ? (pending = options) : request(options)
+  const refresh = page.loadTask()
+  await new Promise(done => setImmediate(done))
+  await page.action()
+  const startedWhileLoading = calls.filter(call => call.name === 'record.start').length
+  pending.success({ statusCode: 200, data: { task: { ...page.data.task, version: 2 }, records: [] } })
+  await refresh
+  assert.equal(startedWhileLoading, 0)
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+})
+
+test('录音期间刷新详情保留录音状态与版本', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  const requests = calls.filter(call => call.name === 'request').length
+  await page.loadTask()
+  assert.equal(page.data.phase, 'recording')
+  assert.equal(calls.filter(call => call.name === 'request').length, requests)
+  assert.equal(page._recordingVersion, page.data.task.version)
+})
+
+test('提交期间刷新详情不能重新开启打卡入口', async t => {
+  let upload
+  const { loadPage } = fixture(t, { wx: { uploadFile: options => { upload = options } } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  await page.action()
+  await new Promise(done => setImmediate(done))
+  await page.loadTask()
+  const phaseDuringUpload = page.data.phase
+  upload.success({ statusCode: 503, data: JSON.stringify({ detail: '请稍后重试' }) })
+  await page._submission
+  assert.equal(phaseDuringUpload, 'submitting')
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(page.data.error, '请稍后重试')
+})
+
+test('首页定位入口使用原生按钮，在地图外保留稳定点击目标', () => {
   const markup = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
   const style = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
   assert.match(markup, /<view class="map-container">/)
-  assert.match(markup, /<bd-button class="locate-button"[^>]*shape="circle"[^>]*bind:tap="locate"/)
+  assert.match(markup, /<button class="locate-button"[^>]*bindtap="locate"/)
   assert.match(markup, /aria-label="\{\{locating \? '正在定位' : '定位到我'\}\}"/)
-  assert.equal((markup.match(/bind:tap="locate"/g) || []).length, 1)
-  assert.match(style, /\.locate-button\s*\{[^}]*position: absolute;[^}]*right: 24rpx;/)
+  assert.equal((markup.match(/bindtap="locate"/g) || []).length, 1)
+  assert.ok(markup.indexOf('class="locate-button"') < markup.indexOf('class="map-container"'))
+  assert.match(style, /\.locate-button\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
 })
 
 function manyTasks(count) {
@@ -1077,6 +1345,187 @@ function manyTasks(count) {
     place_name: '地点' + (index + 1), latitude: index / 1000, longitude: 0,
     status: 'open', spell: '芝麻开门', created_at: '2026-01-01T00:00:00Z' })).reverse()
 }
+
+function personalRecords(count, start = count) {
+  return Array.from({ length: count }, (_, index) => ({ id: start - index, task_id: start - index,
+    place_name: '地点' + (start - index), spell: '芝麻开门', created_at: '2026-01-01T00:00:00Z' }))
+}
+
+test('个人成功记录按游标触底加载，统计总数与页面长度分别保存', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  const request = wx.request
+  wx.request = options => {
+    if (!options.url.includes('/me')) return request(options)
+    const append = options.url.includes('?before=4')
+    calls.push({ name: 'request', options })
+    options.success({ statusCode: 200, data: { id: 1, nickname: '甲', published_count: 1, completed_count: 23,
+      records: append ? personalRecords(3) : personalRecords(20, 23), next_cursor: append ? null : 4 } })
+  }
+  const page = loadPage('profile')
+  await page.loadProfile()
+  assert.equal(page.data.records.length, 20)
+  assert.equal(page.data.player.completed_count, 23)
+  await page.onReachBottom()
+  assert.equal(page.data.records.length, 23)
+  assert.equal(page.data.hasMore, false)
+  assert.equal(new Set(page.data.records.map(record => record.id)).size, 23)
+  const count = calls.length
+  await page.onReachBottom()
+  assert.equal(calls.length, count)
+  await page.onPullDownRefresh()
+  assert.equal(page.data.records.length, 20)
+})
+
+test('个人记录旧分页不能覆盖刷新结果，追加期间禁止重复触底', async t => {
+  const { loadPage, wx } = fixture(t)
+  const request = wx.request
+  let pending
+  let appends = 0
+  wx.request = options => {
+    if (!options.url.includes('/me')) return request(options)
+    if (options.url.includes('?')) { pending = options; appends += 1; return }
+    options.success({ statusCode: 200, data: { id: 1, nickname: '甲', completed_count: 21,
+      records: personalRecords(20, 21), next_cursor: 2 } })
+  }
+  const page = loadPage('profile')
+  await page.loadProfile()
+  const append = page.onReachBottom()
+  await new Promise(resolve => setImmediate(resolve))
+  await page.onReachBottom()
+  assert.equal(appends, 1)
+  await page.loadProfile()
+  pending.success({ statusCode: 200, data: { id: 1, nickname: '旧资料', records: personalRecords(1), next_cursor: null } })
+  await append
+  assert.equal(page.data.records.length, 20)
+  assert.equal(page.data.player.nickname, '甲')
+  assert.equal(page.data.hasMore, true)
+})
+
+test('个人记录追加失败保留已加载记录和游标，重试成功且昵称草稿保留', async t => {
+  const { loadPage, wx } = fixture(t)
+  const request = wx.request
+  let fail = true
+  wx.request = options => {
+    if (!options.url.includes('/me')) return request(options)
+    if (options.url.includes('?') && fail) { options.fail({ errMsg: '网络失败' }); return }
+    const append = options.url.includes('?')
+    options.success({ statusCode: 200, data: { id: 1, nickname: '甲', completed_count: 21,
+      records: append ? personalRecords(1) : personalRecords(20, 21), next_cursor: append ? null : 2 } })
+  }
+  const page = loadPage('profile')
+  await page.loadProfile()
+  page.editNickname()
+  page.onNicknameInput({ detail: { value: '未保存昵称' } })
+  await page.onReachBottom()
+  assert.equal(page.data.records.length, 20)
+  assert.equal(page.data.hasMore, true)
+  assert.equal(page.data.loading, false)
+  fail = false
+  await page.onReachBottom()
+  assert.equal(page.data.records.length, 21)
+  assert.equal(page.data.nickname, '未保存昵称')
+})
+
+test('任务搜索按地点地址咒语和发布者字面匹配，清空后恢复完整集合', async t => {
+  const { loadPage, calls } = fixture(t, { tasks: [
+    { id: 1, place_name: '图书馆', address: '校园北门', creator_name: 'Alice', spell: '芝麻开门' },
+    { id: 2, place_name: '体育馆', address: '校园南门', creator_name: 'Bob', spell: '一路顺风' },
+    { id: 3, place_name: 'A%_B', address: '西门', creator_name: '陈同学', spell: '出发' }
+  ] })
+  const page = loadPage('tasks')
+  await page.onShow()
+  for (const [keyword, id] of [[' 图书 ', 1], ['北门', 1], ['ALICE', 1], ['顺风', 2], ['%_', 3]]) {
+    page.onSearchInput({ detail: { value: keyword } })
+    assert.equal(page.data.totalCount, 1)
+    assert.equal(page.data.tasks[0].id, id)
+  }
+  page.onSearchInput({ detail: { value: '不存在' } })
+  assert.equal(page.data.tasks.length, 0)
+  assert.equal(page.data.hasMore, false)
+  page.clearSearch()
+  assert.equal(page.data.totalCount, 3)
+  assert.equal(calls.filter(call => call.name === 'request').length, 1)
+})
+
+test('任务搜索与本人范围先组合再分页，条件变化从首批开始', async t => {
+  const { loadPage } = fixture(t, { tasks: manyTasks(55) })
+  const page = loadPage('tasks')
+  await page.onShow()
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 40)
+  page.onSearchInput({ detail: { value: '芝麻' } })
+  assert.equal(page.data.tasks.length, 20)
+  await page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  assert.equal(page.data.totalCount, 28)
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 28)
+  assert.equal(new Set(page.data.tasks.map(task => task.id)).size, 28)
+  page.onSearchInput({ detail: { value: '地点2' } })
+  assert.ok(page.data.tasks.every(task => task.creator_id === 1 && task.place_name.includes('地点2')))
+})
+
+test('任务状态筛选区分整体状态与本人完成，过期任务显示截止时间', async t => {
+  const { loadPage } = fixture(t, { tasks: [
+    { id: 1 }, { id: 2, my_checkin_at: '2026-01-01T00:00:00Z', max_success_count: 3, success_count: 1 },
+    { id: 3, status: 'completed', closed_at: '2026-01-02T00:00:00Z' },
+    { id: 4, status: 'open', deadline: '2000-01-01T00:00:00Z' }
+  ] })
+  const page = loadPage('tasks')
+  await page.onShow()
+  page.onStatusChange({ detail: { value: '1' } })
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id).sort(), [1, 2])
+  page.onStatusChange({ detail: { value: '3' } })
+  assert.equal(page.data.tasks[0].id, 4)
+  assert.doesNotMatch(page.data.tasks[0].completedTimeText, /NaN/)
+  await page.onStatusChange({ detail: { value: '4' } })
+  assert.equal(page.data.tasks.length, 1)
+  assert.equal(page.data.tasks[0].id, 2)
+  assert.equal(page.data.tasks[0].status, 'open')
+})
+
+test('任务最新发布和最近结束排序稳定，默认排序可恢复', async t => {
+  const { loadPage } = fixture(t, { tasks: [
+    { id: 1, created_at: '2026-01-04T00:00:00Z', latitude: 0.1 },
+    { id: 2, created_at: '2026-01-03T00:00:00Z', latitude: 0 },
+    { id: 3, status: 'completed', closed_at: '2026-01-05T00:00:00Z' },
+    { id: 4, status: 'expired', deadline: '2026-01-02T00:00:00Z', closed_at: '2026-01-02T00:00:00Z' }
+  ] })
+  const page = loadPage('tasks')
+  await page.onShow()
+  assert.equal(page.data.tasks[0].id, 2)
+  page.onSortChange({ detail: { value: '1' } })
+  assert.equal(page.data.tasks[0].id, 1)
+  page.onSortChange({ detail: { value: '2' } })
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [3, 4, 2, 1])
+  page.onSortChange({ detail: { value: '0' } })
+  assert.equal(page.data.tasks[0].id, 2)
+  page.onSortChange({ detail: { value: '-1' } })
+  assert.equal(page.data.sortIndex, 0)
+})
+
+test('地图定位无效时保留可浏览任务并明确提示', async t => {
+  const { loadPage } = fixture(t, { wx: {
+    getLocation: options => options.success({ latitude: NaN, longitude: 0, accuracy: 5 })
+  } })
+  const page = loadPage('index')
+  await page.onShow()
+  assert.equal(page.data.hasLocation, false)
+  assert.equal(page.data.tasks.length, 1)
+  assert.match(page.data.locationError, /无效的经纬度/)
+})
+
+test('预检查和上传共用有效定位精度，非有限水平精度回退至accuracy', async t => {
+  const { loadPage, calls } = fixture(t, { wx: {
+    getLocation: options => options.success({ latitude: 0, longitude: 0, horizontalAccuracy: Infinity, accuracy: 5 })
+  } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  await page.action()
+  await page._submission
+  assert.equal(calls.find(call => call.name === 'uploadFile').options.formData.accuracy, '5')
+  assert.equal(page.data.success, true)
+})
 
 test('任务列表按全量距离排序后分批展示，连续触底直到全部显示', async t => {
   const { loadPage, calls } = fixture(t, { tasks: manyTasks(55) })
@@ -1112,7 +1561,7 @@ test('我发布的先筛选再分批展示，切换列表从首批开始', async
   assert.equal(page.data.tasks.length, 28)
   assert.equal(page.data.tasks.every(task => task.creator_id === 1), true)
   assert.equal(page.data.hasMore, false)
-  page.setMode({ currentTarget: { dataset: { mode: 'public' } } })
+  await page.setMode({ currentTarget: { dataset: { mode: 'public' } } })
   assert.equal(page.data.tasks.length, 20)
   assert.equal(page.data.totalCount, 55)
 })
@@ -1262,7 +1711,7 @@ test('分批展示先排完待打卡，再显示按完成时间倒序的已结�
 
 test('微信登录请求提交临时凭证，不携带本机缓存会话', async t => {
   const { api, calls, storage } = fixture(t)
-  storage.set('game.player', { id: 2, nickname: '缓存昵称', token: 'cached-token', identity_mode: 'wechat' })
+  storage.set('game.player@' + api.SERVICE_URL, { id: 2, nickname: '缓存昵称', token: 'cached-token', identity_mode: 'wechat' })
   const player = await api.ensurePlayer()
   const login = calls.find(call => call.name === 'request' && call.options.url.endsWith('/login'))
   assert.equal(login.options.header.Authorization, undefined)
@@ -1272,7 +1721,7 @@ test('微信登录请求提交临时凭证，不携带本机缓存会话', async
 
 test('微信登录失败后重试使用新的原生登录凭证', async t => {
   const { api, calls, wx, storage } = fixture(t, { wx: { login: options => options.fail({ errMsg: 'login:fail' }) } })
-  storage.set('game.player', { id: 2, token: 'cached-token', identity_mode: 'wechat' })
+  storage.set('game.player@' + api.SERVICE_URL, { id: 2, token: 'cached-token', identity_mode: 'wechat' })
   await assert.rejects(api.ensurePlayer(), error => error.errMsg === 'login:fail')
   assert.equal(api.player().token, 'cached-token')
   assert.equal(calls.some(call => call.name === 'request'), false)
@@ -1284,7 +1733,7 @@ test('微信登录失败后重试使用新的原生登录凭证', async t => {
 
 test('缓存微信身份在新的运行周期也重新登录，原生空凭证不能发送到服务端', async t => {
   const { api, calls, wx, storage } = fixture(t, { wx: { login: options => options.success({}) } })
-  storage.set('game.player', { id: 1, token: 'previous-token', identity_mode: 'wechat' })
+  storage.set('game.player@' + api.SERVICE_URL, { id: 1, token: 'previous-token', identity_mode: 'wechat' })
   await assert.rejects(api.ensurePlayer(), /未获取到微信登录凭证/)
   assert.equal(calls.some(call => call.name === 'request'), false)
   wx.login = options => options.success({ code: 'fresh-native-code' })
@@ -1397,7 +1846,7 @@ test('发布表单提交名额半径与带时区截止时间，编辑时正确�
   assert.equal(edit.data.hasDeadline, true)
   await edit.publish()
   const patch = calls.find(call => call.name === 'request' && call.options.method === 'PATCH')
-  assert.equal(patch.options.data.max_success_count, 5)
+  assert.equal(patch.options.data.participant_limit, 5)
   assert.equal(patch.options.data.radius, 50)
   assert.equal(patch.options.data.deadline, '2099-01-01T12:00:00.000Z')
   const create = loadPage('create')
@@ -1407,7 +1856,7 @@ test('发布表单提交名额半径与带时区截止时间，编辑时正确�
   create.onRadiusInput({ detail: { value: '30' } })
   await create.publish()
   const post = calls.find(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks'))
-  assert.equal(post.options.data.max_success_count, 10)
+  assert.equal(post.options.data.participant_limit, 10)
   assert.equal(post.options.data.radius, 30)
   assert.equal(post.options.data.deadline, null)
 })
@@ -1455,33 +1904,278 @@ test('地图推荐跳过本人已完成的开放任务', async t => {
 })
 
 
-test('首次使用默认简洁主题，设置页不发起登录或网络请求', t => {
+test('设置页使用统一原生导航，不发起登录或网络请求', t => {
   const { loadPage, calls } = fixture(t)
   const page = loadPage('settings')
   page.onShow()
-  assert.equal(page.data.glassTheme, false)
   assert.equal(calls.find(call => call.name === 'setNavigationBarColor').options.backgroundColor, '#ffffff')
   assert.equal(calls.some(call => call.name === 'request' || call.name === 'login'), false)
 })
 
-test('玻璃开关保存在本机，跨页及重新进入后同步，并可恢复简洁样式', async t => {
-  const { loadPage, api, calls, theme } = fixture(t)
+test('不同页面同步统一导航外观，设置入口保持权限和基础验证', async t => {
+  const { loadPage, api, calls, wx } = fixture(t)
+  wx.openSetting = () => calls.push({ name: 'openSetting' })
   const settings = loadPage('settings')
   settings.onShow()
-  settings.onThemeChange({ detail: { value: true } })
-  assert.equal(settings.data.glassTheme, true)
-  assert.equal(theme.isGlassTheme(), true)
   const home = loadPage('index')
   await home.onShow()
-  assert.equal(home.data.glassTheme, true)
   const again = loadPage('settings')
   again.onShow()
-  assert.equal(again.data.glassTheme, true)
-  again.onThemeChange({ detail: { value: false } })
+  assert.equal(api.isGlassTheme, undefined)
+  assert.equal(settings.onThemeChange, undefined)
   await home.onShow()
-  assert.equal(home.data.glassTheme, false)
-  assert.equal(theme.isGlassTheme(), false)
   assert.equal(calls.filter(call => call.name === 'setTabBarStyle').at(-1).options.backgroundColor, '#ffffff')
+  settings.openPermissions()
+  again.openInfrastructure()
+  assert.ok(calls.some(call => call.name === 'openSetting'))
+  assert.ok(calls.some(call => call.name === 'navigateTo' && call.options.url === '/pages/infrastructure/index'))
+})
+
+
+const v2Task = changes => ({ id: 1, creator_id: 1, creator_name: '甲', place_name: '地点', address: '', latitude: 0, longitude: 0,
+  spell: '芝麻开门', created_at: '2026-01-01T00:00:00Z', status: 'active', lifecycle: 'active', version: 1, visibility: 'public',
+  radius: 10, participant_limit: 1, participant_count: 0, checkin_count: 0, my_checkin_count: 0, can_checkin: true,
+  allow_repeat: false, can_edit: true, ...changes })
+
+test('V2请求声明协议并上传固定提交标识，任务视图区分满额与重复资格', async t => {
+  const { api, calls, presentation } = fixture(t)
+  await api.ensurePlayer()
+  await api.request('/tasks')
+  await api.upload(1, 'wxfile://recording.mp3', { latitude: 0, longitude: 0, accuracy: 5 }, 1, 'same-recording')
+  const upload = calls.find(call => call.name === 'uploadFile').options
+  assert.equal(upload.header['X-Client-Protocol'], '2')
+  assert.equal(upload.formData.request_id, 'same-recording')
+  assert.equal(calls.find(call => call.name === 'request').options.header['X-Client-Protocol'], '2')
+  const task = presentation.taskView(v2Task({ participant_count: 1, checkin_count: 3, my_checkin_count: 3, allow_repeat: true }))
+  assert.equal(task.canChallenge, true)
+  assert.equal(task.myCompleted, true)
+  assert.equal(task.progressText, '1 / 1 人已打卡')
+  assert.equal(task.my_checkin_count, 3)
+  assert.equal(presentation.taskView(v2Task({ status: 'deleted', can_checkin: false })).canChallenge, false)
+})
+
+test('半径滑块与输入同步，超区间保留原数值，非十进制整数阻止提交', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('create')
+  page.onRadiusSlide({ detail: { value: 55 } })
+  assert.equal(page.data.radius, '55')
+  page.onRadiusInput({ detail: { value: '500' } })
+  assert.equal(page.data.radius, '500')
+  assert.equal(page.data.radiusSlider, 100)
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  for (const value of ['', '1.5', '1e2', ' 10 ', 'abc', '9007199254740992']) {
+    page.onRadiusInput({ detail: { value } })
+    await page.publish()
+    assert.ok(page.data.error)
+  }
+  assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks')), false)
+})
+
+test('定向发布按好友人数提交名额及重复开关，未选择接收者阻止发布', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  page.onVisibility({ detail: { value: 'directed' } })
+  await page.publish()
+  assert.match(page.data.error, /接收好友/)
+  page.setData({ recipients: [{ id: 2, nickname: '乙' }, { id: 3, nickname: '丙' }] })
+  page.onRepeatSwitch({ detail: { value: true } })
+  await page.publish()
+  const post = calls.find(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks')).options
+  assert.deepEqual(JSON.parse(JSON.stringify(post.data.recipient_ids)), [2, 3])
+  assert.equal(post.data.participant_limit, 2)
+  assert.equal(post.data.allow_repeat, true)
+  assert.equal(post.data.visibility, 'directed')
+})
+
+test('原生好友多选通过事件通道返回现存好友，延迟响应不更新卸载页面', async t => {
+  const events = new Map()
+  const emitted = []
+  const channel = { on: (name, callback) => events.set(name, callback), emit: (...args) => emitted.push(args) }
+  const { loadPage, api } = fixture(t, { channel })
+  api.request = async () => ({ friends: [{ id: 2, nickname: '乙' }, { id: 3, nickname: '丙' }] })
+  const page = loadPage('recipients')
+  events.get('initial')([{ id: 2 }])
+  await page.onShow()
+  assert.equal(page.data.friends[0].checked, true)
+  page.onSelection({ detail: { value: ['2', '3', '999'] } })
+  page.confirm()
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted[0])), ['recipientsSelected', [{ id: 2, nickname: '乙' }, { id: 3, nickname: '丙' }]])
+  let resolve
+  api.request = () => new Promise(done => { resolve = done })
+  const pending = page.loadFriends()
+  await new Promise(done => setImmediate(done))
+  page.onUnload()
+  resolve({ friends: [] })
+  await pending
+  assert.equal(page.data.friends.length, 2)
+})
+
+test('收到任务及已删除列表把筛选传给服务器，切换使旧响应失效', async t => {
+  const { loadPage, api } = fixture(t)
+  await api.ensurePlayer()
+  const pending = []
+  api.request = path => new Promise(resolve => pending.push({ path, resolve }))
+  const page = loadPage('tasks')
+  const received = page.setMode({ currentTarget: { dataset: { mode: 'received' } } })
+  await new Promise(done => setImmediate(done))
+  assert.equal(pending[0].path, '/tasks?scope=received')
+  const mine = page.setMode({ currentTarget: { dataset: { mode: 'mine' } } })
+  await new Promise(done => setImmediate(done))
+  pending[1].resolve({ tasks: [], pending_count: 0 })
+  await mine
+  pending[0].resolve({ tasks: [v2Task({ visibility: 'directed' })], pending_count: 5 })
+  await received
+  assert.equal(page.data.tasks.length, 0)
+  const deleted = page.toggleDeleted({ detail: { value: true } })
+  await new Promise(done => setImmediate(done))
+  assert.equal(pending[2].path, '/tasks?scope=mine&deleted=true')
+  pending[2].resolve({ tasks: [], pending_count: 0 })
+  await deleted
+})
+
+test('接收者接受邀请后恢复挑战资格，重复点击不会提交两次决定', async t => {
+  const { loadPage, api, calls } = fixture(t)
+  await api.ensurePlayer()
+  let accepted = false
+  api.request = async (path, options) => {
+    if (options) { accepted = true; calls.push({ name: 'decision', options }); return {} }
+    return { task: v2Task({ creator_id: 2, visibility: 'directed', can_edit: false, assignment_state: accepted ? 'accepted' : 'pending', can_checkin: accepted }), records: [], next_cursor: null }
+  }
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  assert.equal(page.data.task.canChallenge, false)
+  const event = { currentTarget: { dataset: { decision: 'accepted' } } }
+  await Promise.all([page.decideAssignment(event), page.decideAssignment(event)])
+  assert.equal(calls.filter(call => call.name === 'decision').length, 1)
+  assert.equal(page.data.task.canChallenge, true)
+  assert.equal(page.data.task.assignment_state, 'accepted')
+})
+
+test('结束与删除二次确认、携带版本，隐藏后不发管理请求', async t => {
+  const { loadPage, api } = fixture(t)
+  await api.ensurePlayer()
+  let confirm
+  api.invoke = () => new Promise(resolve => { confirm = resolve })
+  const mutations = []
+  api.request = async (path, options) => {
+    if (options) mutations.push({ path, options })
+    return path.endsWith('/assignments') ? { assignments: [] } : { task: v2Task({ version: 4 }), records: [], next_cursor: null }
+  }
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const close = page.manageTask({ currentTarget: { dataset: { action: 'close' } } })
+  confirm({ confirm: true })
+  await close
+  assert.equal(mutations[0].path, '/tasks/1/close')
+  assert.equal(mutations[0].options.data.version, 4)
+  const removal = page.manageTask({ currentTarget: { dataset: { action: 'delete' } } })
+  page.onHide()
+  confirm({ confirm: true })
+  await removal
+  assert.equal(mutations.length, 1)
+})
+
+test('录音断网后保留幂等键，重试恢复原结果并避免再次上传', async t => {
+  const { loadPage, api, wx, storage } = fixture(t, { task: { creator_id: 2 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  let key
+  api.upload = async (taskId, file, position, version, requestId) => { key = requestId; throw new Error('network') }
+  await page.action()
+  await page.action()
+  await page._submission
+  assert.equal(page.data.pendingUpload, true)
+  assert.equal(api.pendingCheckin(1).requestId, key)
+  assert.ok(storage.get('game.pendingCheckin@' + api.SERVICE_URL))
+  let uploaded = 0
+  api.upload = async () => { uploaded++; throw new Error('unexpected upload') }
+  api.request = async path => {
+    assert.equal(path, '/checkins/by-request/' + key)
+    return { task: v2Task({ creator_id: 2, allow_repeat: true, my_checkin_count: 1, participant_count: 1, checkin_count: 1 }), records: [], next_cursor: null }
+  }
+  await page.retryPending()
+  assert.equal(uploaded, 0)
+  assert.equal(page.data.pendingUpload, false)
+  assert.equal(api.pendingCheckin(1), null)
+  assert.equal(page.data.task.canChallenge, true)
+})
+
+test('查询尚无成功结果时重传同一段音频及幂等键', async t => {
+  const { loadPage, api } = fixture(t, { task: { creator_id: 2 } })
+  await api.ensurePlayer()
+  api.saveCheckin({ taskId: 1, requestId: 'saved', filePath: 'wxfile://saved', version: 3, position: { latitude: 0, longitude: 0, accuracy: 5 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  api.request = async () => { const error = new Error('not yet'); error.statusCode = 404; throw error }
+  const uploads = []
+  api.upload = async (...args) => { uploads.push(args); return { task: v2Task(), records: [], next_cursor: null } }
+  await page.retryPending()
+  assert.equal(uploads.length, 1)
+  assert.equal(uploads[0][1], 'wxfile://saved')
+  assert.equal(uploads[0][3], 3)
+  assert.equal(uploads[0][4], 'saved')
+})
+
+test('任务记录分页切换范围使旧页失效，本人历次在服务器分页', async t => {
+  const { loadPage, api } = fixture(t)
+  await api.ensurePlayer()
+  const pending = []
+  api.request = async path => path.includes('/records?') ? new Promise(resolve => pending.push({ path, resolve }))
+    : path.endsWith('/assignments') ? { assignments: [] } : { task: v2Task(), records: [], next_cursor: null }
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const old = page.setRecordScope({ currentTarget: { dataset: { scope: 'place' } } })
+  const current = page.setRecordScope({ currentTarget: { dataset: { scope: 'mine' } } })
+  assert.equal(pending[1].path, '/tasks/1/records?scope=mine')
+  pending[1].resolve({ records: [{ id: 8, ordinal: 3, created_at: '2026-01-01T00:00:00Z' }], next_cursor: 8, visible_record_count: 22 })
+  await current
+  pending[0].resolve({ records: [], next_cursor: null, visible_record_count: 0 })
+  await old
+  assert.equal(page.data.visibleRecords[0].ordinal, 3)
+  assert.equal(page.data.recordCount, 22)
+  const more = page.loadMoreRecords()
+  assert.equal(pending[2].path, '/tasks/1/records?scope=mine&before=8')
+  pending[2].resolve({ records: [{ id: 7, ordinal: 2, created_at: '2026-01-01T00:00:00Z' }], next_cursor: null, visible_record_count: 22 })
+  await more
+  assert.equal(page.data.visibleRecords.length, 2)
+})
+
+test('排行切换双指标使旧请求失效，错误不展示过期榜单', async t => {
+  const { loadPage, api } = fixture(t)
+  await api.ensurePlayer()
+  const pending = []
+  api.request = path => new Promise(resolve => pending.push({ path, resolve }))
+  const page = loadPage('rankings')
+  const old = page.onShow()
+  await new Promise(done => setImmediate(done))
+  const current = page.setMetric({ currentTarget: { dataset: { metric: 'checkins' } } })
+  await new Promise(done => setImmediate(done))
+  assert.equal(pending[1].path, '/rankings?metric=checkins')
+  pending[1].resolve({ players: [{ id: 1, rank: 1, score: 3, completed_task_count: 1, checkin_count: 3 }],
+    my_rank: { id: 1, rank: 1, score: 3, completed_task_count: 1, checkin_count: 3 }, total_count: 1, limit: 50, metric: 'checkins' })
+  await current
+  pending[0].resolve({ players: [], my_rank: null, total_count: 0, limit: 50 })
+  await old
+  assert.equal(page.data.myRank.score, 3)
+  assert.equal(page.data.metricText, '累计打卡次数')
+})
+
+
+test('打卡冲突后任务已不可见，刷新清空详情且不产生空对象异常', async t => {
+  const { loadPage, api } = fixture(t, { task: { creator_id: 2 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  api.upload = async () => { const error = new Error('任务已变化'); error.statusCode = 409; throw error }
+  api.request = async () => { const error = new Error('任务无权查看'); error.statusCode = 404; throw error }
+  await page.action()
+  await page.action()
+  await page._submission
+  assert.equal(page.data.task, null)
+  assert.equal(page.data.phase, 'completed')
+  assert.match(page.data.error, /任务已变化/)
 })
 
 
@@ -1532,7 +2226,7 @@ test('录音停止按发起者执行，开始失败释放占用，停止事件�
 test('昵称和头像更新各自保存资料字段并保留完整登录会话', async t => {
   const { api, wx, storage } = fixture(t)
   await api.ensurePlayer()
-  storage.set('game.player', { ...api.player(), avatar_url: '/before', extra: '保留资料' })
+  storage.set('game.player@' + api.SERVICE_URL, { ...api.player(), avatar_url: '/before', extra: '保留资料' })
   wx.request = options => {
     assert.deepEqual(Object.keys(options.data), ['nickname'])
     options.success({ statusCode: 200, data: { nickname: options.data.nickname, token: 'other', avatar_url: '/other' } })
@@ -1618,3 +2312,30 @@ for (const initialDenied of [true, false]) {
     })
   }
 }
+
+
+test('定向任务的接收者响应在隐藏、卸载或新详情加载后失效', async t => {
+  for (const action of ['hide', 'unload', 'refresh']) {
+    const { loadPage, api } = fixture(t)
+    await api.ensurePlayer()
+    const pending = []
+    api.request = async path => path.endsWith('/assignments')
+      ? new Promise(resolve => pending.push(resolve))
+      : { task: v2Task({ visibility: 'directed' }), records: [], next_cursor: null }
+    const page = loadPage('task', { id: '1' })
+    const first = page.loadTask()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(pending.length, 1)
+    if (action === 'refresh') {
+      const second = page.loadTask()
+      await new Promise(resolve => setImmediate(resolve))
+      pending[1]({ assignments: [{ player_id: 3, state: 'accepted' }] })
+      await second
+    } else if (action === 'hide') page.onHide()
+    else page.onUnload()
+    pending[0]({ assignments: [{ player_id: 2, state: 'pending' }] })
+    await first
+    assert.equal(page.data.assignments.length, action === 'refresh' ? 1 : 0)
+    if (action === 'refresh') assert.equal(page.data.assignments[0].player_id, 3)
+  }
+})

@@ -1,5 +1,5 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
-"""公开声控打卡游戏 API。
+"""声控打卡游戏 API。
 
 身份由微信 code2Session 的 OpenID 确定，玩家会话用于后续请求。
 发布阶段检查咒语内容安全；打卡阶段依次验证版本、位置、录音和咒语。
@@ -18,13 +18,27 @@ from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
+from typing import Annotated, Literal
 from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI, Depends, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Path as ApiPath
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from speech_client import verify_audio as verify_speech_audio
+from records import player_records
+from rankings import RANK_LIMIT, ranking_rows
+from storage import migrate
+import task_policy
+import task_management
+import assignments
+import checkins
+import friendships
 
 DATABASE = os.getenv("GAME_DATABASE", "/opt/voice-checkin-game/data/game.sqlite")
 # 游戏 API 与语音推理分进程运行，内部请求走本机回环地址。
@@ -59,77 +73,10 @@ def database():
 
 
 def init_database():
-    """按当前结构建立不存在的表；保留已存数据，不在启动时重置玩家或任务。"""
     if not DATABASE.startswith("file:"):
         Path(DATABASE).parent.mkdir(parents=True, exist_ok=True)
     with database() as db:
-        # OpenID 唯一；任务版本用于编辑冲突；同一玩家在同一任务下成功一次。
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS players (
-                id INTEGER PRIMARY KEY,
-                nickname TEXT NOT NULL,
-                token TEXT NOT NULL UNIQUE,
-                openid TEXT NOT NULL UNIQUE
-            );
-            CREATE TABLE IF NOT EXISTS friendships (
-                low_id INTEGER NOT NULL REFERENCES players(id),
-                high_id INTEGER NOT NULL REFERENCES players(id),
-                requester_id INTEGER NOT NULL REFERENCES players(id),
-                status TEXT NOT NULL CHECK(status IN ('pending', 'accepted')),
-                created_at TEXT NOT NULL,
-                PRIMARY KEY(low_id, high_id),
-                CHECK(low_id < high_id),
-                CHECK(requester_id IN (low_id, high_id))
-            );
-            CREATE TABLE IF NOT EXISTS avatars (
-                player_id INTEGER PRIMARY KEY REFERENCES players(id),
-                image BLOB NOT NULL,
-                version INTEGER NOT NULL DEFAULT 1
-            );
-            CREATE TABLE IF NOT EXISTS tasks (
-                id INTEGER PRIMARY KEY,
-                creator_id INTEGER NOT NULL REFERENCES players(id),
-                place_name TEXT NOT NULL,
-                address TEXT NOT NULL,
-                latitude REAL NOT NULL,
-                longitude REAL NOT NULL,
-                spell TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                closed_at TEXT,
-                version INTEGER NOT NULL DEFAULT 1,
-                radius INTEGER NOT NULL DEFAULT 10,
-                max_success_count INTEGER NOT NULL DEFAULT 1,
-                deadline TEXT
-            );
-            CREATE TABLE IF NOT EXISTS checkins (
-                id INTEGER PRIMARY KEY,
-                task_id INTEGER NOT NULL REFERENCES tasks(id),
-                player_id INTEGER NOT NULL REFERENCES players(id),
-                transcript TEXT NOT NULL,
-                reason TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                UNIQUE(task_id, player_id)
-            );
-        """)
-        # 在原数据库中升级结构，保留玩家、任务、头像与成功记录的编号及内容。
-        db.execute("BEGIN IMMEDIATE")
-        columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}
-        for name, definition in (("radius", "INTEGER NOT NULL DEFAULT 10"),
-                                 ("max_success_count", "INTEGER NOT NULL DEFAULT 1"), ("deadline", "TEXT")):
-            if name not in columns:
-                db.execute(f"ALTER TABLE tasks ADD COLUMN {name} {definition}")
-        single_task_index = any(
-            row["unique"] and [column["name"] for column in db.execute(f"PRAGMA index_info('{row['name']}')")] == ["task_id"]
-            for row in db.execute("PRAGMA index_list(checkins)")
-        )
-        if single_task_index:
-            db.execute("ALTER TABLE checkins RENAME TO checkins_single")
-            db.execute("""CREATE TABLE checkins (
-                id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id),
-                player_id INTEGER NOT NULL REFERENCES players(id), transcript TEXT NOT NULL,
-                reason TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(task_id, player_id))""")
-            db.execute("INSERT INTO checkins SELECT * FROM checkins_single")
-            db.execute("DROP TABLE checkins_single")
+        migrate(db)
 
 
 @asynccontextmanager
@@ -140,6 +87,40 @@ async def lifespan(app):
 
 
 app = FastAPI(title="BIT 声控打卡", lifespan=lifespan)
+ResourceId = Annotated[int, ApiPath(gt=0, le=9007199254740991)]
+
+
+def client_protocol(value: str = Header(default='1', alias='X-Client-Protocol')):
+    if value not in ('1', '2'):
+        raise HTTPException(422, '客户端协议无效')
+    return int(value)
+
+
+def require_v2(protocol):
+    if protocol != 2:
+        raise HTTPException(409, {'code': 'UPGRADE_REQUIRED', 'detail': '请更新小程序后使用此功能'})
+
+
+@app.exception_handler(StarletteHTTPException)
+async def business_error(request, error):
+    defaults = {401: 'UNAUTHENTICATED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT', 422: 'INVALID_INPUT', 503: 'BUSY'}
+    body = error.detail if isinstance(error.detail, dict) else {'detail': error.detail}
+    return JSONResponse(status_code=error.status_code, content={'code': defaults.get(error.status_code, 'REQUEST_FAILED'), **body}, headers=error.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, error):
+    return JSONResponse(status_code=422, content={'code': 'INVALID_INPUT', 'detail': [
+        {key: item[key] for key in ('loc', 'msg', 'type')} for item in error.errors()]})
+
+
+@app.exception_handler(sqlite3.Error)
+async def database_error(request: Request, error: sqlite3.Error):
+    code = getattr(error, "sqlite_errorcode", 0) & 255
+    if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        return JSONResponse(status_code=503, content={"detail": "数据服务繁忙，请稍后重试", "code": "BUSY"},
+                            headers={"Retry-After": "1"})
+    return JSONResponse(status_code=500, content={"detail": "数据服务异常，请稍后重试", "code": "STORAGE_ERROR"})
 
 
 @app.middleware("http")
@@ -151,7 +132,8 @@ async def limit_body(request: Request, call_next):
     length = request.headers.get("content-length", "0")
     if not length.isdecimal():
         return JSONResponse(status_code=400, content={"detail": "请求长度无效"})
-    if int(length) > MAX_UPLOAD_BYTES:
+    significant = length.lstrip("0") or "0"
+    if len(significant) > len(str(MAX_UPLOAD_BYTES)) or int(significant) > MAX_UPLOAD_BYTES:
         return JSONResponse(status_code=413, content={"detail": "请求超过 2 MB 限制"})
     started = perf_counter()
     response = await call_next(request)
@@ -182,6 +164,10 @@ def current_player(authorization: str | None = Header(default=None)):
 def optional_player(authorization: str | None = Header(default=None)):
     """游客可浏览，携带会话时同时返回当前玩家的任务完成状态。"""
     return current_player(authorization) if authorization else None
+
+
+def wire_records(records):
+    return {**records, 'completed_count': records['checkin_count']}
 
 
 class FriendInput(BaseModel):
@@ -238,7 +224,7 @@ def list_friends(player=Depends(current_player)):
 
 
 @app.get("/api/friends/{other_id}/profile")
-def friend_profile(other_id: int, before: int | None = Query(default=None, gt=0), player=Depends(current_player)):
+def friend_profile(other_id: ResourceId, before: int | None = Query(default=None, gt=0, le=9007199254740991), player=Depends(current_player)):
     """好友可查看成功记录；每次读取重新确认关系，记录按编号倒序分页。"""
     low, high = sorted((player["id"], other_id))
     with database() as db:
@@ -249,66 +235,34 @@ def friend_profile(other_id: int, before: int | None = Query(default=None, gt=0)
             raise HTTPException(403, "成为好友后可查看打卡记录，关系可能已解除")
         friend = db.execute("""SELECT p.id, p.nickname, a.version FROM players p
             LEFT JOIN avatars a ON a.player_id = p.id WHERE p.id = ?""", (other_id,)).fetchone()
-        total = db.execute("SELECT COUNT(*) FROM checkins WHERE player_id = ?", (other_id,)).fetchone()[0]
-        records = db.execute("""SELECT c.id, c.task_id, t.place_name, t.spell, c.created_at
-            FROM checkins c JOIN tasks t ON t.id = c.task_id
-            WHERE c.player_id = ? AND (? IS NULL OR c.id < ?)
-            ORDER BY c.id DESC LIMIT 21""", (other_id, before, before)).fetchall()
-    visible = records[:20]
+        records = wire_records(player_records(db, other_id, before, viewer_id=player['id']))
     return {"id": friend["id"], "nickname": friend["nickname"],
             "avatar_url": avatar_url(other_id, friend["version"]) if friend["version"] else "",
-            "completed_count": total, "records": [dict(row) for row in visible],
-            "next_cursor": visible[-1]["id"] if len(records) > 20 else None}
+            **records}
 
 
 @app.post("/api/friends", status_code=201)
 def request_friend(body: FriendInput, player=Depends(current_player)):
-    """一个玩家对共享一条关系；反向申请需由接收者明确接受。"""
-    if body.player_id == player["id"]:
-        raise HTTPException(400, "无法添加自己为好友")
-    low, high = sorted((player["id"], body.player_id))
     with database() as db:
-        db.execute("BEGIN IMMEDIATE")
-        if not db.execute("SELECT id FROM players WHERE id = ?", (body.player_id,)).fetchone():
-            raise HTTPException(404, "玩家不存在，请重新搜索")
-        existing = db.execute("SELECT status, requester_id FROM friendships WHERE low_id = ? AND high_id = ?",
-                              (low, high)).fetchone()
-        if existing:
-            message = "你们已经是好友" if existing["status"] == "accepted" else (
-                "已发送申请，请等待对方处理" if existing["requester_id"] == player["id"] else "对方已申请，请在收到的申请中处理")
-            raise HTTPException(409, message)
-        db.execute("INSERT INTO friendships VALUES (?, ?, ?, 'pending', ?)", (low, high, player["id"], now()))
-    return {"status": "pending"}
+        db.execute('BEGIN IMMEDIATE')
+        friendships.request(db, player['id'], body.player_id, now())
+    return {'status': 'pending'}
 
 
-@app.patch("/api/friends/{other_id}")
-def decide_friend(other_id: int, body: FriendDecision, player=Depends(current_player)):
-    low, high = sorted((player["id"], other_id))
+@app.patch('/api/friends/{other_id}')
+def decide_friend(other_id: ResourceId, body: FriendDecision, player=Depends(current_player)):
     with database() as db:
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT status, requester_id FROM friendships WHERE low_id = ? AND high_id = ?",
-                         (low, high)).fetchone()
-        if not row or row["status"] != "pending":
-            raise HTTPException(409, "申请已处理或不存在，请刷新")
-        if row["requester_id"] == player["id"]:
-            raise HTTPException(403, "请由接收者处理申请")
-        if body.accept:
-            db.execute("UPDATE friendships SET status = 'accepted' WHERE low_id = ? AND high_id = ?", (low, high))
-        else:
-            db.execute("DELETE FROM friendships WHERE low_id = ? AND high_id = ?", (low, high))
-    return {"status": "accepted" if body.accept else "rejected"}
+        db.execute('BEGIN IMMEDIATE')
+        friendships.decide(db, player['id'], other_id, body.accept)
+    return {'status': 'accepted' if body.accept else 'rejected'}
 
 
-@app.delete("/api/friends/{other_id}")
-def remove_friend(other_id: int, player=Depends(current_player)):
-    """任一好友可解除关系，申请发起者可撤回待处理申请。"""
-    low, high = sorted((player["id"], other_id))
+@app.delete('/api/friends/{other_id}')
+def remove_friend(other_id: ResourceId, player=Depends(current_player)):
     with database() as db:
-        deleted = db.execute("""DELETE FROM friendships WHERE low_id = ? AND high_id = ?
-            AND (status = 'accepted' OR requester_id = ?)""", (low, high, player["id"]))
-        if deleted.rowcount != 1:
-            raise HTTPException(409, "关系已变化，请刷新")
-    return {"status": "removed"}
+        db.execute('BEGIN IMMEDIATE')
+        friendships.remove(db, player['id'], other_id, now())
+    return {'status': 'removed'}
 
 
 class Nickname(BaseModel):
@@ -333,7 +287,19 @@ class TaskInput(BaseModel):
     spell: str = Field(min_length=1, max_length=20)
     radius: int = Field(default=10, ge=1, le=9007199254740991, strict=True)
     max_success_count: int = Field(default=1, ge=1, le=9007199254740991, strict=True)
+    participant_limit: int = Field(default=1, ge=1, le=9007199254740991, strict=True)
+    visibility: Literal['public', 'directed'] = 'public'
+    allow_repeat: bool = Field(default=False, strict=True)
+    recipient_ids: list[Annotated[int, Field(gt=0, le=9007199254740991, strict=True)]] = Field(default_factory=list)
     deadline: datetime | None = None
+
+    @model_validator(mode='after')
+    def legacy_limit(self):
+        if 'max_success_count' in self.model_fields_set:
+            if 'participant_limit' in self.model_fields_set and self.participant_limit != self.max_success_count:
+                raise ValueError('名额字段相互冲突')
+            self.participant_limit = self.max_success_count
+        return self
 
     @field_validator("deadline")
     @classmethod
@@ -356,65 +322,46 @@ class TaskInput(BaseModel):
 
 class TaskUpdate(TaskInput):
     """编辑必须提交读取任务时的版本，防止较早的编辑覆盖新内容。"""
-    version: int = Field(ge=1)
+    version: int = Field(ge=1, le=9007199254740991, strict=True)
 
 
-# 任务公共查询关联当前昵称与头像版本，避免复制资料快照或携带图片 BLOB。
-TASK_SELECT = """
-    SELECT t.*, p.nickname AS creator_name, a.version AS creator_avatar_version,
-           (SELECT COUNT(*) FROM checkins c WHERE c.task_id = t.id) AS success_count,
-           (SELECT c.created_at FROM checkins c WHERE c.task_id = t.id AND c.player_id = ?) AS my_checkin_at
-    FROM tasks t JOIN players p ON p.id = t.creator_id
-    LEFT JOIN avatars a ON a.player_id = t.creator_id
-"""
+def wire_task(task, protocol=1):
+    value = dict(task)
+    value.update(max_success_count=task['participant_limit'], success_count=task['participant_count'])
+    value['status'] = task['lifecycle'] if protocol == 2 else {'active': 'open', 'closed': 'completed'}.get(task['lifecycle'], task['lifecycle'])
+    return value
 
 
-def task_value(row):
-    """生成公开任务对象，头像按当前版本取地址，不暴露账户凭证或图片原始内容。"""
-    expired = bool(row["deadline"] and datetime.fromisoformat(row["deadline"]) <= datetime.fromisoformat(now()))
-    status = "completed" if row["closed_at"] else "expired" if expired else "open"
-    return {"id": row["id"], "creator_id": row["creator_id"], "creator_name": row["creator_name"],
-            "creator_avatar_url": avatar_url(row["creator_id"], row["creator_avatar_version"]) if row["creator_avatar_version"] else "",
-            "place_name": row["place_name"], "address": row["address"],
-            "latitude": row["latitude"], "longitude": row["longitude"], "spell": row["spell"],
-            "created_at": row["created_at"], "closed_at": row["closed_at"] or (row["deadline"] if expired else None),
-            "version": row["version"], "status": status, "radius": row["radius"],
-            "deadline": row["deadline"], "max_success_count": row["max_success_count"],
-            "success_count": row["success_count"], "my_checkin_at": row["my_checkin_at"]}
-
-
-def find_task(task_id, player_id=None):
-    """统一的任务读取入口，使详情、发布、编辑及打卡响应使用相同字段。"""
+def find_task(task_id, player_id=None, protocol=1):
     with database() as db:
-        row = db.execute(TASK_SELECT + " WHERE t.id = ?", (player_id, task_id)).fetchone()
-    if row is None:
-        raise HTTPException(404, "任务不存在")
-    return task_value(row)
+        return wire_task(task_policy.read(db, task_id, player_id, now(), avatar_url), protocol)
 
 
-def place_records(task):
-    """同一地点按 GCJ-02 坐标保留六位小数归组，成功记录按 ID 倒序展示。
-
-    返回昵称、咒语和时间等公共字段，数据库中的实际语音转写不在此接口公开。
-    """
+def place_records(task, player_id=None, before=None, scope='place', paginated=False):
+    where = 'c.task_id = :task_id' if scope in ('task', 'mine') else 'ROUND(t.latitude, 6) = ROUND(:latitude, 6) AND ROUND(t.longitude, 6) = ROUND(:longitude, 6)'
+    if scope == 'mine':
+        where += ' AND c.player_id = :viewer'
+    params = {'viewer': player_id, 'task_id': task['id'], 'latitude': task['latitude'], 'longitude': task['longitude'], 'before': before}
+    base = '''FROM checkins c JOIN players p ON p.id = c.player_id JOIN tasks t ON t.id = c.task_id
+        LEFT JOIN avatars a ON a.player_id = p.id WHERE ''' + where + ' AND ' + task_policy.VISIBLE
     with database() as db:
-        rows = db.execute("""
-            SELECT c.id, c.task_id, c.player_id, p.nickname, c.created_at, t.spell, t.place_name,
-                   a.version AS avatar_version
-            FROM checkins c JOIN players p ON p.id = c.player_id JOIN tasks t ON t.id = c.task_id
-            LEFT JOIN avatars a ON a.player_id = c.player_id
-            WHERE ROUND(t.latitude, 6) = ROUND(?, 6) AND ROUND(t.longitude, 6) = ROUND(?, 6)
-            ORDER BY c.id DESC
-        """, (task["latitude"], task["longitude"])).fetchall()
-    return [{key: row[key] for key in ("id", "task_id", "player_id", "nickname", "created_at", "spell", "place_name")}
-            | {"avatar_url": avatar_url(row["player_id"], row["avatar_version"]) if row["avatar_version"] else ""}
-            for row in rows]
+        db.execute('BEGIN')
+        total = db.execute('SELECT COUNT(*) ' + base, params).fetchone()[0]
+        rows = db.execute('''SELECT c.id, c.task_id, c.player_id, p.nickname, c.created_at, c.ordinal,
+            c.task_version, t.deleted_at, t.spell, t.place_name, a.version AS avatar_version ''' + base
+            + (' AND (:before IS NULL OR c.id < :before)' if paginated else '')
+            + ' ORDER BY c.id DESC' + (' LIMIT 21' if paginated else ''), params).fetchall()
+    visible = rows[:20] if paginated else rows
+    records = [{key: row[key] for key in ('id', 'task_id', 'player_id', 'nickname', 'created_at', 'spell', 'place_name', 'ordinal', 'task_version', 'deleted_at')}
+        | {'avatar_url': avatar_url(row['player_id'], row['avatar_version']) if row['avatar_version'] else ''} for row in visible]
+    return {'records': records, 'visible_record_count': total, 'next_cursor': visible[-1]['id'] if paginated and len(rows) > 20 else None}
 
 
 @app.get("/api/health")
 def health():
     """轻量健康检查，便于区分游戏 API、微信身份模式及任务完成规则。"""
-    return {"ok": True, "identity_mode": "wechat", "completion_rule": "success_limit"}
+    return {"ok": True, "identity_mode": "wechat", "completion_rule": "participant_limit",
+            "protocols": [1, 2], "capabilities": ['rankings', 'directed_tasks', 'task_management', 'repeat_checkins', 'idempotency']}
 
 
 def exchange_wechat_code(code):
@@ -541,19 +488,31 @@ def login(body: LoginInput):
 
 
 @app.get("/api/me")
-def me(player=Depends(current_player)):
+def me(before: int | None = Query(default=None, gt=0, le=9007199254740991), player=Depends(current_player)):
     """返回当前玩家资料、公开头像地址、统计及本人成功记录，不返回私有 OpenID。"""
     with database() as db:
+        db.execute("BEGIN")
         avatar = db.execute("SELECT version FROM avatars WHERE player_id = ?", (player["id"],)).fetchone()
         published = db.execute("SELECT COUNT(*) FROM tasks WHERE creator_id = ?", (player["id"],)).fetchone()[0]
-        records = db.execute("""
-            SELECT c.id, c.task_id, t.place_name, t.spell, c.created_at
-            FROM checkins c JOIN tasks t ON t.id = c.task_id
-            WHERE c.player_id = ? ORDER BY c.id DESC
-        """, (player["id"],)).fetchall()
+        records = wire_records(player_records(db, player["id"], before))
     return {**player, "avatar_url": avatar_url(player["id"], avatar["version"]) if avatar else "",
-            "published_count": published, "completed_count": len(records),
-            "records": [dict(row) for row in records]}
+            "published_count": published, **records}
+
+
+@app.get("/api/rankings")
+def rankings(metric: Literal['completed_tasks', 'checkins'] | None = None,
+             protocol=Depends(client_protocol), player=Depends(current_player)):
+    metric = metric or ('completed_tasks' if protocol == 2 else 'checkins')
+    with database() as db:
+        rows = ranking_rows(db, player["id"], metric)
+    values = [{"id": row["id"], "nickname": row["nickname"], "rank": row["rank"],
+               "completed_count": row["checkin_count"],
+               **({'completed_task_count': row['completed_task_count'], 'checkin_count': row['checkin_count'], 'score': row['score']} if protocol == 2 else {}),
+               "avatar_url": avatar_url(row["id"], row["version"]) if row["version"] else ""} for row in rows]
+    return {"players": [value for value in values if value["rank"] <= RANK_LIMIT],
+            "my_rank": next((value for value in values if value["id"] == player["id"]), None),
+            "total_count": rows[0]["total_count"] if rows else 0, "limit": RANK_LIMIT,
+            **({'metric': metric} if protocol == 2 else {})}
 
 
 def avatar_url(player_id, version):
@@ -599,7 +558,7 @@ def upload_avatar(file: UploadFile = File(...), player=Depends(current_player)):
 
 
 @app.get("/api/players/{player_id}/avatar")
-def player_avatar(player_id: int):
+def player_avatar(player_id: ResourceId):
     """公开展示选定的头像图片，避免 MIME 嗅探与 HTTP 缓存导致错误格式或旧头像。"""
     with database() as db:
         avatar = db.execute("SELECT image FROM avatars WHERE player_id = ?", (player_id,)).fetchone()
@@ -620,57 +579,129 @@ def rename(body: Nickname, player=Depends(current_player)):
 
 
 @app.get("/api/tasks")
-def list_tasks(player=Depends(optional_player)):
-    """公开返回完整任务列表，距离与状态排序、可见批次由客户端处理。"""
+def list_tasks(scope: Literal['public', 'mine', 'received', 'available'] = 'public', deleted: bool = False,
+               protocol=Depends(client_protocol), player=Depends(optional_player)):
+    viewer = player['id'] if player else None
+    if scope != 'public' and not player:
+        raise HTTPException(401, '请先通过微信登录')
+    if deleted and scope != 'mine':
+        raise HTTPException(403, '删除任务通过发布者列表查看')
+    filters = [task_policy.VISIBLE, 't.deleted_at IS NOT NULL' if deleted else 't.deleted_at IS NULL']
+    if protocol == 1:
+        filters.extend(["t.visibility = 'public'", 't.allow_repeat = 0'])
+    if scope == 'public':
+        filters.append("t.visibility = 'public'")
+    elif scope == 'mine':
+        filters.append('t.creator_id = :viewer')
+    elif scope == 'received':
+        filters.append("t.visibility = 'directed' AND EXISTS (SELECT 1 FROM task_assignments ta WHERE ta.task_id = t.id AND ta.player_id = :viewer)")
     with database() as db:
-        rows = db.execute(TASK_SELECT + " ORDER BY t.id DESC", (player["id"] if player else None,)).fetchall()
-    return {"tasks": [task_value(row) for row in rows]}
+        db.execute('BEGIN')
+        rows = db.execute(task_policy.TASK_SELECT + ' WHERE ' + ' AND '.join(filters) + ' ORDER BY t.id DESC', {'viewer': viewer}).fetchall()
+        pending = db.execute("""SELECT COUNT(*) FROM task_assignments ta JOIN tasks t ON t.id = ta.task_id
+            WHERE ta.player_id = ? AND ta.state = 'pending' AND t.deleted_at IS NULL AND t.closed_at IS NULL
+            AND (t.deadline IS NULL OR t.deadline > ?)""", (viewer, now())).fetchone()[0]
+    return {'tasks': [wire_task(task_policy.value(row, now(), avatar_url), protocol) for row in rows],
+            **({'pending_count': pending} if protocol == 2 else {})}
 
 
-@app.post("/api/tasks", status_code=201)
-def create_task(body: TaskInput, player=Depends(current_player)):
-    """先检测咒语，再建立公开任务；未指定任务接收者，任何玩家都可挑战。"""
-    check_spell(body.spell, player["id"])
+def validate_protocol(body, protocol):
+    if body.visibility != 'public' or body.allow_repeat:
+        require_v2(protocol)
+
+
+@app.post('/api/tasks', status_code=201)
+def create_task(body: TaskInput, protocol=Depends(client_protocol), player=Depends(current_player)):
+    validate_protocol(body, protocol)
+    check_spell(body.spell, player['id'])
     with database() as db:
-        task_id = db.execute("""
-            INSERT INTO tasks(creator_id, place_name, address, latitude, longitude, spell, created_at,
-                              radius, max_success_count, deadline)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (player["id"], body.place_name, body.address, body.latitude, body.longitude, body.spell, now(),
-              body.radius, body.max_success_count, body.deadline.isoformat() if body.deadline else None)).lastrowid
-    return find_task(task_id, player["id"])
+        db.execute('BEGIN IMMEDIATE')
+        task_id = task_management.create(db, body, player['id'], now())
+    return find_task(task_id, player['id'], protocol)
 
 
-@app.get("/api/tasks/{task_id}")
-def task_detail(task_id: int, player=Depends(optional_player)):
-    """任务详情与同地点成功记录在同一个响应中返回，减少页面额外网络请求。"""
-    task = find_task(task_id, player["id"] if player else None)
-    return {"task": task, "records": place_records(task)}
+@app.get('/api/tasks/{task_id}')
+def task_detail(task_id: ResourceId, protocol=Depends(client_protocol), player=Depends(optional_player)):
+    viewer = player['id'] if player else None
+    task = find_task(task_id, viewer, protocol)
+    return {'task': task, **place_records(task, viewer, scope='task' if protocol == 2 else 'place', paginated=protocol == 2)}
 
 
-@app.patch("/api/tasks/{task_id}")
-def edit_task(task_id: int, body: TaskUpdate, player=Depends(current_player)):
-    """发布者编辑未结束任务；版本检查在内容检测前与数据库写入时各执行一次。"""
-    task = find_task(task_id)
-    if task["creator_id"] != player["id"]:
-        raise HTTPException(403, "当前玩家无法编辑这项任务")
-    if task["status"] != "open" or task["version"] != body.version or task["success_count"]:
-        raise HTTPException(409, "任务已有成功记录、已更新或结束，请重新加载")
-    check_spell(body.spell, player["id"])
+@app.get('/api/tasks/{task_id}/records')
+def task_records(task_id: ResourceId, scope: Literal['task', 'place', 'mine'] = 'task',
+                 before: int | None = Query(default=None, gt=0, le=9007199254740991),
+                 player=Depends(current_player)):
+    task = find_task(task_id, player['id'], 2)
+    return place_records(task, player['id'], before, scope, True)
+
+
+@app.patch('/api/tasks/{task_id}')
+def edit_task(task_id: ResourceId, body: TaskUpdate, protocol=Depends(client_protocol), player=Depends(current_player)):
+    validate_protocol(body, protocol)
     with database() as db:
-        # 内容检测期间他人可能完成或编辑任务，条件 UPDATE 再确认状态和版本。
-        updated = db.execute("""
-            UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?,
-                radius = ?, max_success_count = ?, deadline = ?, version = version + 1
-            WHERE id = ? AND creator_id = ? AND closed_at IS NULL AND version = ?
-                AND (deadline IS NULL OR deadline > ?)
-                AND NOT EXISTS (SELECT 1 FROM checkins WHERE task_id = tasks.id)
-        """, (body.place_name, body.address, body.latitude, body.longitude, body.spell,
-              body.radius, body.max_success_count, body.deadline.isoformat() if body.deadline else None,
-              task_id, player["id"], body.version, now()))
-        if updated.rowcount != 1:
-            raise HTTPException(409, "任务已更新或结束，请重新加载后再编辑")
-    return find_task(task_id, player["id"])
+        initial = task_policy.read(db, task_id, player['id'], now(), avatar_url)
+        if initial['visibility'] != 'public' or initial['allow_repeat']:
+            require_v2(protocol)
+        task_policy.require_edit(initial, player['id'], body.version)
+    check_spell(body.spell, player['id'])
+    with database() as db:
+        db.execute('BEGIN IMMEDIATE')
+        timestamp = now()
+        current = task_policy.read(db, task_id, player['id'], timestamp, avatar_url)
+        task_management.edit(db, current, body, player['id'], timestamp)
+    return find_task(task_id, player['id'], protocol)
+
+
+class TaskVersion(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    version: int = Field(ge=1, le=9007199254740991, strict=True)
+
+
+class AssignmentDecision(TaskVersion):
+    decision: Literal['accepted', 'rejected']
+
+
+@app.get('/api/tasks/{task_id}/assignments')
+def task_assignments(task_id: ResourceId, player=Depends(current_player)):
+    with database() as db:
+        task = task_policy.read(db, task_id, player['id'], now(), avatar_url)
+        if task['creator_id'] != player['id']:
+            raise HTTPException(403, '参与名单由发布者查看')
+        return {'assignments': assignments.listing(db, task_id)}
+
+
+@app.patch('/api/tasks/{task_id}/assignment')
+def decide_assignment(task_id: ResourceId, body: AssignmentDecision, protocol=Depends(client_protocol), player=Depends(current_player)):
+    require_v2(protocol)
+    with database() as db:
+        db.execute('BEGIN IMMEDIATE')
+        timestamp = now()
+        task = task_policy.read(db, task_id, player['id'], timestamp, avatar_url)
+        assignment = assignments.decide(db, task, player['id'], body.decision, body.version, timestamp)
+    return {'assignment': assignment, 'task': find_task(task_id, player['id'], protocol)}
+
+
+@app.post('/api/tasks/{task_id}/close')
+def close_task(task_id: ResourceId, body: TaskVersion, protocol=Depends(client_protocol), player=Depends(current_player)):
+    require_v2(protocol)
+    with database() as db:
+        db.execute('BEGIN IMMEDIATE')
+        timestamp = now()
+        task = task_policy.read(db, task_id, player['id'], timestamp, avatar_url)
+        task_management.finish(db, task, player['id'], body.version, timestamp)
+    return {'task': find_task(task_id, player['id'], protocol)}
+
+
+@app.delete('/api/tasks/{task_id}')
+def delete_task(task_id: ResourceId, version: int = Query(ge=1, le=9007199254740991),
+                protocol=Depends(client_protocol), player=Depends(current_player)):
+    require_v2(protocol)
+    with database() as db:
+        db.execute('BEGIN IMMEDIATE')
+        timestamp = now()
+        task = task_policy.read(db, task_id, player['id'], timestamp, avatar_url)
+        task_management.finish(db, task, player['id'], version, timestamp, delete=True)
+    return {'task': find_task(task_id, player['id'], protocol)}
 
 
 def assess_position(latitude, longitude, accuracy, task):
@@ -692,83 +723,62 @@ def assess_position(latitude, longitude, accuracy, task):
 
 
 def verify_audio(raw, spell):
-    """把音频交给本机 STT，再用真实转写与目标咒语核对，返回转写和判定说明。
-
-    exact、phonetic、model 是可接受来源；诊断用 fallback 不能完成游戏打卡。
-    成功标志必须为布尔值，避免字符串等异常响应被当作匹配成功。
-    """
-    try:
-        with httpx.Client(base_url=SPEECH_URL, timeout=60, trust_env=False) as speech:
-            response = speech.post("/v1/audio/transcriptions", files={"file": ("recording.mp3", raw, "audio/mpeg")})
-            response.raise_for_status()
-            transcript = response.json()["text"].strip()
-            if not transcript:
-                raise HTTPException(400, "没有识别到清晰人声，请重新念咒")
-            response = speech.post("/judge", data={"spell": spell, "transcript": transcript})
-            response.raise_for_status()
-            result = response.json()
-        if result.get("source") not in ("exact", "phonetic", "model") or type(result.get("match")) is not bool:
-            raise HTTPException(503, "语音核对模型暂不可用，请稍后重试")
-        if not result["match"]:
-            raise HTTPException(400, f"咒语未匹配：{result.get('reason', '请重新念咒')}")
-        return transcript, str(result.get("reason", "咒语匹配"))
-    except httpx.TimeoutException:
-        raise HTTPException(504, "语音识别超时，请重试") from None
-    except (httpx.HTTPError, KeyError, ValueError):
-        raise HTTPException(502, "语音服务返回异常，请在设置中检查基础验证") from None
+    """沿用游戏配置调用独立语音 HTTP 边界，拒绝诊断回退与异常响应。"""
+    return verify_speech_audio(raw, spell, SPEECH_URL)
 
 
-def complete_task(task, player, transcript, reason):
-    """写事务内复核版本、截止时间、剩余名额与个人记录，达到上限后结束任务。
-
-    语音推理在事务外进行；BEGIN IMMEDIATE 将名额检查和记录写入串行化，
-    成功打卡不递增内容版本，其他玩家可继续使用同一版本争取剩余名额。
-    """
-    task_id = task["id"]
+def complete_task(task, player, transcript, reason, request_id=None):
     with database() as db:
-        db.execute("BEGIN IMMEDIATE")
-        current = db.execute(TASK_SELECT + " WHERE t.id = ?", (player["id"], task_id)).fetchone()
-        if current is None or current["version"] != task["version"] or task_value(current)["status"] != "open":
-            raise HTTPException(409, "任务已更新或结束，请刷新后再打卡")
-        if current["my_checkin_at"]:
-            raise HTTPException(409, "你已完成这项任务，每名玩家可成功一次")
-        if current["success_count"] >= current["max_success_count"]:
-            raise HTTPException(409, "任务成功名额已满")
-        completed_at = now()
-        record_id = db.execute("""
-            INSERT INTO checkins(task_id, player_id, transcript, reason, created_at) VALUES (?, ?, ?, ?, ?)
-        """, (task_id, player["id"], transcript, reason, completed_at)).lastrowid
-        if current["success_count"] + 1 == current["max_success_count"]:
-            db.execute("UPDATE tasks SET closed_at = ? WHERE id = ?", (completed_at, task_id))
-    return {"id": record_id, "task_id": task_id, "player_id": player["id"],
-            "nickname": player["nickname"], "created_at": completed_at}
+        db.execute('BEGIN IMMEDIATE')
+        previous = checkins.replay(db, player['id'], request_id, task['id'], task['version'])
+        if previous:
+            return previous
+        timestamp = now()
+        current = task_policy.read(db, task['id'], player['id'], timestamp, avatar_url)
+        task_policy.require_checkin(current, task['version'])
+        return checkins.complete(db, current, player, transcript, reason, timestamp, request_id)
 
 
-@app.post("/api/tasks/{task_id}/checkins")
-def checkin(task_id: int, response: Response, file: UploadFile = File(...), latitude: float = Form(...),
-            longitude: float = Form(...), accuracy: float = Form(...), version: int = Form(..., ge=1),
-            player=Depends(current_player)):
-    """打卡完整链路：身份 → 任务状态/版本 → 位置 → 音频 → 语音核对 → 原子完成。
+def checkin_result(record, player_id, protocol):
+    task = find_task(record['task_id'], player_id, protocol)
+    return {'record': record, 'task': task, **place_records(task, player_id,
+        scope='task' if protocol == 2 else 'place', paginated=protocol == 2)}
 
-    最终响应携带新任务和地点记录；原始录音不建立持久档案，成功转写与说明保存在
-    checkins 中。阶段耗时放在 Server-Timing，供客户端外的性能诊断使用。
-    """
-    task = find_task(task_id, player["id"])
-    if task["status"] != "open":
-        raise HTTPException(409, "这项任务已经结束")
-    if task["my_checkin_at"]:
-        raise HTTPException(409, "你已完成这项任务，每名玩家可成功一次")
-    if task["version"] != version:
-        raise HTTPException(409, "任务已更新，请刷新后再打卡")
+
+@app.get('/api/checkins/by-request/{request_id}')
+def checkin_by_request(request_id: Annotated[str, ApiPath(min_length=1, max_length=128, pattern='^[A-Za-z0-9_-]+$')],
+                       protocol=Depends(client_protocol), player=Depends(current_player)):
+    require_v2(protocol)
+    with database() as db:
+        record = checkins.replay(db, player['id'], request_id)
+    if record is None:
+        raise HTTPException(404, '尚未查到成功结果，可使用原提交标识重试')
+    return checkin_result(record, player['id'], protocol)
+
+
+@app.post('/api/tasks/{task_id}/checkins')
+def checkin(task_id: ResourceId, response: Response, file: UploadFile = File(...), latitude: float = Form(...),
+            longitude: float = Form(...), accuracy: float = Form(...), version: int = Form(..., ge=1, le=9007199254740991),
+            request_id: str | None = Form(default=None, min_length=1, max_length=128, pattern='^[A-Za-z0-9_-]+$'),
+            protocol=Depends(client_protocol), player=Depends(current_player)):
+    if protocol == 2 and not request_id:
+        raise HTTPException(422, '缺少录音提交标识')
+    with database() as db:
+        previous = checkins.replay(db, player['id'], request_id, task_id, version)
+        task = task_policy.read(db, task_id, player['id'], now(), avatar_url)
+    if previous:
+        return checkin_result(previous, player['id'], protocol)
+    if task['visibility'] != 'public' or task['allow_repeat']:
+        require_v2(protocol)
+    task_policy.require_checkin(task, version)
     assess_position(latitude, longitude, accuracy, task)
     raw = file.file.read(MAX_UPLOAD_BYTES + 1)
     if not raw or len(raw) > MAX_UPLOAD_BYTES:
-        raise HTTPException(400, "录音为空或过大，请重新录制")
+        raise HTTPException(400, '录音为空或过大，请重新录制')
     started = perf_counter()
-    transcript, reason = verify_audio(raw, task["spell"])
+    transcript, reason = verify_audio(raw, task['spell'])
     verified_at = perf_counter()
-    record = complete_task(task, player, transcript, reason)
-    completed_task = find_task(task_id, player["id"])
-    records = place_records(completed_task)
-    response.headers["Server-Timing"] = f"verify;dur={(verified_at - started) * 1000:.1f}, database;dur={(perf_counter() - verified_at) * 1000:.1f}"
-    return {"record": record, "task": completed_task, "records": records}
+    record = complete_task(task, player, transcript, reason, request_id)
+    result = checkin_result(record, player['id'], protocol)
+    response.headers['Server-Timing'] = f'verify;dur={(verified_at - started) * 1000:.1f}, database;dur={(perf_counter() - verified_at) * 1000:.1f}'
+    return result

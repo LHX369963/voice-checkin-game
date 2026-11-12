@@ -1,27 +1,30 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
-<view class="page {{glassTheme ? 'glass-theme' : ''}}">
-  <view class="toolbar page-intro"><view class="title">发现声控挑战</view><button class="toolbar-button glass-button glass-primary" size="mini" type="primary" bindtap="createTask">发布任务</button></view>
-  <view class="toolbar filters">
-    <button class="glass-button {{mode === 'public' ? 'glass-primary' : ''}} toolbar-button" size="mini" type="{{mode === 'public' ? 'primary' : 'default'}}" data-mode="public" bindtap="setMode">公开任务</button>
-    <button class="glass-button {{mode === 'mine' ? 'glass-primary' : ''}} toolbar-button" size="mini" type="{{mode === 'mine' ? 'primary' : 'default'}}" data-mode="mine" bindtap="setMode">我发布的</button>
-    <button class="toolbar-button glass-button locate-list" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}">更新定位</button>
+<view class="page tasks-page">
+  <view class="toolbar page-intro"><view class="page-title">声控任务</view><button class="toolbar-button button-primary" size="mini" type="primary" bindtap="createTask">发布任务</button></view>
+  <view class="tabs task-tabs">
+    <button class="tab {{mode === 'public' ? 'selected' : ''}}" size="mini" data-mode="public" bindtap="setMode">公开任务</button>
+    <button class="tab {{mode === 'mine' ? 'selected' : ''}}" size="mini" data-mode="mine" bindtap="setMode">我发布的</button>
+    <button class="tab {{mode === 'received' ? 'selected' : ''}}" size="mini" data-mode="received" bindtap="setMode">收到任务<text class="pending-count" wx:if="{{pendingCount}}">{{pendingCount}}</text></button>
   </view>
-  <view class="hint sort-caption">{{hasLocation ? '进行中按距离 · 已结束按结束时间' : '进行中优先 · 定位后按距离排序'}}</view>
-  <view class="error" wx:if="{{locationError}}">{{locationError}}<button wx:if="{{permissionScope}}" class="glass-button" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
-  <view class="hint" wx:if="{{loading}}">正在加载…</view>
-  <view class="error" wx:if="{{error}}">{{error}}<button class="glass-button" size="mini" bindtap="loadTasks">重试</button></view>
-  <view class="card empty" wx:if="{{!loading && !tasks.length}}"><view class="title">暂无任务</view><view class="hint">{{mode === 'mine' ? '你还没有发布任务。' : '发布一个地点和咒语，让大家来挑战。'}}</view><button class="glass-button glass-primary" type="primary" bindtap="createTask">发布任务</button></view>
-  <!-- 整张卡片进入详情，状态与个人完成标记分别展示。 -->
-  <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask">
-    <view class="row"><view class="title">{{item.place_name}}</view><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.statusText}}</text></view>
-    <view class="task-spell">{{item.spell}}</view>
+  <view class="task-search"><icon type="search" size="18" color="#52645b" /><input value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" maxlength="100" placeholder="地点、咒语或发布者" placeholder-class="input-placeholder" aria-label="搜索任务" /><button wx:if="{{keyword}}" size="mini" class="clear-search button-link" bindtap="clearSearch" aria-label="清除搜索"><icon type="clear" size="18" color="#52645b" /></button></view>
+  <view class="query-options">
+    <picker range="{{statusOptions}}" value="{{statusIndex}}" bindchange="onStatusChange" aria-label="任务状态"><view class="query-picker">{{statusOptions[statusIndex]}}<text aria-hidden="true">⌄</text></view></picker>
+    <picker range="{{sortOptions}}" value="{{sortIndex}}" bindchange="onSortChange" aria-label="任务排序"><view class="query-picker">{{sortOptions[sortIndex]}}<text aria-hidden="true">⌄</text></view></picker>
+    <button class="button-link locate-list" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="更新定位"><image src="/assets/tabbar/map.png" class="location-icon" aria-hidden="true" /><text>定位</text></button>
+  </view>
+  <view class="setting-row" wx:if="{{mode === 'mine'}}"><text class="meta">显示已删除任务</text><switch color="#087f5b" checked="{{showDeleted}}" bindchange="toggleDeleted" aria-label="显示已删除任务" /></view>
+  <view class="meta sort-caption" wx:if="{{sortIndex === 0}}">{{hasLocation ? '进行中按距离 · 已结束按结束时间' : '进行中优先 · 定位后按距离排序'}}</view>
+  <view class="error" wx:if="{{locationError}}" aria-role="alert">{{locationError}}<button wx:if="{{permissionScope}}" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
+  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#52645b" />正在加载任务</view>
+  <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
+  <view class="empty" wx:if="{{!loading && !error && !tasks.length}}"><icon type="info" size="36" color="#52645b" /><view class="title">{{keyword || statusIndex ? '未找到任务' : mode === 'received' ? '暂无收到的任务' : '暂无任务'}}</view><view class="hint">{{keyword || statusIndex ? '调整搜索或状态后重试' : mode === 'mine' ? '发布第一项声控挑战' : mode === 'received' ? '好友发来的挑战会显示在这里' : '下一场校园挑战，由你发起'}}</view><button class="button-primary" type="primary" bindtap="createTask">发布任务</button></view>
+  <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" hover-class="task-card-pressed" aria-role="button" aria-label="{{item.place_name + '，' + item.statusText}}">
+    <view class="task-card-heading"><view class="title">{{item.place_name}}</view><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.statusText}}</text></view>
+    <view class="task-spell"><text class="meta">咒语</text><text>{{item.spell}}</text></view>
     <view class="row task-progress"><view>{{item.progressText}}</view><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>
-    <view class="hint publisher">
-      <image wx:if="{{item.creatorAvatarSrc}}" class="publisher-avatar" src="{{item.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" />
-      <view wx:else class="publisher-avatar publisher-placeholder">头像</view>
-      <view class="publisher-name">{{item.creator_name}} 发布</view><text class="success" wx:if="{{item.myCompleted}}">你已打卡</text>
-    </view>
-    <view class="hint card-footer">{{item.status === 'open' ? (item.deadline ? item.deadlineText + ' 截止' : '不限时间') : item.statusText + ' · ' + item.completedTimeText}}</view>
+    <view class="task-tags" wx:if="{{item.assignmentText || item.myCompleted || item.allow_repeat}}"><text class="badge {{item.assignment_state === 'pending' ? 'pending' : 'info'}}" wx:if="{{item.assignmentText}}">{{item.assignmentText}}</text><text class="badge active" wx:if="{{item.myCompleted}}">我已成功 {{item.my_checkin_count}} 次</text><text class="meta" wx:if="{{item.allow_repeat}}">可重复打卡</text></view>
+    <view class="publisher"><image wx:if="{{item.creatorAvatarSrc}}" class="publisher-avatar" src="{{item.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{item.creator_name}} 发布</view></view>
+    <view class="card-footer meta"><view>发布于 {{item.timeText}}</view><view wx:if="{{item.status === 'open' && item.deadline}}">截止于 {{item.deadlineText}}</view><view wx:elif="{{item.status !== 'open' && item.completedTimeText}}">{{item.statusText}} · {{item.completedTimeText}}</view></view>
   </view>
-  <view class="hint list-footer" wx:if="{{tasks.length && !loading}}">{{hasMore ? '继续上滑查看更多任务' : '已显示全部任务 · ' + totalCount + ' 项'}}</view>
+  <view class="list-footer" wx:if="{{tasks.length && !loading}}">{{hasMore ? '继续上滑查看更多任务' : '已显示全部任务 · ' + totalCount + ' 项'}}</view>
 </view>
