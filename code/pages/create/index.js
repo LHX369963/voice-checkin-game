@@ -19,9 +19,15 @@ Page({
       this._initialLoad = this.loadTask()
     }
   },
-  onShow() { api.applyTheme(this); this._visible = true },
+  onShow() { api.applyTheme(this); this._visible = true; this.finishPublish() },
   onHide() { this._visible = false },
   onUnload() { this._visible = false; this._destroyed = true },
+  finishPublish() {
+    if (this._destroyed || !this._visible || !this._publishedTask || this._publishHandled) return
+    this._publishHandled = true
+    if (this.data.editing) { wx.navigateBack(); wx.showToast({ title: '已保存', icon: 'success' }) }
+    else wx.redirectTo({ url: '/pages/task/index?id=' + this._publishedTask.id })
+  },
   async loadTask() {
     // 读取发布者与任务状态供界面提示；最终编辑权限仍由服务器校验。
     if (this.data.loading) return
@@ -76,7 +82,7 @@ Page({
   },
   async publish() {
     // 互斥按钮操作，编辑版本冲突后需要重新读取任务才能继续提交。
-    if (this.data.publishing || this.data.choosing || !this.data.loaded) return
+    if (this.data.publishing || this._publishedTask || this.data.choosing || !this.data.loaded) return
     const place = this.data.place
     const spell = this.data.spell.trim()
     if (!place || !spell) { this.setData({ error: '请选择地点并填写咒语' }); return }
@@ -102,10 +108,9 @@ Page({
         data: { place_name: place.name, address: place.address,
           latitude: place.latitude, longitude: place.longitude, spell, max_success_count: maxSuccessCount, radius, deadline,
           ...(this.data.editing ? { version: this._version } : {}) } })
-      if (!this._destroyed && this._visible) {
-        if (this.data.editing) { wx.navigateBack(); wx.showToast({ title: '已保存', icon: 'success' }) }
-        else wx.redirectTo({ url: '/pages/task/index?id=' + task.id })
-      }
+      if (this._destroyed) return
+      this._publishedTask = task
+      this.finishPublish()
     } catch (error) {
       if (!this._destroyed && this._visible) this.setData({ error: api.errorText(error),
         loaded: !this.data.editing || (this.data.loaded && ![401, 403, 409].includes(error.statusCode)) })

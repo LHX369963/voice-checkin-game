@@ -19,7 +19,7 @@
       <view class="hint" wx:if="{{distanceText}}">{{distanceText}}</view>
       <view class="hint" wx:if="{{isDevtools}}">语音打卡需要手机测试。</view>
       <view class="recording-status" wx:if="{{statusText}}">{{statusText}}<text wx:if="{{phase === 'recording'}}"> · {{seconds}} 秒</text></view>
-      <button class="glass-button glass-primary" type="primary" bindtap="action" loading="{{phase === 'preparing' || phase === 'submitting'}}" disabled="{{phase === 'preparing' || phase === 'submitting'}}">{{phase === 'recording' ? '结束并打卡' : phase === 'submitting' ? '正在验证' : phase === 'preparing' ? '正在准备' : '开始念咒打卡'}}</button>
+      <button class="glass-button glass-primary" type="primary" bindtap="action" loading="{{phase === 'preparing' || phase === 'submitting'}}" disabled="{{phase === 'preparing' || phase === 'submitting' || (loading && phase !== 'recording')}}">{{phase === 'recording' ? '结束并打卡' : phase === 'submitting' ? '正在验证' : phase === 'preparing' ? '正在准备' : '开始念咒打卡'}}</button>
       <view class="hint challenge-caption">每名玩家可成功一次</view>
     </view>
     <view class="card result-card" wx:else>

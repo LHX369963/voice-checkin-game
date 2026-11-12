@@ -92,7 +92,7 @@ Page({
       this._recorder.stop()
       return
     }
-    if (this.data.phase !== 'idle' || !this.data.task) return
+    if (this.data.phase !== 'idle' || this.data.loading || !this.data.task) return
     const task = api.taskView(this.data.task)
     if (!task.canChallenge) { this.setData({ task, phase: 'completed' }); return }
     if (this.data.isDevtools) { this.setData({ error: '语音打卡请在手机上测试，开发者工具可浏览和发布任务' }); return }
