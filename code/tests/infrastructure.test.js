@@ -755,6 +755,31 @@ test('文件检查期间取消上传，延迟返回不会发送音频', async t 
   assert.equal(calls.some(call => call.name === 'uploadFile'), false)
 })
 
+test('上传期间取消等待，迟到转写结果保持取消状态', async t => {
+  let upload
+  let uploaded
+  let aborted = false
+  const started = new Promise(resolve => { uploaded = resolve })
+  const { page, calls } = await aiFixture(t, { wx: {
+    uploadFile: options => {
+      upload = options
+      uploaded()
+      return { abort: () => { aborted = true } }
+    }
+  } })
+  const pending = page.transcribeRecording()
+  await started
+  page.onHide()
+  assert.equal(aborted, true)
+  upload.success({ statusCode: 200, data: '{"text":"芝麻开门"}' })
+  await pending
+  assert.equal(calls.some(call => call.name === 'request'), false)
+  assert.equal(page.data.rawTranscript, '')
+  assert.equal(page.data.judgeResult, null)
+  assert.equal(page.data.aiBusy, false)
+  assert.match(page.data.aiStatus, /已取消等待/)
+})
+
 test('小程序声明位置能力，Node 测试目录排除在打包范围外', () => {
   const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../app.json'), 'utf8'))
   const project = JSON.parse(fs.readFileSync(path.join(__dirname, '../project.config.json'), 'utf8'))
