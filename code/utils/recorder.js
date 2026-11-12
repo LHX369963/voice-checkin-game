@@ -38,4 +38,18 @@ function stopRecorder(owner) {
   session.stopping = true
   try { recorderManager.stop() } catch (error) { session.stopping = false; throw error }
 }
-module.exports = { startRecorder, stopRecorder }
+// 返回有效录音文件的字节数，供提交和回放前检查使用。
+function statRecording(filePath) {
+  return new Promise((resolve, reject) => {
+    wx.getFileSystemManager().stat({
+      path: filePath,
+      success: ({ stats }) => {
+        if (stats.isFile() && stats.size > 0) resolve(stats.size)
+        else reject(new Error('录音文件为空或不是音频文件路径，请重新录制'))
+      },
+      fail: reject
+    })
+  })
+}
+
+module.exports = { startRecorder, stopRecorder, statRecording }

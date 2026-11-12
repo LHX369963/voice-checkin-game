@@ -424,15 +424,17 @@ test('扬声器设置失败时显示失败阶段并允许重试', async t => {
 
 test('回放准备期间离开页面，延迟的扬声器设置回调不会启动播放', async t => {
   let setting
+  let settingStarted
+  const settingReady = new Promise(resolve => { settingStarted = resolve })
   const { page, calls } = fixture(t, { wx: {
     getDeviceInfo: () => ({ platform: 'ios' }),
-    setInnerAudioOption: options => { setting = options }
+    setInnerAudioOption: options => { setting = options; settingStarted() }
   } })
   await page.startRecording()
   page.stopRecording()
   await page._recordingCheck
   const pending = page.playRecording()
-  await Promise.resolve()
+  await settingReady
   assert.ok(setting)
   page.onHide()
   setting.success({})
