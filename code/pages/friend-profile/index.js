@@ -28,7 +28,7 @@ Page({
       const records = result.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) }))
       this._cursor = result.next_cursor
       this.setData({ profile: { nickname: result.nickname, completed_count: result.completed_count,
-        avatarSrc: result.avatar_url ? api.SERVICE_URL + result.avatar_url : '' },
+        avatarSrc: api.avatarUrl(result.avatar_url) },
       records: append ? this.data.records.concat(records) : records, hasMore: result.next_cursor !== null })
     } catch (error) {
       if (!this._visible || generation !== this._generation) return

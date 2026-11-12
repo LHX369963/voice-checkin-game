@@ -404,6 +404,23 @@ test('录音中断后不提交打卡', async t => {
   assert.equal(timers.size, 0)
 })
 
+test('定位判定与音频上传使用相同的有效精度', async t => {
+  for (const [horizontalAccuracy, accuracy, expected] of [[30, 5, '30'], [Infinity, 5, '5'], [NaN, 5, '5'], [0, 5, '5']]) {
+    await t.test(String(horizontalAccuracy), async t => {
+      const { loadPage, calls } = fixture(t, { wx: {
+        getLocation: options => options.success({ latitude: 0, longitude: 0, horizontalAccuracy, accuracy })
+      } })
+      const page = loadPage('task', { id: '1' })
+      await page.loadTask()
+      await page.action()
+      assert.equal(page.data.phase, 'recording')
+      await page.action()
+      await page._submission
+      assert.equal(calls.find(call => call.name === 'uploadFile').options.formData.accuracy, expected)
+    })
+  }
+})
+
 test('录音文件无效时无法提交', async t => {
   const { loadPage, calls, wx } = fixture(t)
   const page = loadPage('task', { id: '1' })
@@ -479,8 +496,8 @@ test('重复打开详情页不会重复注册录音监听', async t => {
 test('其他页面的录音停止回调到达前，游戏不能抢占或串用录音', async t => {
   const { loadPage, api, recorder, emit, calls, listeners } = fixture(t)
   let stopped = 0
-  const previous = { _recorderHandlers: { Start() {}, Stop() { stopped += 1 } } }
-  api.startRecorder(previous, {})
+  const previous = {}
+  api.startRecorder(previous, {}, { Start() {}, Stop() { stopped += 1 } }, () => true)
   const stop = recorder.stop
   recorder.stop = () => {}
   recorder.stop()
