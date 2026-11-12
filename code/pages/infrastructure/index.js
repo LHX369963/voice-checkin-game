@@ -487,15 +487,72 @@ Page({
   },
 
   checkAiService() {
-    return this.runAiTest('health')
+    return this.withAiTest(async (base, current) => {
+      this.setData({ aiStatus: '正在检查语音服务', aiModels: '' })
+      const health = await this.callAi('request', { url: `${base}/health` })
+      if (!current()) return
+      if (health.ok !== true || typeof health.stt_model !== 'string') throw new Error('健康检查返回格式无效')
+      this.setData({ aiStatus: health.judge_model ? '语音服务与核对模型已就绪' : '转写服务在线，核对模型尚未加载',
+        aiModels: `STT：${health.stt_model}；核对：${health.judge_model || '未加载'}；设备：${health.device || '未提供'}` })
+    })
   },
 
   transcribeRecording() {
-    return this.runAiTest('transcribe')
+    return this.withAiTest(async (base, current) => {
+      const spell = this.targetSpell()
+      if (this.data.isDevtools) throw new Error('开发者工具录音格式与手机不同，请用手机录音后上传验证')
+      if (!this.data.hasRecording || !this._recordingPath) throw new Error('请先完成一段录音')
+      this.setData({ rawTranscript: '', transcriptText: '', aiStatus: '正在检查待上传录音' })
+      await statRecording(this._recordingPath)
+      if (!current()) return
+      this.stopPlayback()
+      this.setData({ aiStatus: '正在上传录音并等待转写' })
+      const result = await this.callAi('uploadFile', {
+        url: `${base}/v1/audio/transcriptions`, filePath: this._recordingPath, name: 'file'
+      })
+      if (!current()) return
+      if (typeof result.text !== 'string') throw new Error('转写接口未返回有效的 text 字段')
+      const transcript = result.text.trim()
+      this.setData({ rawTranscript: result.text, transcriptText: result.text })
+      if (!transcript) throw new Error('转写结果为空，请确认录音中有清晰人声后重录')
+      await this.judgeAiTranscript(base, spell, transcript, current)
+    })
   },
 
   judgeTranscript() {
-    return this.runAiTest('judge')
+    return this.withAiTest(async (base, current) => {
+      const spell = this.targetSpell()
+      const transcript = this.data.transcriptText.trim()
+      if (!transcript) throw new Error('请输入待核对文本，或先上传录音转写')
+      await this.judgeAiTranscript(base, spell, transcript, current)
+    })
+  },
+
+  targetSpell() {
+    const spell = this.data.phrase.trim()
+    if (!spell) throw new Error('请先在录音区输入目标咒语')
+    return spell
+  },
+
+  async judgeAiTranscript(base, spell, transcript, current) {
+    this.setData({ aiStatus: '正在等待咒语核对结果' })
+    const result = await this.callAi('request', {
+      url: `${base}/judge`, method: 'POST',
+      header: { 'content-type': 'application/x-www-form-urlencoded' },
+      data: { spell, transcript }
+    })
+    if (!current()) return
+    if (typeof result.match !== 'boolean' || !Number.isFinite(result.score)
+      || result.score < 0 || result.score > 1 || typeof result.reason !== 'string'
+      || !['model', 'fallback', 'exact', 'phonetic'].includes(result.source)) {
+      throw new Error('核对接口返回格式无效，无法作为模型验证结果')
+    }
+    // 展示结果来源，区分模型核对与规则计算。
+    const sourceLabel = { model: '小模型', fallback: '编辑距离规则回退', exact: '规范化文本一致', phonetic: '普通话音节一致' }[result.source]
+    this.setData({ aiStatus: result.source === 'fallback' ? '服务使用了规则回退，本次未完成小模型验证' : '咒语核对测试已完成',
+      judgeResult: { match: result.match, sourceLabel, scoreText: result.score.toFixed(2), reason: result.reason,
+        phoneticSpell: typeof result.phonetic_spell === 'string' ? result.phonetic_spell : '',
+        phoneticTranscript: typeof result.phonetic_transcript === 'string' ? result.phonetic_transcript : '' } })
   },
 
   callAi(api, options) {
@@ -511,8 +568,7 @@ Page({
     })
   },
 
-  async runAiTest(action) {
-    // health 检查模型状态；transcribe 上传录音再核对；judge 验证手工填写的文本。
+  async withAiTest(operation) {
     if (this.data.aiBusy || this.data.recordState !== 'idle' || !this._visible || this._destroyed) return
     const request = ++this._aiRequest
     const current = () => !this._destroyed && this._visible && request === this._aiRequest
@@ -523,55 +579,7 @@ Page({
       if (!/^https:\/\/[a-zA-Z0-9.-]+(?::\d+)?$/.test(base)) {
         throw new Error('请填写 HTTPS 服务根地址，地址中不含账号、路径或查询参数')
       }
-      if (action === 'health') {
-        this.setData({ aiStatus: '正在检查语音服务', aiModels: '' })
-        const health = await this.callAi('request', { url: `${base}/health` })
-        if (!current()) return
-        if (health.ok !== true || typeof health.stt_model !== 'string') throw new Error('健康检查返回格式无效')
-        this.setData({ aiStatus: health.judge_model ? '语音服务与核对模型已就绪' : '转写服务在线，核对模型尚未加载',
-          aiModels: `STT：${health.stt_model}；核对：${health.judge_model || '未加载'}；设备：${health.device || '未提供'}` })
-        return
-      }
-
-      const spell = this.data.phrase.trim()
-      if (!spell) throw new Error('请先在录音区输入目标咒语')
-      let transcript = this.data.transcriptText.trim()
-      if (action === 'transcribe') {
-        if (this.data.isDevtools) throw new Error('开发者工具录音格式与手机不同，请用手机录音后上传验证')
-        if (!this.data.hasRecording || !this._recordingPath) throw new Error('请先完成一段录音')
-        this.setData({ rawTranscript: '', transcriptText: '', aiStatus: '正在检查待上传录音' })
-        await statRecording(this._recordingPath)
-        if (!current()) return
-        this.stopPlayback()
-        this.setData({ aiStatus: '正在上传录音并等待转写' })
-        const result = await this.callAi('uploadFile', {
-          url: `${base}/v1/audio/transcriptions`, filePath: this._recordingPath, name: 'file'
-        })
-        if (!current()) return
-        if (typeof result.text !== 'string') throw new Error('转写接口未返回有效的 text 字段')
-        transcript = result.text.trim()
-        this.setData({ rawTranscript: result.text, transcriptText: result.text })
-        if (!transcript) throw new Error('转写结果为空，请确认录音中有清晰人声后重录')
-      }
-      if (!transcript) throw new Error('请输入待核对文本，或先上传录音转写')
-      this.setData({ aiStatus: '正在等待咒语核对结果' })
-      const result = await this.callAi('request', {
-        url: `${base}/judge`, method: 'POST',
-        header: { 'content-type': 'application/x-www-form-urlencoded' },
-        data: { spell, transcript }
-      })
-      if (!current()) return
-      if (typeof result.match !== 'boolean' || !Number.isFinite(result.score)
-        || result.score < 0 || result.score > 1 || typeof result.reason !== 'string'
-        || !['model', 'fallback', 'exact', 'phonetic'].includes(result.source)) {
-        throw new Error('核对接口返回格式无效，无法作为模型验证结果')
-      }
-      // 展示结果来源，规则回退属于基础诊断结果，不能代表模型验证或游戏打卡成功。
-      const sourceLabel = { model: '小模型', fallback: '编辑距离规则回退', exact: '规范化文本一致', phonetic: '普通话音节一致' }[result.source]
-      this.setData({ aiStatus: result.source === 'fallback' ? '服务使用了规则回退，本次未完成小模型验证' : '咒语核对测试已完成',
-        judgeResult: { match: result.match, sourceLabel, scoreText: result.score.toFixed(2), reason: result.reason,
-          phoneticSpell: typeof result.phonetic_spell === 'string' ? result.phonetic_spell : '',
-          phoneticTranscript: typeof result.phonetic_transcript === 'string' ? result.phonetic_transcript : '' } })
+      await operation(base, current)
     } catch (error) {
       const message = errorText(error)
       if (current()) this.setData({ aiStatus: '',
