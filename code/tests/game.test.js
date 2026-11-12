@@ -449,6 +449,46 @@ test('我的页面修改昵称并更新本机玩家信息', async t => {
   assert.equal(api.player().nickname, '新昵称')
 })
 
+test('昵称保存遇到身份失效后，再次保存重新登录并保留输入', async t => {
+  const { loadPage, api, calls, wx } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  page.onNicknameInput({ detail: { value: '新昵称' } })
+  const request = wx.request
+  let expired = true
+  wx.request = options => {
+    if (expired && options.url.endsWith('/me') && options.method === 'PATCH') {
+      expired = false
+      options.success({ statusCode: 401, data: { detail: '身份失效' } })
+    } else request(options)
+  }
+  await page.saveNickname()
+  assert.equal(api.player(), null)
+  assert.equal(page.data.error, '身份失效')
+  assert.equal(page.data.saving, false)
+  assert.equal(page.data.nickname, '新昵称')
+  await page.saveNickname()
+  assert.equal(calls.filter(call => call.name === 'login').length, 2)
+  const saved = calls.find(call => call.name === 'request' && call.options.method === 'PATCH')
+  assert.equal(saved.options.header.Authorization, 'Bearer test-player-token')
+  assert.equal(saved.options.data.nickname, '新昵称')
+  assert.equal(api.player().nickname, '新昵称')
+  assert.equal(page.data.error, '')
+})
+
+test('保存昵称等待登录时卸载页面，登录完成后结束保存', async t => {
+  let login
+  const { loadPage, calls } = fixture(t, { wx: { login: options => { login = options } } })
+  const page = loadPage('profile')
+  page.onNicknameInput({ detail: { value: '新昵称' } })
+  const saving = page.saveNickname()
+  assert.equal(page.data.saving, true)
+  page.onUnload()
+  login.success({ code: 'fresh-native-code' })
+  await saving
+  assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'PATCH'), false)
+})
+
 test('我的页面使用微信原生头像选择组件', () => {
   const markup = fs.readFileSync(path.join(__dirname, '../pages/profile/index.wxml'), 'utf8')
   assert.match(markup, /open-type="chooseAvatar"/)
