@@ -179,6 +179,60 @@ test('发布使用原生选点，仅提交地点和咒语', async t => {
   assert.equal(calls.at(-1).name, 'redirectTo')
 })
 
+for (const editing of [false, true]) {
+  test((editing ? '编辑' : '发布') + '在后台完成后返回页面处理成功结果并阻止重复提交', async t => {
+    const { loadPage, api, calls, wx } = fixture(t)
+    await api.ensurePlayer()
+    const page = loadPage('create', editing ? { id: '1' } : {})
+    if (editing) await page._initialLoad
+    else {
+      await page.choosePlace()
+      page.onSpellInput({ detail: { value: '芝麻开门' } })
+    }
+    const request = wx.request
+    let pending
+    let writes = 0
+    wx.request = options => {
+      if (options.method === (editing ? 'PATCH' : 'POST')) { pending = options; writes += 1 }
+      else request(options)
+    }
+    const publishing = page.publish()
+    await new Promise(resolve => setImmediate(resolve))
+    page.onHide()
+    pending.success({ statusCode: 200, data: { id: 1 } })
+    await publishing
+    const navigation = editing ? 'navigateBack' : 'redirectTo'
+    assert.equal(calls.filter(call => call.name === navigation).length, 0)
+    await page.publish()
+    assert.equal(writes, 1)
+    page.onShow()
+    assert.equal(calls.filter(call => call.name === navigation).length, 1)
+    if (editing) assert.equal(calls.find(call => call.name === 'showToast').options.title, '已保存')
+    else assert.equal(calls.find(call => call.name === navigation).options.url, '/pages/task/index?id=1')
+    page.onShow()
+    await page.publish()
+    assert.equal(calls.filter(call => call.name === navigation).length, 1)
+    assert.equal(writes, 1)
+  })
+}
+
+test('发布请求发出后卸载页面，成功响应结束处理', async t => {
+  const { loadPage, calls, wx } = fixture(t)
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  const request = wx.request
+  let pending
+  wx.request = options => options.method === 'POST' && options.url.endsWith('/tasks')
+    ? (pending = options) : request(options)
+  const publishing = page.publish()
+  await new Promise(resolve => setImmediate(resolve))
+  page.onUnload()
+  pending.success({ statusCode: 200, data: { id: 1 } })
+  await publishing
+  assert.equal(calls.some(call => call.name === 'redirectTo'), false)
+})
+
 test('首页定位与任务刷新并行，完成后地图正常且解除加载', async t => {
   let pending
   const { loadPage } = fixture(t, { wx: { getLocation: options => { pending = options } } })
@@ -272,6 +326,31 @@ test('录音文件无效时无法提交', async t => {
   await page._submission
   assert.match(page.data.error, /录音文件为空/)
   assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+})
+
+test('返回详情等待刷新期间点击开始，加载完成后可以录音和结束打卡', async t => {
+  const { loadPage, calls, wx } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  page.onHide()
+  const request = wx.request
+  let pending
+  wx.request = options => { pending = options }
+  page.onShow()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.data.loading, true)
+  await page.action()
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(calls.some(call => call.name === 'record.start' || call.name === 'getLocation'), false)
+  request(pending)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.data.loading, false)
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+  await page.action()
+  await page._submission
+  assert.equal(page.data.phase, 'completed')
+  assert.equal(calls.filter(call => call.name === 'record.start').length, 1)
 })
 
 test('准备定位时退出，延迟回调不会开启麦克风', async t => {
