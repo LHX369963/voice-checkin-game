@@ -59,6 +59,8 @@ Page({
     this._load += 1
     this.setData({ saving: true, error: '' })
     try {
+      await api.ensurePlayer()
+      if (this._destroyed) return
       const result = await api.request('/me', { method: 'PATCH', data: { nickname } })
       api.savePlayer({ ...api.player(), ...result })
       if (!this._destroyed) {
