@@ -1,9 +1,11 @@
 // AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-23
 const api = require('../../utils/api')
+const theme = require('../../utils/theme')
+const presentation = require('../../utils/presentation')
 Page({
   data: { loading: false, busy: false, error: '', keyword: '', searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [] },
   onLoad() { this._destroyed = false; this._load = 0; this._search = 0 },
-  onShow() { api.applyTheme(this); return this.refresh() },
+  onShow() { theme.applyTheme(this); return this.refresh() },
   onUnload() { this._destroyed = true; this._load += 1; this._search += 1 },
   onPullDownRefresh() { return this.refresh().finally(() => wx.stopPullDownRefresh()) },
   onSearchInput(event) {
@@ -22,7 +24,7 @@ Page({
       const result = await api.request('/players/search?q=' + encodeURIComponent(keyword))
       if (this._destroyed || generation !== this._search) return
       this.setData({ results: result.players.map(item => ({ ...item,
-        avatarSrc: api.avatarUrl(item.avatar_url),
+        avatarSrc: presentation.avatarUrl(item.avatar_url),
         actionText: { friends: '已是好友', incoming: '请处理收到的申请', outgoing: '已发送申请', none: '添加' }[item.relationship] })),
       searched: true, hasMore: result.has_more })
     } catch (error) {
@@ -42,7 +44,7 @@ Page({
       if (this._destroyed || generation !== this._load) return
       const result = await api.request('/friends')
       if (this._destroyed || generation !== this._load) return
-      const view = items => items.map(item => ({ ...item, avatarSrc: api.avatarUrl(item.avatar_url) }))
+      const view = items => items.map(item => ({ ...item, avatarSrc: presentation.avatarUrl(item.avatar_url) }))
       this.setData({ friends: view(result.friends), incoming: view(result.incoming), outgoing: view(result.outgoing) })
     } catch (error) {
       if (!this._destroyed && generation === this._load) this.setData({ error: api.errorText(error) })

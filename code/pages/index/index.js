@@ -1,6 +1,8 @@
 // index.js
 // 地图首页：并行获取公开任务与设备位置，推荐最近待打卡任务，保留手动选中的标记。
 const api = require('../../utils/api')
+const theme = require('../../utils/theme')
+const presentation = require('../../utils/presentation')
 const { sortTasksByDistance } = require('../../utils/location')
 
 Page({
@@ -10,7 +12,7 @@ Page({
   // 任务刷新和定位各用一个计数器，较早返回的请求不能覆盖新结果。
   onLoad() { this._visible = true; this._load = 0; this._locate = 0 },
   onShow() {
-    api.applyTheme(this)
+    theme.applyTheme(this)
     this._visible = true
     return this.refresh()
   },
@@ -25,7 +27,7 @@ Page({
     try {
       const { tasks } = await api.request('/tasks')
       if (!this._visible || request !== this._load) return
-      this._tasks = tasks.map(api.taskView)
+      this._tasks = tasks.map(presentation.taskView)
       this.applyTasks()
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })

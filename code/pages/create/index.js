@@ -1,6 +1,7 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 // 发布和编辑共用一个页面；路由 id 表示编辑现有任务，未传入时创建公开任务。
 const api = require('../../utils/api')
+const theme = require('../../utils/theme')
 const { isCoordinate } = require('../../utils/location')
 Page({
   data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '',
@@ -19,7 +20,7 @@ Page({
       this._initialLoad = this.loadTask()
     }
   },
-  onShow() { api.applyTheme(this); this._visible = true; this.finishPublish() },
+  onShow() { theme.applyTheme(this); this._visible = true; this.finishPublish() },
   onHide() { this._visible = false },
   onUnload() { this._visible = false; this._destroyed = true },
   finishPublish() {

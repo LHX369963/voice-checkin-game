@@ -1,10 +1,12 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 // 个人页：服务器恢复账号资料和打卡记录，头像与昵称分别保存，游戏会话继续保留。
 const api = require('../../utils/api')
+const theme = require('../../utils/theme')
+const presentation = require('../../utils/presentation')
 Page({
   data: { loading: false, saving: false, avatarSaving: false, avatarSrc: '', error: '', player: null, nickname: '', records: [], editingNickname: false },
   onLoad() { this._visible = true; this._destroyed = false; this._load = 0 },
-  onShow() { api.applyTheme(this); this._visible = true; this.loadProfile() },
+  onShow() { theme.applyTheme(this); this._visible = true; this.loadProfile() },
   onHide() { this._visible = false; this._load += 1 },
   onUnload() { this._destroyed = true; this.onHide() },
   onPullDownRefresh() { return this.loadProfile().finally(() => wx.stopPullDownRefresh()) },
@@ -18,8 +20,8 @@ Page({
       if (!this._visible || request !== this._load) return
       const player = await api.request('/me')
       if (!this._visible || request !== this._load) return
-      this.setData({ player, nickname: player.nickname, avatarSrc: api.avatarUrl(player.avatar_url),
-        records: player.records.map(record => ({ ...record, timeText: api.formatTime(record.created_at) })) })
+      this.setData({ player, nickname: player.nickname, avatarSrc: presentation.avatarUrl(player.avatar_url),
+        records: player.records.map(record => ({ ...record, timeText: presentation.formatTime(record.created_at) })) })
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
     } finally {
@@ -39,11 +41,9 @@ Page({
       await api.ensurePlayer()
       if (this._destroyed) return
       const result = await api.uploadAvatar(filePath)
-      // 更新资料字段时合并现有会话，保留 token 与昵称。
-      api.savePlayer({ ...api.player(), ...result })
       if (!this._destroyed) {
         this.setData({ player: { ...this.data.player, avatar_url: result.avatar_url },
-          avatarSrc: api.avatarUrl(result.avatar_url) })
+          avatarSrc: presentation.avatarUrl(result.avatar_url) })
         if (this._visible) wx.showToast({ title: '头像已保存', icon: 'success' })
       }
     } catch (error) {
@@ -61,8 +61,7 @@ Page({
     try {
       await api.ensurePlayer()
       if (this._destroyed) return
-      const result = await api.request('/me', { method: 'PATCH', data: { nickname } })
-      api.savePlayer({ ...api.player(), ...result })
+      const result = await api.updatePlayerProfile({ nickname })
       if (!this._destroyed) {
         this.setData({ player: { ...this.data.player, nickname: result.nickname }, editingNickname: false })
         if (this._visible) wx.showToast({ title: '昵称已保存', icon: 'success' })

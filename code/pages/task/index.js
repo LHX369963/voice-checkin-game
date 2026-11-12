@@ -6,6 +6,9 @@
  * _operation 使离开页面前发起的授权、定位和上传结果失效，防止延迟回调继续操作。
  */
 const api = require('../../utils/api')
+const theme = require('../../utils/theme')
+const presentation = require('../../utils/presentation')
+const { startRecorder, stopRecorder } = require('../../utils/recorder')
 const { assessLocation } = require('../../utils/location')
 Page({
   data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', phase: 'idle',
@@ -16,7 +19,6 @@ Page({
     this._destroyed = false
     this._load = 0
     this._operation = 0
-    this._recorder = api.getRecorder()
     // 监听入口由公共录音单例分发，当前页面提供自己的业务回调。
     this._recorderHandlers = {
       Start: () => this.onRecordStart(), Stop: result => this.onRecordStop(result),
@@ -25,7 +27,7 @@ Page({
     }
     this.setData({ isDevtools: wx.getDeviceInfo().platform === 'devtools' })
   },
-  onShow() { api.applyTheme(this); this._visible = true; this.loadTask() },
+  onShow() { theme.applyTheme(this); this._visible = true; this.loadTask() },
   onHide() {
     // 离开页面终止本次操作，录音停止回调可以到达，但该段录音会被丢弃。
     this._visible = false
@@ -33,10 +35,7 @@ Page({
     this._operation += 1
     this.clearTimer()
     this._discard = true
-    if (api.getRecorderOwner() === this && !this._stopping) {
-      this._stopping = true
-      this._recorder.stop()
-    }
+    stopRecorder(this)
     this.setData({ phase: this.data.task && !this.data.task.canChallenge ? 'completed' : 'idle', seconds: 0 })
   },
   onUnload() { this.onHide(); this._destroyed = true },
@@ -58,9 +57,9 @@ Page({
     }
   },
   applyResult(result) {
-    const task = api.taskView(result.task)
+    const task = presentation.taskView(result.task)
     const player = api.player()
-    const records = result.records.map(api.recordView)
+    const records = result.records.map(presentation.recordView)
     this.setData({ task, records, phase: task.canChallenge ? 'idle' : 'completed', success: task.myCompleted,
       completedAt: task.myCompletedAt,
       canEdit: !!(player && player.id === task.creator_id && task.status === 'open' && task.success_count === 0),
@@ -84,16 +83,15 @@ Page({
     if (this.data.phase === 'recording') {
       this._submittedAt = Date.now()
       this.clearTimer()
-      this._stopping = true
       this.setData({ phase: 'submitting', statusText: '正在生成录音' })
       // 最终定位与录音编码同时开始，减少端到端等待。
       // 将失败包装成普通结果，避免录音 stop 回调到达前出现未处理的 Promise 拒绝。
       this._positionAtStop = api.location().then(position => ({ position }), error => ({ error }))
-      this._recorder.stop()
+      stopRecorder(this)
       return
     }
     if (this.data.phase !== 'idle' || this.data.loading || !this.data.task) return
-    const task = api.taskView(this.data.task)
+    const task = presentation.taskView(this.data.task)
     if (!task.canChallenge) { this.setData({ task, phase: 'completed' }); return }
     if (this.data.isDevtools) { this.setData({ error: '语音打卡请在手机上测试，开发者工具可浏览和发布任务' }); return }
     // 每次开始念咒分配一个操作代次，后续 await 均验证它仍属于可见页面。
@@ -108,25 +106,23 @@ Page({
       this.checkPosition(position)
       await api.authorize('scope.record')
       if (!current()) return
-      if (api.getRecorderOwner()) throw new Error('上一段录音正在停止，请稍后重试')
       this._discard = false
-      this._stopping = false
       // 录音内容对应此版本咒语；上传途中任务被编辑时，服务器拒绝旧版本录音。
       this._recordingVersion = this.data.task.version
       this._positionAtStop = null
       this._submittedAt = null
       this.setData({ elapsedText: '' })
       // 16 kHz 单声道匹配转写输入，24 kbps MP3 降低上传体积，单段上限为 60 秒。
-      api.startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' },
+      startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' },
         this._recorderHandlers, () => !this._destroyed)
     } catch (error) {
-      api.releaseRecorder(this)
+      this._discard = true
       if (current()) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error) })
     }
   },
   onRecordStart() {
     // 以原生 onStart 为真正录音起点，按钮点击和系统开始采集之间可能存在延迟。
-    if (!this._visible || this._discard) { this._recorder.stop(); return }
+    if (!this._visible || this._discard) { stopRecorder(this); return }
     this.setData({ phase: 'recording', seconds: 0, statusText: '正在录音，请念出上方咒语' })
     this._started = Date.now()
     this.clearTimer()
@@ -136,7 +132,6 @@ Page({
   },
   onRecordStop(result) {
     this.clearTimer()
-    this._stopping = false
     if (this._discard || !this._visible) return
     // 达到录音时长上限自动停止时，从 stop 回调起计时；手动停止使用点击时间。
     if (this._submittedAt === null) this._submittedAt = Date.now()
@@ -144,7 +139,6 @@ Page({
   },
   onRecordError(error) {
     this.clearTimer()
-    this._stopping = false
     if (this._visible) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error) })
   },
   onRecordInterruptionBegin() { this.interruptRecording() },
@@ -153,10 +147,7 @@ Page({
     // 来电、系统打断或暂停使当前录音无效，不能把不完整录音自动用于打卡。
     this._discard = true
     this.clearTimer()
-    if (api.getRecorderOwner() === this && !this._stopping) {
-      this._stopping = true
-      this._recorder.stop()
-    }
+    stopRecorder(this)
     if (this._visible) this.setData({ phase: 'idle', statusText: '录音已中断，请重新开始' })
   },
   clearTimer() { clearInterval(this._timer); this._timer = null },

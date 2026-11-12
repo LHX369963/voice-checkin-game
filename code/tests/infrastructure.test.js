@@ -8,7 +8,6 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const vm = require('node:vm')
 const path = require('node:path')
-const { createRequire } = require('node:module')
 const { isCoordinate, distanceMeters, assessLocation } = require('../utils/location')
 
 const pageFile = path.join(__dirname, '../pages/infrastructure/index.js')
@@ -92,14 +91,20 @@ function fixture(t, overrides = {}) {
     ...overrides.wx
   }
   let definition
-  const apiModule = { exports: {} }
-  const apiFile = path.join(__dirname, '../utils/api.js')
-  vm.runInNewContext(fs.readFileSync(apiFile, 'utf8'), {
-    wx, module: apiModule, exports: apiModule.exports, require: createRequire(apiFile)
-  }, { filename: apiFile })
+  const modules = new Map()
+  function loadModule(filename) {
+    if (modules.has(filename)) return modules.get(filename)
+    const module = { exports: {} }
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+      wx, module, exports: module.exports,
+      require: name => loadModule(path.resolve(path.dirname(filename), name + '.js'))
+    }, { filename })
+    modules.set(filename, module.exports)
+    return module.exports
+  }
   vm.runInNewContext(pageSource, {
     wx,
-    require: name => name === '../../utils/api' ? apiModule.exports : createRequire(pageFile)(name),
+    require: name => loadModule(path.resolve(path.dirname(pageFile), name + '.js')),
     Page: value => { definition = value },
     setInterval: callback => { timers.add(callback); return callback },
     clearInterval: timer => timers.delete(timer)
