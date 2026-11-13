@@ -1,7 +1,6 @@
 /** index.wxss **/
-.map-page { padding: 0; }
-.map-toolbar { display: flex; align-items: center; gap: 8px; padding: 6px var(--gutter) 8px; }
-.map-title { flex: 1; color: var(--brand); font-size: 17px; font-weight: 650; }
+.map-page { padding: 12px 0 0; }
+.map-toolbar { padding: 0 var(--gutter); }
 .map-container { position: relative; height: 49vh; min-height: 220px; max-height: 520px; background: var(--brand-soft); }
 .world-map { display: block; width: 100%; height: 100%; }
 .map-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; color: var(--muted); }

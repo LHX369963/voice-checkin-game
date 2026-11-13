@@ -1,7 +1,7 @@
 <!-- index.wxml -->
 <view class="page map-page">
-  <view class="map-toolbar">
-    <view class="map-title">任务地图</view>
+  <view class="home-toolbar map-toolbar">
+    <view class="home-toolbar-title">任务地图</view>
     <button class="toolbar-button button-primary" size="mini" type="primary" bindtap="createTask">＋ 发布</button>
   </view>
   <view class="map-container">

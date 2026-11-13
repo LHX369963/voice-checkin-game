@@ -31,6 +31,30 @@ for (const page of pages) test('模板事件与功能入口完整：' + page, ()
   for (const handler of required[page.split('/')[1]]) assert.ok(events.includes(handler), 'Missing entry: ' + handler)
 })
 
+test('地图和任务主页共用顶部栏尺寸与顶部间距', () => {
+  const shared = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
+  for (const page of ['index', 'tasks']) {
+    const markup = fs.readFileSync(path.join(root, 'pages', page, 'index.wxml'), 'utf8')
+    assert.match(markup, /<view class="home-toolbar(?: map-toolbar)?">/)
+    assert.match(markup, /<view class="home-toolbar-title">/)
+  }
+  const map = fs.readFileSync(path.join(root, 'pages/index/index.wxss'), 'utf8')
+  assert.match(shared, /\.page\s*\{[^}]*padding: 12px var\(--gutter\) 24px;/)
+  assert.match(map, /\.map-page\s*\{[^}]*padding: 12px 0 0;/)
+  assert.match(map, /\.map-toolbar\s*\{[^}]*padding: 0 var\(--gutter\);/)
+  assert.match(shared, /\.home-toolbar\s*\{[^}]*align-items: center;[^}]*min-height: 44px;[^}]*margin-bottom: 12px;/)
+})
+
+test('个人页设置入口排列在打卡排行之后，编号使用 ID 格式', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/profile/index.wxml'), 'utf8')
+  const style = fs.readFileSync(path.join(root, 'pages/profile/index.wxss'), 'utf8')
+  assert.equal((markup.match(/bindtap="openSettings"/g) || []).length, 1)
+  assert.match(markup, /class="navigation-row" bindtap="openSettings"/)
+  assert.ok(markup.indexOf('bindtap="openSettings"') > markup.indexOf('bindtap="openRankings"'))
+  assert.match(markup, /ID：\{\{player.id\}\}/)
+  assert.doesNotMatch(markup + style, /profile-toolbar|玩家 #/)
+})
+
 test('主题文字和语义色在实际背景上具有可读对比度', () => {
   const css = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
   const colors = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[\da-f]{6})/gi)].map(value => [value[1], value[2]]))

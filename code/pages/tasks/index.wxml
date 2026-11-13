@@ -1,6 +1,6 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page tasks-page">
-  <view class="toolbar page-intro"><view class="tasks-title">任务总览</view><button class="toolbar-button button-primary" size="mini" type="primary" bindtap="createTask">＋ 发布</button></view>
+  <view class="home-toolbar"><view class="home-toolbar-title">任务总览</view><button class="toolbar-button button-primary" size="mini" type="primary" bindtap="createTask">＋ 发布</button></view>
   <view class="tabs task-tabs">
     <button class="tab {{mode === 'public' ? 'selected' : ''}}" size="mini" data-mode="public" bindtap="setMode">公开任务</button>
     <button class="tab {{mode === 'mine' ? 'selected' : ''}}" size="mini" data-mode="mine" bindtap="setMode">我发布的</button>

@@ -45,6 +45,8 @@ view, text, input, textarea, button, picker, map { box-sizing: border-box; }
 .section-heading .title, .section-heading .hint, .row .title { margin: 0; min-width: 0; }
 .section-heading > view, .row > view, .toolbar > view { min-width: 0; }
 .toolbar-button { margin: 0; flex-shrink: 0; }
+.home-toolbar { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 12px; }
+.home-toolbar-title { flex: 1; color: var(--brand); font-size: 17px; font-weight: 650; }
 .page button { min-height: 48px; margin: 0; padding: 12px 14px; color: var(--ink); background: var(--neutral); border-radius: var(--control-radius); font-size: 15px; font-weight: 500; line-height: 24px; white-space: normal; overflow-wrap: anywhere; }
 .page button::after { border: 0; }
 .page button[size="mini"] { min-height: 44px; padding: 10px 10px; font-size: 14px; line-height: 24px; }
