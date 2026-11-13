@@ -280,6 +280,7 @@ class LoginInput(BaseModel):
 class TaskInput(BaseModel):
     """创建与编辑共用的地点、坐标和咒语约束；任意客户端都需通过此校验。"""
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    title: str = Field(default='', max_length=100)
     place_name: str = Field(min_length=1, max_length=100)
     address: str = Field(default="", max_length=300)
     latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
@@ -467,7 +468,7 @@ def check_spell(spell, player_id):
     if result.get("errcode") != 0 or suggest not in ("pass", "risky", "review"):
         raise HTTPException(502, "微信内容安全检测返回异常，请稍后重试")
     if suggest != "pass":
-        raise HTTPException(400, "咒语未通过微信内容安全检测，请修改后再试")
+        raise HTTPException(400, "任务内容未通过微信内容安全检测，请修改后再试")
 
 
 @app.post("/api/login")
@@ -613,7 +614,7 @@ def validate_protocol(body, protocol):
 @app.post('/api/tasks', status_code=201)
 def create_task(body: TaskInput, protocol=Depends(client_protocol), player=Depends(current_player)):
     validate_protocol(body, protocol)
-    check_spell(body.spell, player['id'])
+    check_spell(body.spell + ('\n' + body.title if body.title else ''), player['id'])
     with database() as db:
         db.execute('BEGIN IMMEDIATE')
         task_id = task_management.create(db, body, player['id'], now())
@@ -643,7 +644,7 @@ def edit_task(task_id: ResourceId, body: TaskUpdate, protocol=Depends(client_pro
         if initial['visibility'] != 'public' or initial['allow_repeat']:
             require_v2(protocol)
         task_policy.require_edit(initial, player['id'], body.version)
-    check_spell(body.spell, player['id'])
+    check_spell(body.spell + ('\n' + body.title if body.title else ''), player['id'])
     with database() as db:
         db.execute('BEGIN IMMEDIATE')
         timestamp = now()

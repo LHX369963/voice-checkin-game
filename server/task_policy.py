@@ -1,6 +1,6 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26
 """Shared visibility, lifecycle and participation rules for every read/write path."""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 
 VISIBLE = """(t.visibility = 'public' OR t.creator_id = :viewer OR EXISTS (
@@ -18,8 +18,14 @@ TASK_SELECT = """SELECT t.*, p.nickname AS creator_name, a.version AS creator_av
     FROM tasks t JOIN players p ON p.id = t.creator_id LEFT JOIN avatars a ON a.player_id = p.id"""
 
 
+def default_task_title(timestamp):
+    published = datetime.fromisoformat(timestamp).astimezone(timezone(timedelta(hours=8)))
+    return '打卡任务' + published.strftime('%Y%m%d%H%M%S')
+
+
 def value(row, timestamp, avatar_url):
     task = dict(row)
+    task['title'] = task['title'] or default_task_title(task['created_at'])
     expired = bool(task['deadline'] and datetime.fromisoformat(task['deadline']) <= datetime.fromisoformat(timestamp))
     lifecycle = 'deleted' if task['deleted_at'] else 'closed' if task['closed_at'] else 'expired' if expired else 'active'
     full = task['participant_count'] >= task['participant_limit']

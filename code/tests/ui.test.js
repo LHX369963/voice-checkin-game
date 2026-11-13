@@ -8,9 +8,9 @@ const vm = require('node:vm')
 const root = path.resolve(__dirname, '..')
 const pages = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).pages
 const required = {
-  index: ['locate', 'createTask', 'showTasks', 'selectTask', 'openTask'],
+  index: ['locate', 'createTask', 'selectTask', 'openTask'],
   tasks: ['setMode', 'toggleDeleted', 'onSearchInput', 'clearSearch', 'onStatusChange', 'onSortChange', 'openTask', 'createTask'],
-  create: ['choosePlace', 'onSpellInput', 'onVisibility', 'chooseRecipients', 'onCountInput', 'onRepeatSwitch', 'onRadiusInput', 'onRadiusSlide', 'onDeadlineSwitch', 'onDeadlineDate', 'onDeadlineTime', 'publish', 'checkService', 'loadTask'],
+  create: ['choosePlace', 'onTitleInput', 'onSpellInput', 'onVisibility', 'chooseRecipients', 'onCountInput', 'onRepeatSwitch', 'onRadiusInput', 'onRadiusSlide', 'onDeadlineSwitch', 'onDeadlineDate', 'onDeadlineTime', 'publish', 'checkService', 'loadTask'],
   task: ['action', 'openLocation', 'editTask', 'manageTask', 'decideAssignment', 'retryPending', 'discardPending', 'setRecordScope', 'loadMoreRecords', 'loadTask'],
   friends: ['searchPlayers', 'addFriend', 'decide', 'remove', 'openFriend', 'refresh'],
   'friend-profile': ['loadProfile', 'openTask'],

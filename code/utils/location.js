@@ -26,7 +26,7 @@ function distanceMeters(from, to) {
 
 /**
  * 返回带 distance / distanceText 的新对象，避免把页面显示字段写回原始任务。
- * 已定位时按实际距离排序，同距按 ID 倒序；未定位时保留接口顺序。
+ * 已定位时按实际距离排序，同距优先最近发布；未定位时保留接口顺序。
  * 待打卡优先与已结束时间排序由任务列表页在此结果上继续处理。
  */
 function sortTasksByDistance(tasks, position) {
@@ -37,7 +37,7 @@ function sortTasksByDistance(tasks, position) {
       ? Math.round(distance) + ' 米' : (distance / 1000).toFixed(2) + ' 公里'
     return { ...task, distance, distanceText }
   })
-  if (located) result.sort((a, b) => a.distance - b.distance || b.id - a.id)
+  if (located) result.sort((a, b) => a.distance - b.distance || Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id)
   return result
 }
 

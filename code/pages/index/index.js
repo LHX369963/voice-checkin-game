@@ -44,21 +44,19 @@ Page({
   },
   applyTasks() {
     const tasks = sortTasksByDistance((this._tasks || []).map(presentation.taskView), this._position)
-      .map((task, index) => ({ ...task, mapNumber: index + 1 }))
     const nearest = tasks.find(task => task.canChallenge) || null
     // 手选优先，其后为最近待打卡任务，最后允许查看已结束任务或空列表。
     const selected = tasks.find(task => task.id === this._selectedId) || nearest || tasks[0] || null
     this.setData({ tasks, selected, recommended: !!(this._position && selected && nearest && selected.id === nearest.id),
-      // 保留原生图钉，编号与附近任务列表对应。
+      // 选中的原生图钉放大并显示任务标题，与任务卡片对应。
       markers: tasks.map(task => {
         const isSelected = task.id === selected.id
         return {
-          id: task.id, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45,
+          id: task.id, latitude: task.latitude, longitude: task.longitude,
+          width: isSelected ? 34 : 30, height: isSelected ? 51 : 45,
           zIndex: isSelected ? 2 : 1,
-          label: { content: String(task.mapNumber), color: isSelected ? '#172b24' : '#ffffff',
-            bgColor: isSelected ? '#eaf28a' : '#096448', borderColor: '#ffffff', borderWidth: 1,
-            borderRadius: 12, padding: 4, fontSize: 12, textAlign: 'center', anchorX: 9, anchorY: -24 },
-          callout: { content: task.place_name + ' · ' + task.statusText, display: 'BYCLICK' }
+          callout: { content: task.title + ' · ' + task.statusText, display: isSelected ? 'ALWAYS' : 'BYCLICK',
+            color: '#172b24', bgColor: '#ffffff', padding: 8, borderRadius: 8 }
         }
       }) })
     if (selected && !this.data.hasCenter) this.setData({ latitude: selected.latitude,
@@ -108,6 +106,5 @@ Page({
     const id = (event && event.currentTarget.dataset.id) || (this.data.selected && this.data.selected.id)
     if (id) wx.navigateTo({ url: '/pages/task/index?id=' + id })
   },
-  createTask() { wx.navigateTo({ url: '/pages/create/index' }) },
-  showTasks() { wx.switchTab({ url: '/pages/tasks/index' }) }
+  createTask() { wx.navigateTo({ url: '/pages/create/index' }) }
 })

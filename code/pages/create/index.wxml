@@ -1,6 +1,7 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page create-page">
   <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载任务</view>
+  <view class="section"><view class="section-heading"><view class="title">任务标题</view></view><input class="input" value="{{title}}" bindinput="onTitleInput" maxlength="100" disabled="{{publishing || !loaded}}" placeholder="选填，留空按发布时间自动命名" placeholder-class="input-placeholder" aria-label="任务标题" /></view>
   <view class="section">
     <view class="section-heading"><view class="title">任务地点</view><button size="mini" class="button-link" bindtap="choosePlace" loading="{{choosing}}" disabled="{{choosing || publishing || !loaded}}">{{place ? '更换地点' : '选择地点'}}</button></view>
     <view wx:if="{{place}}" class="chosen-place"><view class="place-name">{{place.name}}</view><view class="meta">{{place.address}}</view></view>

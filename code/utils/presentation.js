@@ -8,7 +8,10 @@ function taskView(task) {
   const count = task.participant_count === undefined ? task.success_count : task.participant_count
   const limit = task.participant_limit === undefined ? task.max_success_count : task.participant_limit
   const myCount = task.my_checkin_count === undefined ? (task.my_checkin_at ? 1 : 0) : task.my_checkin_count
-  return { ...task, status, closed_at: closedAt, success_count: count, max_success_count: limit, my_checkin_count: myCount,
+  const created = new Date(task.created_at)
+  const defaultTitle = '打卡任务' + created.getFullYear() + [created.getMonth() + 1, created.getDate(),
+    created.getHours(), created.getMinutes(), created.getSeconds()].map(value => String(value).padStart(2, '0')).join('')
+  return { ...task, title: task.title || defaultTitle, status, closed_at: closedAt, success_count: count, max_success_count: limit, my_checkin_count: myCount,
     is_full: count >= limit,
     timeText: formatTime(task.created_at), completedTimeText: closedAt ? formatTime(closedAt) : '',
     creatorAvatarSrc: avatarUrl(task.creator_avatar_url),

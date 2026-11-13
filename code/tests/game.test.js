@@ -1329,15 +1329,84 @@ test('提交期间刷新详情不能重新开启打卡入口', async t => {
   assert.equal(page.data.error, '请稍后重试')
 })
 
-test('首页定位入口使用原生按钮，在地图外保留稳定点击目标', () => {
+test('首页定位入口使用地图右下角的原生按钮', () => {
   const markup = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
   const style = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
   assert.match(markup, /<view class="map-container">/)
   assert.match(markup, /<button class="locate-button"[^>]*bindtap="locate"/)
-  assert.match(markup, /aria-label="\{\{locating \? '正在定位' : '定位到我'\}\}"/)
+  assert.match(markup, /aria-label="\{\{locating \? '正在定位' : '回到当前位置'\}\}"/)
   assert.equal((markup.match(/bindtap="locate"/g) || []).length, 1)
-  assert.ok(markup.indexOf('class="locate-button"') < markup.indexOf('class="map-container"'))
+  assert.ok(markup.indexOf('class="locate-button"') > markup.indexOf('class="map-container"'))
+  assert.ok(markup.indexOf('class="locate-button"') < markup.indexOf('class="map-sheet"'))
   assert.match(style, /\.locate-button\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
+  assert.match(style, /\.locate-button\s*\{[^}]*position: absolute;[^}]*right:[^;]+;[^}]*bottom:/)
+  assert.match(markup, /locate-crosshair-horizontal/)
+  assert.match(markup, /locate-crosshair-vertical/)
+})
+
+test('地图任务卡片标题单行省略，整卡可打开详情并使用地点副标题', () => {
+  const markup = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
+  const style = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
+  assert.match(markup, />任务地图</)
+  assert.match(markup, /<button class="card nearby-card[^>]*data-id="\{\{item.id\}\}"[^>]*bindtap="openTask"/)
+  assert.match(markup, /class="title nearby-title">\{\{item.title\}\}/)
+  assert.match(markup, /class="meta nearby-place">\{\{item.place_name\}\}/)
+  assert.match(style, /\.nearby-title\s*\{[^}]*overflow: hidden;[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/)
+  assert.match(style, /\.nearby-content\s*\{[^}]*flex: 1;[^}]*min-width: 0;/)
+  assert.doesNotMatch(markup, /map-number|mapNumber|查看任务|全部任务|showTasks/)
+})
+
+test('地图同距任务优先新发布，选中的标记通过标题关联卡片', async t => {
+  const tasks = [
+    { id: 3, title: '较早任务', latitude: 0, longitude: 0, status: 'open', created_at: '2026-01-01T00:00:00Z' },
+    { id: 1, title: '最近发布任务', latitude: 0, longitude: 0, status: 'open', created_at: '2026-01-02T00:00:00Z' },
+    { id: 2, title: '较远任务', latitude: 1, longitude: 0, status: 'open', created_at: '2026-01-03T00:00:00Z' }
+  ]
+  const { loadPage, calls } = fixture(t, { tasks })
+  const page = loadPage('index')
+  await page.onShow()
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [1, 3, 2])
+  assert.equal(page.data.selected.title, '最近发布任务')
+  assert.equal(page.data.markers[0].callout.display, 'ALWAYS')
+  assert.equal(page.data.markers[0].label, undefined)
+  page.selectTask({ detail: { markerId: 2 } })
+  const selected = page.data.markers.find(marker => marker.id === 2)
+  assert.equal(page.data.selected.title, '较远任务')
+  assert.equal(selected.callout.content, '较远任务 · 进行中')
+  assert.equal(selected.callout.display, 'ALWAYS')
+  assert.ok(selected.width > page.data.markers[0].width)
+  page.openTask({ currentTarget: { dataset: { id: 2 } } })
+  assert.equal(calls.at(-1).options.url, '/pages/task/index?id=2')
+})
+
+test('发布提交可选标题并保留自动命名的空值，编辑可回填和修改标题', async t => {
+  for (const title of ['', ' 校园晚间打卡 ']) {
+    const { loadPage, calls } = fixture(t)
+    const page = loadPage('create')
+    await page.choosePlace()
+    page.onTitleInput({ detail: { value: title } })
+    page.onSpellInput({ detail: { value: '芝麻开门' } })
+    await page.publish()
+    const publish = calls.find(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks'))
+    assert.equal(publish.options.data.title, title.trim())
+    assert.equal(publish.options.data.place_name, '测试地点')
+  }
+  const { loadPage, calls } = fixture(t, { task: { title: '原始任务标题' } })
+  const page = loadPage('create', { id: '1' })
+  await page._initialLoad
+  assert.equal(page.data.title, '原始任务标题')
+  page.onTitleInput({ detail: { value: ' 修改后的标题 ' } })
+  await page.publish()
+  const edit = calls.find(call => call.name === 'request' && call.options.method === 'PATCH')
+  assert.equal(edit.options.data.title, '修改后的标题')
+  assert.equal(edit.options.data.place_name, '测试地点')
+})
+
+test('已有任务缺少标题时按原发布时间生成默认名称', t => {
+  const { presentation } = fixture(t)
+  const task = { created_at: new Date(2026, 10, 13, 19, 16, 57).toISOString() }
+  assert.equal(presentation.taskView(task).title, '打卡任务20261113191657')
+  assert.equal(presentation.taskView({ ...task, title: '自定义标题' }).title, '自定义标题')
 })
 
 function manyTasks(count) {

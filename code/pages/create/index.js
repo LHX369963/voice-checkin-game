@@ -2,9 +2,10 @@
 // 发布和编辑共用一个页面；路由 id 表示编辑现有任务，未传入时创建公开任务。
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
+const presentation = require('../../utils/presentation')
 const { CHECKIN_RADIUS_METERS, isCoordinate } = require('../../utils/location')
 Page({
-  data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '', permissionScope: '',
+  data: { title: '', place: null, markers: [], spell: '', choosing: false, publishing: false, error: '', permissionScope: '',
     editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: String(CHECKIN_RADIUS_METERS), showRadius: false, showDeadline: false,
     hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '', visibility: 'public', recipients: [], allowRepeat: false, radiusSlider: CHECKIN_RADIUS_METERS,
     serviceReady: false, checkingService: false, serviceError: '' },
@@ -74,7 +75,8 @@ Page({
       // 保存读取时的版本，提交后端进行乐观并发控制，避免覆盖其他编辑。
       this._version = task.version
       const deadline = task.deadline ? new Date(task.deadline) : null
-      this.setData({ place: { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address },
+      this.setData({ title: presentation.taskView(task).title,
+        place: { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address },
         spell: task.spell, loaded: true, maxSuccessCount: String(task.participant_limit || task.max_success_count), radius: String(task.radius),
         visibility: task.visibility || 'public', recipients, allowRepeat: !!task.allow_repeat, radiusSlider: Math.min(100, task.radius),
         hasDeadline: !!deadline, showRadius: task.radius !== CHECKIN_RADIUS_METERS, showDeadline: !!deadline,
@@ -87,6 +89,7 @@ Page({
       if (!this._destroyed) this.setData({ loading: false })
     }
   },
+  onTitleInput(event) { this.setData({ title: event.detail.value }) },
   onSpellInput(event) { this.setData({ spell: event.detail.value }) },
   onCountInput(event) { this.setData({ maxSuccessCount: event.detail.value }) },
   onRadiusInput(event) {
@@ -155,7 +158,7 @@ Page({
       // 咒语内容安全检查由服务器在写入前完成，错误通过公共 API 包装器显示。
       const task = await api.request(this.data.editing ? '/tasks/' + this._taskId : '/tasks', {
         method: this.data.editing ? 'PATCH' : 'POST',
-        data: { place_name: place.name, address: place.address,
+        data: { title: this.data.title.trim(), place_name: place.name, address: place.address,
           latitude: place.latitude, longitude: place.longitude, spell, participant_limit: this.data.visibility === 'directed' ? this.data.recipients.length : maxSuccessCount,
           visibility: this.data.visibility, recipient_ids: this.data.visibility === 'directed' ? this.data.recipients.map(item => item.id) : [], allow_repeat: this.data.allowRepeat, radius, deadline,
           ...(this.data.editing ? { version: this._version } : {}) } })

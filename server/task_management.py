@@ -3,7 +3,7 @@
 from datetime import datetime
 from fastapi import HTTPException
 from assignments import replace_pending, validate_recipients
-from task_policy import require_edit
+from task_policy import default_task_title, require_edit
 
 
 def fields(body, timestamp):
@@ -18,8 +18,9 @@ def create(db, body, player_id, timestamp):
     validate_recipients(db, player_id, body.visibility, body.recipient_ids)
     values = fields(body, timestamp)
     task_id = db.execute("""INSERT INTO tasks(place_name, address, latitude, longitude, spell, radius,
-        participant_limit, deadline, allow_repeat, creator_id, created_at, visibility)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (*values, player_id, timestamp, body.visibility)).lastrowid
+        participant_limit, deadline, allow_repeat, creator_id, created_at, visibility, title)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (*values, player_id, timestamp, body.visibility, body.title or default_task_title(timestamp))).lastrowid
     if body.visibility == 'directed':
         replace_pending(db, task_id, body.recipient_ids, timestamp)
     return task_id
@@ -31,9 +32,10 @@ def edit(db, task, body, player_id, timestamp):
         raise HTTPException(409, '发布后任务类型固定')
     validate_recipients(db, player_id, body.visibility, body.recipient_ids)
     values = fields(body, timestamp)
+    title = (body.title or default_task_title(task['created_at'])) if 'title' in body.model_fields_set else task['title']
     db.execute("""UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?,
-        radius = ?, participant_limit = ?, deadline = ?, allow_repeat = ?, version = version + 1
-        WHERE id = ?""", (*values, task['id']))
+        radius = ?, participant_limit = ?, deadline = ?, allow_repeat = ?, title = ?, version = version + 1
+        WHERE id = ?""", (*values, title, task['id']))
     if body.visibility == 'directed':
         replace_pending(db, task['id'], body.recipient_ids, timestamp)
 

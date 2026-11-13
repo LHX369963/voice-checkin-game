@@ -21,7 +21,7 @@ TASKS = """CREATE TABLE tasks (
     participant_limit INTEGER NOT NULL DEFAULT 1, deadline TEXT,
     visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public', 'directed')),
     allow_repeat INTEGER NOT NULL DEFAULT 0 CHECK(allow_repeat IN (0, 1)),
-    deleted_at TEXT, close_reason TEXT)"""
+    deleted_at TEXT, close_reason TEXT, title TEXT NOT NULL DEFAULT '')"""
 ASSIGNMENTS = """CREATE TABLE IF NOT EXISTS task_assignments (
     task_id INTEGER NOT NULL REFERENCES tasks(id), player_id INTEGER NOT NULL REFERENCES players(id),
     source TEXT NOT NULL CHECK(source IN ('public', 'directed')),
@@ -58,6 +58,8 @@ def migrate(db):
             raise RuntimeError('Incomplete V2 record schema')
         if not {'task_id', 'player_id', 'source', 'state', 'created_at', 'responded_at'} <= columns(db, 'task_assignments'):
             raise RuntimeError('Incomplete V2 participation schema')
+        if 'title' not in columns(db, 'tasks'):
+            db.execute("ALTER TABLE tasks ADD COLUMN title TEXT NOT NULL DEFAULT ''")
         return
     if tables:
         if not {'players', 'tasks', 'checkins'} <= tables or columns(db, 'checkins') != {
@@ -91,7 +93,8 @@ def migrate(db):
         for name, definition in (
                 ('radius', 'INTEGER NOT NULL DEFAULT 10'), ('deadline', 'TEXT'),
                 ('visibility', "TEXT NOT NULL DEFAULT 'public'"),
-                ('allow_repeat', 'INTEGER NOT NULL DEFAULT 0'), ('deleted_at', 'TEXT'), ('close_reason', 'TEXT')):
+                ('allow_repeat', 'INTEGER NOT NULL DEFAULT 0'), ('deleted_at', 'TEXT'), ('close_reason', 'TEXT'),
+                ('title', "TEXT NOT NULL DEFAULT ''")):
             if name not in task_columns:
                 db.execute('ALTER TABLE tasks ADD COLUMN ' + name + ' ' + definition)
         db.execute("UPDATE tasks SET close_reason = 'capacity' WHERE closed_at IS NOT NULL")

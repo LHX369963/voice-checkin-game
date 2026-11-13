@@ -1,13 +1,13 @@
 <!-- index.wxml -->
 <view class="page map-page">
   <view class="map-toolbar">
-    <button class="button-link" size="mini" bindtap="showTasks">全部任务</button>
-    <button class="locate-button" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="{{locating ? '正在定位' : '定位到我'}}"><view wx:if="{{!locating}}" class="locate-target" aria-hidden="true" /></button>
+    <view class="map-title">任务地图</view>
     <button class="toolbar-button button-primary" size="mini" type="primary" bindtap="createTask">＋ 发布</button>
   </view>
   <view class="map-container">
     <map wx:if="{{hasCenter}}" id="game-map" class="world-map" latitude="{{latitude}}" longitude="{{longitude}}" scale="16" markers="{{markers}}" show-location="{{hasLocation}}" bindmarkertap="selectTask" bindcallouttap="selectTask" />
     <view wx:else class="map-placeholder"><image class="pin-icon" src="/assets/tabbar/map.png" mode="aspectFit" aria-hidden="true" /><view>{{locating ? '正在获取位置' : '定位后查看附近任务'}}</view></view>
+    <button class="locate-button" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="{{locating ? '正在定位' : '回到当前位置'}}"><view wx:if="{{!locating}}" class="locate-target" aria-hidden="true"><view class="locate-crosshair locate-crosshair-horizontal" /><view class="locate-crosshair locate-crosshair-vertical" /><view class="locate-ring"><view class="locate-dot" /></view></view></button>
   </view>
   <view class="map-sheet">
     <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
@@ -16,14 +16,14 @@
       <view class="sheet-handle" aria-hidden="true" />
       <view class="sheet-heading"><text>附近任务</text><text class="meta">{{nearbyExpanded ? '收起' : '展开 ' + tasks.length + ' 项'}}</text><text class="sheet-chevron {{nearbyExpanded ? 'sheet-chevron-up' : ''}}" aria-hidden="true" /></view>
     </button>
-    <view class="card nearby-card" wx:if="{{selected}}">
-      <view class="task-heading"><text class="map-number selected-number">{{selected.mapNumber}}</text><view class="title">{{selected.place_name}}</view><text class="badge {{selected.status === 'open' ? 'active' : ''}}">{{selected.statusText}}</text></view>
-      <view class="row nearby-meta"><view class="publisher"><image wx:if="{{selected.creatorAvatarSrc}}" class="publisher-avatar" src="{{selected.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{selected.creator_name}} 发布</view></view><text class="distance" wx:if="{{selected.distanceText}}">{{selected.distanceText}}</text></view>
-      <button class="button-primary" type="primary" bindtap="openTask">查看任务</button>
-    </view>
-    <view class="card nearby-list" wx:if="{{nearbyExpanded && tasks.length}}">
-      <button class="nearby-row" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" aria-label="{{item.place_name + '，' + item.statusText}}">
-        <text class="map-number {{item.id === selected.id ? 'selected-number' : ''}}">{{item.mapNumber}}</text><view class="nearby-name"><view>{{item.place_name}}</view><view class="meta">{{item.statusText}}</view></view><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text><text class="chevron" aria-hidden="true">›</text>
+    <view class="nearby-list" wx:if="{{selected}}">
+      <button class="card nearby-card {{nearbyExpanded && item.id === selected.id ? 'nearby-selected' : ''}}" wx:for="{{nearbyExpanded ? tasks : [selected]}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" aria-label="{{item.title + '，' + item.place_name + '，' + item.statusText + (item.distanceText ? '，' + item.distanceText : '')}}">
+        <view class="nearby-content">
+          <view class="title nearby-title">{{item.title}}</view>
+          <view class="meta nearby-place">{{item.place_name}}</view>
+          <view class="publisher"><image wx:if="{{item.creatorAvatarSrc}}" class="publisher-avatar" src="{{item.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{item.creator_name}} 发布</view></view>
+        </view>
+        <view class="nearby-aside"><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.statusText}}</text><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>
       </button>
     </view>
     <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载任务</view>

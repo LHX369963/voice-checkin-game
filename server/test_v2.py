@@ -27,6 +27,50 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
+    def test_task_title_defaults_to_publish_time_and_custom_title_round_trips(self):
+        with patch.object(game, 'now', return_value='2026-11-13T11:16:57+00:00'):
+            for title in (None, '', '   '):
+                task = self.create(**({} if title is None else {'title': title}))
+                self.assertEqual(task['title'], '打卡任务20261113191657')
+        task = self.create(title=' 校园晚间打卡 ')
+        self.assertEqual(task['title'], '校园晚间打卡')
+        detail = self.client.get(f"/api/tasks/{task['id']}", headers=self.header_for()).json()['task']
+        self.assertEqual(detail['title'], '校园晚间打卡')
+        self.assertEqual(detail['place_name'], self.body['place_name'])
+        listing = self.client.get('/api/tasks?scope=available', headers=self.header_for()).json()['tasks']
+        self.assertEqual(next(item for item in listing if item['id'] == task['id'])['title'], '校园晚间打卡')
+        with game.database() as db:
+            self.assertEqual(db.execute('SELECT title FROM tasks WHERE id = ?', (task['id'],)).fetchone()[0], '校园晚间打卡')
+            db.execute("UPDATE tasks SET title = '', created_at = '2026-11-13T11:16:57+00:00' WHERE id = ?", (task['id'],))
+        legacy = self.client.get(f"/api/tasks/{task['id']}", headers=self.header_for()).json()['task']
+        self.assertEqual(legacy['title'], '打卡任务20261113191657')
+
+    def test_edit_title_preserves_place_and_original_default_name(self):
+        task = self.create(title='原始标题')
+        path = f"/api/tasks/{task['id']}"
+        for title in ('修改后的标题', None, ''):
+            response = self.client.patch(path, headers=self.header_for(), json={**self.body,
+                'version': task['version'], **({} if title is None else {'title': title})})
+            self.assertEqual(response.status_code, 200, response.text)
+            updated = response.json()
+            self.assertEqual(updated['title'], game.task_policy.default_task_title(task['created_at']) if title == '' else '修改后的标题')
+            self.assertEqual(updated['place_name'], self.body['place_name'])
+            self.assertEqual(updated['created_at'], task['created_at'])
+            task = updated
+
+    def test_task_title_validation_and_moderation_precede_write(self):
+        self.moderation.reset_mock()
+        response = self.client.post('/api/tasks', headers=self.header_for(), json={**self.body, 'title': '名' * 101})
+        self.assertEqual(response.status_code, 422)
+        self.moderation.assert_not_called()
+        task = self.create(title='校园晚间打卡')
+        self.moderation.assert_called_once_with(self.body['spell'] + '\n校园晚间打卡', self.alice['id'])
+        self.moderation.reset_mock()
+        response = self.client.patch(f"/api/tasks/{task['id']}", headers=self.header_for(),
+            json={**self.body, 'title': '修改后的标题', 'version': task['version']})
+        self.assertEqual(response.status_code, 200)
+        self.moderation.assert_called_once_with(self.body['spell'] + '\n修改后的标题', self.alice['id'])
+
     def directed(self, players=None, **changes):
         players = players or [self.bob]
         for player in players:
@@ -344,6 +388,26 @@ class V2ConcurrencyTests(unittest.TestCase):
 
 
 class MigrationTests(unittest.TestCase):
+    def test_existing_v2_database_adds_title_without_changing_task_data(self):
+        db = sqlite3.connect(':memory:')
+        db.row_factory = sqlite3.Row
+        self.addCleanup(db.close)
+        with db:
+            storage.migrate(db)
+            db.execute('ALTER TABLE tasks DROP COLUMN title')
+            db.execute("INSERT INTO players VALUES (1, '甲', 'a', 'a')")
+            db.execute("""INSERT INTO tasks(id, creator_id, place_name, address, latitude, longitude, spell, created_at)
+                VALUES (7, 1, '地点', '地址', 0, 0, '芝麻开门', '2026-11-13T11:16:57+00:00')""")
+        original = tuple(db.execute('SELECT * FROM tasks').fetchone())
+        with db:
+            storage.migrate(db)
+        row = db.execute('SELECT * FROM tasks').fetchone()
+        self.assertEqual(tuple(row)[:-1], original)
+        self.assertEqual(row['title'], '')
+        with db:
+            storage.migrate(db)
+        self.assertEqual(tuple(db.execute('SELECT * FROM tasks').fetchone()), tuple(row))
+
     def legacy(self, single=False):
         db = sqlite3.connect(':memory:')
         db.row_factory = sqlite3.Row
