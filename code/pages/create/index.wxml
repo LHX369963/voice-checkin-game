@@ -1,19 +1,18 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page create-page">
-  <view class="page-intro"><view class="page-title">{{editing ? '编辑任务' : '发布任务'}}</view></view>
-  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#52645b" />正在加载任务</view>
+  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载任务</view>
   <view class="section">
     <view class="section-heading"><view class="title">任务地点</view><button size="mini" class="button-link" bindtap="choosePlace" loading="{{choosing}}" disabled="{{choosing || publishing || !loaded}}">{{place ? '更换地点' : '选择地点'}}</button></view>
     <view wx:if="{{place}}" class="chosen-place"><view class="place-name">{{place.name}}</view><view class="meta">{{place.address}}</view></view>
-    <view wx:else class="place-empty"><icon type="info" size="20" color="#52645b" /><text>尚未选择地点</text></view>
-    <map wx:if="{{place}}" class="map place-preview" latitude="{{place.latitude}}" longitude="{{place.longitude}}" scale="17" markers="{{markers}}" bindtap="choosePlace" />
+    <view wx:else class="place-empty"><icon type="info" size="20" color="#55665d" /><text>尚未选择地点</text></view>
+    <map wx:if="{{place}}" class="map map-preview place-preview" latitude="{{place.latitude}}" longitude="{{place.longitude}}" scale="17" markers="{{markers}}" bindtap="choosePlace" />
     <view class="field spell-field"><view class="section-heading"><view class="title">打卡咒语</view><text class="meta">{{spell.length}} / 20</text></view><input class="input" value="{{spell}}" bindinput="onSpellInput" maxlength="20" disabled="{{publishing || !loaded}}" placeholder="例如：芝麻开门" placeholder-class="input-placeholder" aria-label="打卡咒语" /></view>
   </view>
   <view class="section recipients-section">
-    <view class="section-heading"><view class="title">谁来挑战</view><text wx:if="{{visibility === 'directed'}}" class="badge info">好友定向</text></view>
-    <radio-group class="audience-options" bindchange="onVisibility">
-      <label class="audience-option"><radio color="#087f5b" value="public" checked="{{visibility === 'public'}}" disabled="{{editing || publishing}}" /><text>公开任务</text></label>
-      <label class="audience-option"><radio color="#087f5b" value="directed" checked="{{visibility === 'directed'}}" disabled="{{editing || publishing}}" /><text>好友定向</text></label>
+    <view class="section-heading"><view class="title">挑战对象</view></view>
+    <radio-group class="tabs audience-options" bindchange="onVisibility">
+      <label class="audience-option {{visibility === 'public' ? 'selected' : ''}}"><radio class="audience-radio" value="public" checked="{{visibility === 'public'}}" disabled="{{editing || publishing || !loaded}}" /><text>公开任务</text></label>
+      <label class="audience-option {{visibility === 'directed' ? 'selected' : ''}}"><radio class="audience-radio" value="directed" checked="{{visibility === 'directed'}}" disabled="{{editing || publishing || !loaded}}" /><text>好友定向</text></label>
     </radio-group>
     <view class="setting-row" wx:if="{{visibility === 'directed'}}"><view>接收好友 <text class="selection-count">{{recipients.length}} 人</text></view><button class="button-link" size="mini" bindtap="chooseRecipients" disabled="{{publishing || !loaded}}">选择好友</button></view>
     <view class="recipient-names" wx:if="{{visibility === 'directed' && recipients.length}}"><text class="recipient-name" wx:for="{{recipients}}" wx:key="id">{{item.nickname}}</text></view>
@@ -22,14 +21,17 @@
   </view>
   <view class="section rules-section">
     <view class="title">挑战规则</view>
-    <view class="setting-row"><view><view>允许重复打卡</view><view class="meta">每次成功独立保留记录</view></view><switch color="#087f5b" checked="{{allowRepeat}}" bindchange="onRepeatSwitch" disabled="{{publishing || !loaded}}" aria-label="允许重复打卡" /></view>
-    <button class="disclosure" bindtap="toggleMore" aria-expanded="{{moreSettings}}"><view><view>半径与截止时间</view><view class="meta">{{radius}} 米 · {{hasDeadline ? deadlineDate + ' ' + deadlineTime : '不限时间'}}</view></view><text class="meta">{{moreSettings ? '收起' : '设置'}}</text></button>
-    <view class="expanded-rules" wx:if="{{moreSettings}}">
+    <view class="setting-row"><view><view>允许重复打卡</view><view class="meta">每次成功独立保留记录</view></view><switch color="#096448" checked="{{allowRepeat}}" bindchange="onRepeatSwitch" disabled="{{publishing || !loaded}}" aria-label="允许重复打卡" /></view>
+    <button class="disclosure" bindtap="toggleRadius" aria-expanded="{{showRadius}}"><text>打卡半径</text><text class="disclosure-value meta">{{radius}} 米 <text class="chevron" aria-hidden="true">›</text></text></button>
+    <view class="expanded-rules" wx:if="{{showRadius}}">
       <view class="setting-row"><view>打卡半径</view><view class="number-field"><input type="number" value="{{radius}}" bindinput="onRadiusInput" disabled="{{publishing || !loaded}}" aria-label="打卡半径，米" /><text>米</text></view></view>
-      <slider min="1" max="100" step="1" value="{{radiusSlider}}" activeColor="#087f5b" backgroundColor="#dbe3de" block-size="24" bindchanging="onRadiusSlide" bindchange="onRadiusSlide" disabled="{{publishing || !loaded}}" aria-label="打卡半径" />
+      <slider min="1" max="100" step="1" value="{{radiusSlider}}" activeColor="#096448" backgroundColor="#e4e9e2" block-size="24" bindchanging="onRadiusSlide" bindchange="onRadiusSlide" disabled="{{publishing || !loaded}}" aria-label="打卡半径" />
       <view class="slider-labels meta"><text>1 米</text><text>100 米</text></view>
       <view class="meta radius-caption">判定距离包含本次水平定位精度</view>
-      <view class="setting-row"><view>设置截止时间</view><switch color="#087f5b" checked="{{hasDeadline}}" bindchange="onDeadlineSwitch" disabled="{{publishing || !loaded}}" aria-label="设置截止时间" /></view>
+    </view>
+    <button class="disclosure" bindtap="toggleDeadline" aria-expanded="{{showDeadline}}"><text>截止时间</text><text class="disclosure-value meta">{{hasDeadline ? deadlineDate + ' ' + deadlineTime : '不限'}} <text class="chevron" aria-hidden="true">›</text></text></button>
+    <view class="expanded-rules" wx:if="{{showDeadline}}">
+      <view class="setting-row"><view>设置截止时间</view><switch color="#096448" checked="{{hasDeadline}}" bindchange="onDeadlineSwitch" disabled="{{publishing || !loaded}}" aria-label="设置截止时间" /></view>
       <view class="deadline-pickers" wx:if="{{hasDeadline}}">
         <picker mode="date" value="{{deadlineDate}}" start="{{today}}" bindchange="onDeadlineDate" disabled="{{publishing || !loaded}}" aria-label="截止日期"><view class="picker-value">{{deadlineDate}}</view></picker>
         <picker mode="time" value="{{deadlineTime}}" bindchange="onDeadlineTime" disabled="{{publishing || !loaded}}" aria-label="截止时间"><view class="picker-value">{{deadlineTime || '选择时间'}}</view></picker>
@@ -39,5 +41,5 @@
   <view class="error" wx:if="{{serviceError || error}}" aria-role="alert">{{serviceError || error}}<button wx:if="{{permissionScope}}" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
   <button wx:if="{{!serviceReady && !checkingService}}" bindtap="checkService">重新检查服务</button>
   <button wx:if="{{editing && !loaded && !loading}}" bindtap="loadTask">重新加载任务</button>
-  <view class="submit-bar"><view class="meta">{{visibility === 'directed' ? '好友定向' : '公开任务'}} · {{allowRepeat ? '允许重复打卡' : '每人成功一次'}}</view><button class="button-primary" type="primary" bindtap="publish" loading="{{publishing || checkingService}}" disabled="{{publishing || checkingService || !serviceReady || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : visibility === 'directed' ? '发布定向任务' : '发布公开任务'}}</button></view>
+  <view class="submit-bar"><button class="button-primary" type="primary" bindtap="publish" loading="{{publishing || checkingService}}" disabled="{{publishing || checkingService || !serviceReady || choosing || !loaded || !place || !spell}}">{{editing ? '保存修改' : visibility === 'directed' ? '发布定向任务' : '发布公开任务'}}</button></view>
 </view>

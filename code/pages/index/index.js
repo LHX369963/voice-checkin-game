@@ -8,7 +8,7 @@ const { sortTasksByDistance } = require('../../utils/location')
 Page({
   // data 是可渲染状态；_position、_selectedId、请求代次等内部状态放在页面实例上。
   data: { loading: true, error: '', permissionScope: '', locationError: '', tasks: [], markers: [], selected: null, recommended: false,
-    latitude: 0, longitude: 0, hasCenter: false, hasLocation: false, locating: false },
+    latitude: 0, longitude: 0, hasCenter: false, hasLocation: false, locating: false, nearbyExpanded: false },
   // 任务刷新和定位各用一个计数器，较早返回的请求不能覆盖新结果。
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
@@ -44,14 +44,23 @@ Page({
   },
   applyTasks() {
     const tasks = sortTasksByDistance((this._tasks || []).map(presentation.taskView), this._position)
+      .map((task, index) => ({ ...task, mapNumber: index + 1 }))
     const nearest = tasks.find(task => task.canChallenge) || null
     // 手选优先，其后为最近待打卡任务，最后允许查看已结束任务或空列表。
     const selected = tasks.find(task => task.id === this._selectedId) || nearest || tasks[0] || null
     this.setData({ tasks, selected, recommended: !!(this._position && selected && nearest && selected.id === nearest.id),
-      // 使用微信地图默认图钉；marker id 与任务 id 对应，点击后可定位到业务对象。
-      markers: tasks.map(task => ({ id: task.id,
-      latitude: task.latitude, longitude: task.longitude, width: 30, height: 45,
-      callout: { content: task.place_name + ' · ' + task.statusText, display: 'BYCLICK' } })) })
+      // 保留原生图钉，编号与附近任务列表对应。
+      markers: tasks.map(task => {
+        const isSelected = task.id === selected.id
+        return {
+          id: task.id, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45,
+          zIndex: isSelected ? 2 : 1,
+          label: { content: String(task.mapNumber), color: isSelected ? '#172b24' : '#ffffff',
+            bgColor: isSelected ? '#eaf28a' : '#096448', borderColor: '#ffffff', borderWidth: 1,
+            borderRadius: 12, padding: 4, fontSize: 12, textAlign: 'center', anchorX: 9, anchorY: -24 },
+          callout: { content: task.place_name + ' · ' + task.statusText, display: 'BYCLICK' }
+        }
+      }) })
     if (selected && !this.data.hasCenter) this.setData({ latitude: selected.latitude,
       longitude: selected.longitude, hasCenter: true })
   },
@@ -80,7 +89,25 @@ Page({
       if (this._visible && request === this._locate) this.setData({ locating: false })
     }
   },
-  openTask() { if (this.data.selected) wx.navigateTo({ url: '/pages/task/index?id=' + this.data.selected.id }) },
+  toggleNearby() {
+    if (this._sheetSwiped) { this._sheetSwiped = false; return }
+    this.setData({ nearbyExpanded: !this.data.nearbyExpanded })
+  },
+  onSheetTouchStart(event) {
+    this._sheetSwiped = false
+    this._sheetStart = event.touches[0].clientY
+  },
+  onSheetTouchEnd(event) {
+    const distance = event.changedTouches[0].clientY - this._sheetStart
+    if (Math.abs(distance) >= 28) {
+      this._sheetSwiped = true
+      this.setData({ nearbyExpanded: distance < 0 })
+    }
+  },
+  openTask(event) {
+    const id = (event && event.currentTarget.dataset.id) || (this.data.selected && this.data.selected.id)
+    if (id) wx.navigateTo({ url: '/pages/task/index?id=' + id })
+  },
   createTask() { wx.navigateTo({ url: '/pages/create/index' }) },
   showTasks() { wx.switchTab({ url: '/pages/tasks/index' }) }
 })

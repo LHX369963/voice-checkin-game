@@ -12,7 +12,7 @@ const { startRecorder, stopRecorder, statRecording } = require('../../utils/reco
 const { assessLocation } = require('../../utils/location')
 Page({
   data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', permissionScope: '', phase: 'idle',
-    statusText: '', seconds: 0, distanceText: '', success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
+    statusText: '', seconds: 0, recordingTime: '00:00', distanceText: '', withinRadius: false, success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
     assignments: [], canManage: false, managing: false, pendingUpload: false, recordsLoading: false, recordsMore: false, recordCount: 0 },
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
@@ -67,7 +67,7 @@ Page({
       this.setData({ pendingUpload: !!api.pendingCheckin(this._taskId) })
       if (this.data.canManage && this.data.task.visibility === 'directed') await this.loadAssignments(request)
       if (!this._visible || request !== this._load) return
-      this.setData({ distanceText: '' })
+      this.setData({ distanceText: '', withinRadius: false })
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error),
         ...([401, 403, 404].includes(error.statusCode) ? { task: null, records: [], visibleRecords: [], assignments: [], canManage: false, canEdit: false } : {}) })
@@ -158,7 +158,7 @@ Page({
   checkPosition(position) {
     // 客户端先给出到达提示，服务器还会基于上传坐标与精度再次判定。
     const check = assessLocation(position, this.data.task)
-    this.setData({ distanceText: '距任务地点 ' + Math.round(check.distance) + ' 米' })
+    this.setData({ distanceText: '距任务地点 ' + Math.round(check.distance) + ' 米', withinRadius: check.withinRadius })
     if (!check.withinRadius) throw new Error(check.accuracy === null
       ? '未提供有效定位精度，请重新定位' : '尚未到达任务地点，请靠近后再打卡')
     return check
@@ -210,13 +210,16 @@ Page({
     // 以原生 onStart 为真正录音起点，按钮点击和系统开始采集之间可能存在延迟。
     this._started = Date.now()
     if (!this._visible || this._discard) { this.requestRecordingStop(); return }
-    this.setData({ phase: 'recording', seconds: 0, statusText: '正在录音，请念出上方咒语' })
+    this.setData({ phase: 'recording', seconds: 0, recordingTime: '00:00', statusText: '正在录音' })
     this.startTimer()
   },
   startTimer() {
     this.clearTimer()
     this._timer = setInterval(() => {
-      if (this._visible) this.setData({ seconds: Math.floor((Date.now() - this._started) / 1000) })
+      if (!this._visible) return
+      const seconds = Math.floor((Date.now() - this._started) / 1000)
+      const recordingTime = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
+      this.setData({ seconds, recordingTime })
     }, 1000)
   },
   onRecordStop(result) {

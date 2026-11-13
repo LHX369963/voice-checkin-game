@@ -14,12 +14,13 @@
   ],
   "window": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "BIT声控打卡",
-    "navigationBarBackgroundColor": "#ffffff"
+    "navigationBarTitleText": "BIT 声控打卡",
+    "navigationBarBackgroundColor": "#f6f5ef",
+    "backgroundColor": "#f6f5ef"
   },
   "tabBar": {
-    "color": "#52645b",
-    "selectedColor": "#087f5b",
+    "color": "#55665d",
+    "selectedColor": "#096448",
     "backgroundColor": "#ffffff",
     "list": [
       {

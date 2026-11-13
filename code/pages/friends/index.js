@@ -3,7 +3,7 @@ const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
 Page({
-  data: { loading: false, busy: false, error: '', keyword: '', searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [] },
+  data: { loading: false, busy: false, error: '', keyword: '', friendTab: 'friends', searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [] },
   onLoad() { this._destroyed = false; this._load = 0; this._search = 0 },
   onShow() { theme.applyTheme(this); return this.refresh() },
   onUnload() { this._destroyed = true; this._load += 1; this._search += 1 },
@@ -14,6 +14,7 @@ Page({
     this.setData({ friends: [], incoming: [], outgoing: [], results: [],
       loading: false, searching: false, searched: false, hasMore: false })
   },
+  setFriendTab(event) { this.setData({ friendTab: event.currentTarget.dataset.tab }) },
   onSearchInput(event) {
     this._search += 1
     this.setData({ keyword: event.detail.value, results: [], searching: false, searched: false, hasMore: false })

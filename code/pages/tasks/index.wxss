@@ -1,24 +1,27 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
-.task-tabs { margin-bottom: 16px; }
-.page .task-tabs .tab { display: flex; align-items: center; justify-content: center; padding: 10px 2px; font-size: 14px; }
-.pending-count { display: inline-block; flex-shrink: 0; min-width: 18px; margin-left: 4px; padding: 0 4px; color: var(--warning); background: #fff3d6; font-size: 12px; white-space: nowrap; border-radius: 4px; }
-.task-search { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
-.task-search input { flex: 1; min-width: 0; height: 46px; font-size: 15px; }
+.tasks-page .page-intro { min-height: 44px; }
+.task-tabs { margin-bottom: 10px; }
+.pending-count { flex-shrink: 0; margin-left: 3px; padding: 0 4px; color: var(--warning); background: #fff3d6; font-size: 11px; border-radius: 8px; }
 .page .clear-search { display: flex; align-items: center; justify-content: center; width: 44px; padding: 0; margin-right: -12px; }
-.query-options { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
-.query-options picker { min-width: 0; }
-.query-picker { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; }
+.query-options { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.query-picker { display: flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 8px; font-size: 13px; }
 .query-picker text { color: var(--muted); }
 .page .locate-list { margin-left: auto; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 4px; font-size: 13px; }
-.location-icon { width: 18px; height: 18px; }
 .setting-row { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
-.sort-caption { margin: 0 0 16px; font-size: 12px; }
-.task-card-heading { display: flex; align-items: flex-start; gap: 12px; }
+.sort-caption { margin: 0 0 10px; font-size: 12px; }
+.task-card-heading { display: flex; align-items: flex-start; gap: 6px; }
+.task-card-heading .pin-icon { margin-top: 2px; }
 .task-card-heading .title { flex: 1; min-width: 0; margin: 0; }
-.task-card-pressed { background: #f1f7f3; }
-.task-spell { display: flex; gap: 8px; margin-top: 10px; font-size: 14px; overflow-wrap: anywhere; }
+.task-card-heading .distance { font-size: 13px; margin-top: 2px; }
+.task-state { margin: 6px 0 0; }
+.task-card-pressed { background: var(--brand-soft); }
+.task-spell { display: flex; gap: 8px; margin-top: 8px; font-size: 14px; overflow-wrap: anywhere; }
 .task-spell .meta { flex-shrink: 0; }
-.distance { color: var(--brand); font-size: 16px; font-weight: 600; white-space: nowrap; }
-.task-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; }
-.task-card .publisher { margin-top: 16px; }
-.card-footer { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; }
+.task-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.task-card .publisher { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+.task-card .task-progress { max-width: 46%; text-align: right; overflow-wrap: anywhere; }
+.card-footer { display: flex; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; margin-top: 7px; font-size: 12px; }
+@media (max-width: 360px) {
+  .task-card-heading .title { font-size: 16px; }
+  .task-card .task-progress { font-size: 12px; }
+}

@@ -6,20 +6,27 @@
 .page .avatar-button { width: 56px; height: 56px; min-height: 56px; padding: 0; border-radius: 50%; overflow: hidden; }
 .avatar-image { display: block; width: 100%; height: 100%; }
 .avatar-placeholder { display: flex; align-items: center; justify-content: center; height: 100%; background: var(--brand-soft); color: #076747; font-size: 15px; font-weight: 600; }
-.nickname-editor { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.nickname-editor { display: flex; align-items: center; gap: 4px; margin-top: 16px; }
 .nickname-editor .input { flex: 1; min-width: 0; }
 .nickname-editor button { flex-shrink: 0; }
-.profile-counts { display: flex; gap: 8px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; }
+.profile-counts { display: flex; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; }
 .profile-counts > view { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .profile-counts .meta { margin-top: 4px; font-size: 12px; }
-.count-value { font-size: 24px; line-height: 1.4; font-weight: 650; font-variant-numeric: tabular-nums; }
+.count-value { font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
 .profile-navigation { padding-top: 0; padding-bottom: 0; }
 .page .navigation-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 12px 0; background: transparent; border-radius: 0; border-bottom: 1px solid var(--line); text-align: left; }
 .page .navigation-row:last-child { border-bottom: 0; }
-.chevron { flex-shrink: 0; color: var(--muted); font-size: 20px; }
 .history-link { display: flex; align-items: center; gap: 12px; }
 .history-main { flex: 1; min-width: 0; }
 .history-heading { display: flex; align-items: flex-start; gap: 8px; }
 .history-place { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.history-spell { margin: 6px 0 4px; }
-.history-pressed { background: #f0f8f3; }
+.history-spell { margin: 3px 0 2px; }
+.history-pressed { background: var(--brand-soft); }
+
+.profile-toolbar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.profile-counts > view + view { border-left: 1px solid var(--line); }
+.navigation-label { display: flex; align-items: center; gap: 9px; }
+.rank-icon { display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 19px; height: 16px; color: var(--brand); }
+.rank-icon > view { width: 4px; height: 7px; border: 1px solid currentColor; border-radius: 1px; }
+.rank-icon > view:nth-child(2) { height: 11px; }
+.rank-icon > view:nth-child(3) { height: 15px; }

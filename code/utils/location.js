@@ -33,7 +33,9 @@ function sortTasksByDistance(tasks, position) {
   const located = isCoordinate(position)
   const result = tasks.map(task => {
     const distance = located ? distanceMeters(position, task) : null
-    return { ...task, distance, distanceText: distance === null ? '' : Math.round(distance) + ' 米' }
+    const distanceText = distance === null ? '' : distance < 1000
+      ? Math.round(distance) + ' 米' : (distance / 1000).toFixed(2) + ' 公里'
+    return { ...task, distance, distanceText }
   })
   if (located) result.sort((a, b) => a.distance - b.distance || b.id - a.id)
   return result

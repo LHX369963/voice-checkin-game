@@ -1,8 +1,7 @@
 <!-- AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-23 -->
 <view class="page friends-page">
-  <view class="toolbar page-intro"><view class="page-title">好友</view><button class="button-link toolbar-button" size="mini" bindtap="refresh" disabled="{{loading || busy}}" loading="{{loading}}">刷新</button></view>
   <view class="section friend-search">
-    <view class="search-controls"><input class="input" value="{{keyword}}" bindinput="onSearchInput" bindconfirm="searchPlayers" confirm-type="search" maxlength="20" placeholder="搜索玩家昵称" placeholder-class="input-placeholder" disabled="{{busy || loading}}" aria-label="玩家昵称" /><button class="button-primary" size="mini" type="primary" bindtap="searchPlayers" disabled="{{busy || loading || searching || !keyword}}" loading="{{searching}}">搜索</button></view>
+    <view class="search-controls"><view class="search-field"><icon type="search" size="18" color="#55665d" /><input value="{{keyword}}" bindinput="onSearchInput" bindconfirm="searchPlayers" confirm-type="search" maxlength="20" placeholder="搜索玩家昵称" placeholder-class="input-placeholder" disabled="{{busy || loading}}" aria-label="玩家昵称" /></view><button class="button-primary" size="mini" type="primary" bindtap="searchPlayers" disabled="{{busy || loading || searching || !keyword}}" loading="{{searching}}">搜索</button></view>
     <view class="hint" wx:if="{{searched && !error && !results.length}}">未找到玩家</view>
     <view class="hint" wx:if="{{hasMore}}">匹配较多，请补充昵称</view>
     <view class="friend-row" wx:for="{{results}}" wx:key="id">
@@ -11,9 +10,14 @@
       <button wx:if="{{item.relationship === 'none'}}" class="button-soft" size="mini" data-id="{{item.id}}" bindtap="addFriend" disabled="{{busy || loading || searching}}">添加</button>
     </view>
   </view>
-  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#52645b" />正在加载好友</view>
-  <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}</view>
-  <view class="section">
+  <view class="tabs">
+    <button class="tab {{friendTab === 'friends' ? 'selected' : ''}}" data-tab="friends" bindtap="setFriendTab">好友</button>
+    <button class="tab {{friendTab === 'incoming' ? 'selected' : ''}}" data-tab="incoming" bindtap="setFriendTab">收到<text wx:if="{{incoming.length}}" class="friend-tab-count">{{incoming.length}}</text></button>
+    <button class="tab {{friendTab === 'outgoing' ? 'selected' : ''}}" data-tab="outgoing" bindtap="setFriendTab">发出</button>
+  </view>
+  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载好友</view>
+  <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}<button size="mini" bindtap="refresh" disabled="{{loading || busy}}">刷新</button></view>
+  <view class="section" wx:if="{{friendTab === 'incoming'}}">
     <view class="section-heading"><view class="title">收到的申请</view><text class="badge pending" wx:if="{{!loading && !error}}">{{incoming.length}}</text></view>
     <view class="hint" wx:if="{{!loading && !error && !incoming.length}}">暂无待处理申请</view>
     <view class="request-item" wx:for="{{incoming}}" wx:key="id">
@@ -21,7 +25,7 @@
       <view class="request-actions"><button class="button-link" size="mini" data-id="{{item.id}}" data-accept="no" bindtap="decide" disabled="{{busy || loading}}">拒绝</button><button class="button-soft" size="mini" data-id="{{item.id}}" data-accept="yes" bindtap="decide" disabled="{{busy || loading}}">接受</button></view>
     </view>
   </view>
-  <view class="section">
+  <view class="section" wx:if="{{friendTab === 'friends'}}">
     <view class="section-heading"><view class="title">我的好友</view><text class="meta" wx:if="{{!loading && !error}}">{{friends.length}} 人</text></view>
     <view class="hint" wx:if="{{!loading && !error && !friends.length}}">还没有好友</view>
     <view class="friend-row" wx:for="{{friends}}" wx:key="id">
@@ -29,7 +33,7 @@
       <button class="button-link remove-friend" size="mini" data-id="{{item.id}}" bindtap="remove" disabled="{{busy || loading}}">解除</button>
     </view>
   </view>
-  <view class="section">
+  <view class="section" wx:if="{{friendTab === 'outgoing'}}">
     <view class="section-heading"><view class="title">发出的申请</view><text class="meta" wx:if="{{!loading && !error}}">{{outgoing.length}}</text></view>
     <view class="hint" wx:if="{{!loading && !error && !outgoing.length}}">暂无待处理申请</view>
     <view class="friend-row" wx:for="{{outgoing}}" wx:key="id"><view class="friend-name">{{item.nickname}}<view class="meta">等待对方处理</view></view><button class="button-link" size="mini" data-id="{{item.id}}" data-pending="yes" bindtap="remove" disabled="{{busy || loading}}">撤回</button></view>

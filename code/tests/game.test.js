@@ -1908,7 +1908,8 @@ test('设置页使用统一原生导航，不发起登录或网络请求', t => 
   const { loadPage, calls } = fixture(t)
   const page = loadPage('settings')
   page.onShow()
-  assert.equal(calls.find(call => call.name === 'setNavigationBarColor').options.backgroundColor, '#ffffff')
+  assert.equal(calls.find(call => call.name === 'setNavigationBarColor').options.backgroundColor,
+    require('../app.json').window.navigationBarBackgroundColor)
   assert.equal(calls.some(call => call.name === 'request' || call.name === 'login'), false)
 })
 

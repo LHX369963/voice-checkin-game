@@ -5,7 +5,7 @@ const theme = require('../../utils/theme')
 const { CHECKIN_RADIUS_METERS, isCoordinate } = require('../../utils/location')
 Page({
   data: { place: null, markers: [], spell: '', choosing: false, publishing: false, error: '', permissionScope: '',
-    editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: String(CHECKIN_RADIUS_METERS), moreSettings: false,
+    editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: String(CHECKIN_RADIUS_METERS), showRadius: false, showDeadline: false,
     hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '', visibility: 'public', recipients: [], allowRepeat: false, radiusSlider: CHECKIN_RADIUS_METERS,
     serviceReady: false, checkingService: false, serviceError: '' },
   onPermissionSettings(event) {
@@ -77,7 +77,7 @@ Page({
       this.setData({ place: { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address },
         spell: task.spell, loaded: true, maxSuccessCount: String(task.participant_limit || task.max_success_count), radius: String(task.radius),
         visibility: task.visibility || 'public', recipients, allowRepeat: !!task.allow_repeat, radiusSlider: Math.min(100, task.radius),
-        hasDeadline: !!deadline, moreSettings: task.radius !== CHECKIN_RADIUS_METERS || !!deadline,
+        hasDeadline: !!deadline, showRadius: task.radius !== CHECKIN_RADIUS_METERS, showDeadline: !!deadline,
         ...(deadline ? { deadlineDate: deadline.getFullYear() + '-' + String(deadline.getMonth() + 1).padStart(2, '0') + '-' + String(deadline.getDate()).padStart(2, '0'),
           deadlineTime: String(deadline.getHours()).padStart(2, '0') + ':' + String(deadline.getMinutes()).padStart(2, '0') } : {}),
         markers: [{ id: 1, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45 }] })
@@ -104,7 +104,8 @@ Page({
       recipientsSelected: recipients => { if (!this._destroyed) this.setData({ recipients }) }
     }, success: result => result.eventChannel.emit('initial', this.data.recipients) })
   },
-  toggleMore() { this.setData({ moreSettings: !this.data.moreSettings }) },
+  toggleRadius() { this.setData({ showRadius: !this.data.showRadius }) },
+  toggleDeadline() { this.setData({ showDeadline: !this.data.showDeadline }) },
   onDeadlineSwitch(event) { this.setData({ hasDeadline: event.detail.value }) },
   onDeadlineDate(event) { this.setData({ deadlineDate: event.detail.value }) },
   onDeadlineTime(event) { this.setData({ deadlineTime: event.detail.value }) },

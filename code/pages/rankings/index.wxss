@@ -1,21 +1,20 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26 */
-.metric-tabs { margin-bottom: 4px; }
-.page .metric-tabs .tab { padding: 12px 4px; font-size: 14px; }
-.my-rank { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 0; }
+.metric-tabs { margin-bottom: 12px; }
+.my-rank { display: flex; align-items: center; gap: 10px; text-align: center; background: var(--brand-soft); }
 .my-rank > view { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-.rank-value { margin-top: 4px; font-size: 28px; line-height: 1.4; font-weight: 650; font-variant-numeric: tabular-nums; }
-.unranked { font-size: 20px; line-height: 1.96; }
-.my-count { text-align: right; }
-.ranking-list { padding-top: 0; padding-bottom: 0; }
-.ranking-row { display: flex; align-items: center; gap: 8px; min-height: 72px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rank-value { color: var(--brand); font-size: 28px; line-height: 1.4; font-weight: 700; font-variant-numeric: tabular-nums; }
+.unranked { font-size: 17px; line-height: 2.3; }
+.my-count { border-left: 1px solid #cddfd3; }
+.ranking-list { padding: 0 10px 4px; }
+.ranking-row { display: flex; align-items: center; gap: 8px; min-height: 61px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .ranking-row:last-child { border-bottom: 0; }
-.ranking-header { min-height: 44px; padding: 8px 0; color: var(--muted); font-size: 12px; }
-.rank-number { width: 36px; flex-shrink: 0; text-align: center; overflow-wrap: anywhere; }
-.rank-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; padding: 2px 4px; border-radius: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.leading-rank { color: #076747; background: var(--brand-soft); }
+.ranking-header { min-height: 38px; color: var(--muted); font-size: 12px; }
+.rank-number { min-width: 28px; flex-shrink: 0; text-align: center; }
+.rank-badge { font-weight: 600; font-variant-numeric: tabular-nums; }
+.leading-rank { color: var(--brand); }
 .rank-player { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .rank-name { min-width: 0; overflow-wrap: anywhere; }
-.rank-count { width: 84px; flex-shrink: 0; text-align: right; overflow-wrap: anywhere; }
-.rank-score { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.current-player { background: #f0f8f3; }
-.current-label { margin-top: 2px; color: var(--brand); font-size: 12px; }
+.rank-count { max-width: 42%; flex-shrink: 0; text-align: right; overflow-wrap: anywhere; }
+.rank-score { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.current-player { margin: 3px 0; border-color: transparent; border-radius: var(--control-radius); background: var(--brand-soft); }
+.current-label { display: inline-block; margin-left: 4px; padding: 1px 6px; background: var(--surface); }
