@@ -1,6 +1,7 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
 .task-heading { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
-.task-heading .page-title { flex: 1; min-width: 0; font-size: 20px; }
+.task-heading .page-title { flex: 1; min-width: 0; font-size: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.task-place { margin-bottom: 10px; }
 .published-time { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; font-size: 12px; }
 .distance-status { font-weight: 600; }
 .challenge-section { background: var(--brand-soft); }

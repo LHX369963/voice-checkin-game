@@ -8,7 +8,7 @@ function queryTasks(tasks, position, { mode = 'public', playerId, keyword = '', 
     (mode !== 'mine' || task.creator_id === playerId)
     && (mode !== 'public' || !task.visibility || task.visibility === 'public')
     && (status === 'all' || (status === 'checked' ? task.myCompleted : status === 'full' ? task.is_full : task.status === status))
-    && (!search || [task.place_name, task.address, task.spell, task.creator_name]
+    && (!search || [task.title, task.place_name, task.address, task.spell, task.creator_name]
       .some(value => typeof value === 'string' && value.toLowerCase().includes(search))))
   return result.sort((a, b) => {
     if (sort === 'created') return Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id

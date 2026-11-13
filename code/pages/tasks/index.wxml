@@ -6,7 +6,7 @@
     <button class="tab {{mode === 'mine' ? 'selected' : ''}}" size="mini" data-mode="mine" bindtap="setMode">我发布的</button>
     <button class="tab {{mode === 'received' ? 'selected' : ''}}" size="mini" data-mode="received" bindtap="setMode">收到任务<text class="pending-count" wx:if="{{pendingCount}}">{{pendingCount}}</text></button>
   </view>
-  <view class="search-field task-search"><icon type="search" size="18" color="#55665d" /><input value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" maxlength="100" placeholder="搜索地点、咒语或发布者" placeholder-class="input-placeholder" aria-label="搜索任务" /><button wx:if="{{keyword}}" size="mini" class="clear-search button-link" bindtap="clearSearch" aria-label="清除搜索"><icon type="clear" size="18" color="#55665d" /></button></view>
+  <view class="search-field task-search"><icon type="search" size="18" color="#55665d" /><input value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" maxlength="100" placeholder="搜索标题、地点、咒语或发布者" placeholder-class="input-placeholder" aria-label="搜索任务" /><button wx:if="{{keyword}}" size="mini" class="clear-search button-link" bindtap="clearSearch" aria-label="清除搜索"><icon type="clear" size="18" color="#55665d" /></button></view>
   <view class="query-options">
     <picker range="{{statusOptions}}" value="{{statusIndex}}" bindchange="onStatusChange" aria-label="任务状态"><view class="query-picker">{{statusOptions[statusIndex]}}<text aria-hidden="true">⌄</text></view></picker>
     <picker range="{{sortOptions}}" value="{{sortIndex}}" bindchange="onSortChange" aria-label="任务排序"><view class="query-picker">{{sortOptions[sortIndex]}}<text aria-hidden="true">⌄</text></view></picker>
@@ -18,8 +18,9 @@
   <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载任务</view>
   <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
   <view class="empty" wx:if="{{!loading && !error && !tasks.length}}"><icon type="info" size="36" color="#55665d" /><view class="title">{{keyword || statusIndex ? '未找到任务' : mode === 'received' ? '暂无收到的任务' : '暂无任务'}}</view><view class="hint" wx:if="{{keyword || statusIndex || mode === 'received'}}">{{keyword || statusIndex ? '调整搜索或状态后重试' : mode === 'received' ? '好友发来的挑战会显示在这里' : ''}}</view></view>
-  <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" hover-class="task-card-pressed" aria-role="button" aria-label="{{item.place_name + '，' + item.statusText}}">
-    <view class="task-card-heading"><image class="pin-icon" src="/assets/tabbar/map-selected.png" mode="aspectFit" aria-hidden="true" /><view class="title">{{item.place_name}}</view><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>
+  <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" hover-class="task-card-pressed" aria-role="button" aria-label="{{item.title + '，' + item.place_name + '，' + item.statusText}}">
+    <view class="task-card-heading"><image class="pin-icon" src="/assets/tabbar/map-selected.png" mode="aspectFit" aria-hidden="true" /><view class="title">{{item.title}}</view><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>
+    <view class="meta task-place">{{item.place_name}}</view>
     <view class="task-state"><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.statusText}}</text></view>
     <view class="task-spell"><text class="meta">咒语</text><text>{{item.spell}}</text></view>
     <view class="task-tags" wx:if="{{item.assignmentText || item.myCompleted || item.allow_repeat}}"><text class="badge {{item.assignment_state === 'pending' ? 'pending' : 'info'}}" wx:if="{{item.assignmentText}}">{{item.assignmentText}}</text><text class="badge active" wx:if="{{item.myCompleted}}">我已成功 {{item.my_checkin_count}} 次</text><text class="meta" wx:if="{{item.allow_repeat}}">可重复打卡</text></view>

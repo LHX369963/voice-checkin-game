@@ -10,8 +10,9 @@
 .sort-caption { margin: 0 0 10px; font-size: 12px; }
 .task-card-heading { display: flex; align-items: flex-start; gap: 6px; }
 .task-card-heading .pin-icon { margin-top: 2px; }
-.task-card-heading .title { flex: 1; min-width: 0; margin: 0; }
+.task-card-heading .title { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .task-card-heading .distance { font-size: 13px; margin-top: 2px; }
+.task-place { margin-top: 4px; }
 .task-state { margin: 6px 0 0; }
 .task-card-pressed { background: var(--brand-soft); }
 .task-spell { display: flex; gap: 8px; margin-top: 8px; font-size: 14px; overflow-wrap: anywhere; }

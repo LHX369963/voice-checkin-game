@@ -3,7 +3,8 @@
   <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载任务</view>
   <view wx:if="{{task}}">
     <view class="section task-overview">
-      <view class="task-heading"><view class="page-title">{{task.place_name}}</view><text class="badge {{task.status === 'open' ? 'active' : ''}}">{{task.statusText}}</text></view>
+      <view class="task-heading"><view class="page-title">{{task.title}}</view><text class="badge {{task.status === 'open' ? 'active' : ''}}">{{task.statusText}}</text></view>
+      <view class="meta task-place">{{task.place_name}}</view>
       <view class="publisher"><image wx:if="{{task.creatorAvatarSrc}}" class="publisher-avatar" src="{{task.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{task.creator_name}} 发布</view><text class="badge {{task.visibility === 'directed' ? 'info' : ''}}">{{task.visibility === 'directed' ? '好友定向' : '公开任务'}}</text></view>
       <view class="meta published-time"><text>发布于 {{task.timeText}}</text><text wx:if="{{distanceText}}" class="distance-status {{withinRadius ? 'success' : ''}}">{{distanceText}}{{withinRadius ? ' · 可打卡' : ''}}</text></view>
     </view>

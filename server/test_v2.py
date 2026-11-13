@@ -194,6 +194,29 @@ class V2Tests(unittest.TestCase):
         profile = self.client.get('/api/me', headers=self.header_for(self.bob)).json()
         self.assertEqual((profile['completed_task_count'], profile['checkin_count']), (1, 3))
 
+    def test_own_and_friend_history_include_task_title_and_original_publish_time(self):
+        self.friend(self.bob)
+        task = self.create(title='校园晚间打卡', allow_repeat=True)
+        for key in ('first-title-record', 'second-title-record'):
+            self.assertEqual(self.success(task, key)[0].status_code, 200)
+        endpoints = [('/api/me', self.header_for(self.bob)),
+                     (f"/api/friends/{self.bob['id']}/profile", self.header_for())]
+        for path, headers in endpoints:
+            result = self.client.get(path, headers=headers).json()
+            self.assertEqual(len(result['records']), 2)
+            for record in result['records']:
+                self.assertEqual(record['title'], '校园晚间打卡')
+                self.assertEqual(record['place_name'], self.body['place_name'])
+                self.assertEqual(record['task_created_at'], task['created_at'])
+        with game.database() as db:
+            db.execute("UPDATE tasks SET title = '', created_at = '2026-11-13T11:16:57+00:00' WHERE id = ?", (task['id'],))
+        deleted = self.client.delete(f"/api/tasks/{task['id']}?version={task['version']}", headers=self.header_for())
+        self.assertEqual(deleted.status_code, 200)
+        for path, headers in endpoints:
+            for record in self.client.get(path, headers=headers).json()['records']:
+                self.assertEqual(record['title'], '打卡任务20261113191657')
+                self.assertTrue(record['deleted_at'])
+
     def test_idempotency_replay_precedes_closed_state_and_does_not_call_speech(self):
         task = self.create()
         first, _ = self.success(task)

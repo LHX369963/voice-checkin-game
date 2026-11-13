@@ -55,6 +55,26 @@ test('个人页设置入口排列在打卡排行之后，编号使用 ID 格式'
   assert.doesNotMatch(markup + style, /profile-toolbar|玩家 #/)
 })
 
+test('任务列表和详情使用单行主标题，并展示地点副标题', () => {
+  for (const [page, value, selector] of [['tasks', 'item', 'title'], ['task', 'task', 'page-title']]) {
+    const markup = fs.readFileSync(path.join(root, 'pages', page, 'index.wxml'), 'utf8')
+    const style = fs.readFileSync(path.join(root, 'pages', page, 'index.wxss'), 'utf8')
+    assert.ok(markup.includes('class="' + selector + '">{{' + value + '.title}}</view>'))
+    assert.ok(markup.includes('class="meta task-place">{{' + value + '.place_name}}</view>'))
+    assert.match(style, new RegExp('\\.' + selector + '\\s*\\{[^}]*overflow: hidden;[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;'))
+  }
+})
+
+test('本人和好友打卡记录分别显示单行任务标题与地点', () => {
+  for (const page of ['profile', 'friend-profile']) {
+    const markup = fs.readFileSync(path.join(root, 'pages', page, 'index.wxml'), 'utf8')
+    const style = fs.readFileSync(path.join(root, 'pages', page, 'index.wxss'), 'utf8')
+    assert.match(markup, /class="history-title">\{\{item.title\}\}/)
+    assert.match(markup, /class="meta history-place">\{\{item.place_name\}\}/)
+    assert.match(style, /\.history-title\s*\{[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/)
+  }
+})
+
 test('主题文字和语义色在实际背景上具有可读对比度', () => {
   const css = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
   const colors = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[\da-f]{6})/gi)].map(value => [value[1], value[2]]))

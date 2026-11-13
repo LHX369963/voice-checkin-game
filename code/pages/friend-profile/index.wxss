@@ -10,7 +10,8 @@
 .history-link { display: flex; align-items: center; gap: 12px; }
 .history-main { flex: 1; min-width: 0; }
 .history-heading { display: flex; align-items: flex-start; gap: 8px; }
-.history-place { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.history-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.history-place { margin-top: 4px; }
 .history-spell { margin: 6px 0 4px; }
 .chevron { flex-shrink: 0; color: var(--muted); font-size: 20px; }
 .history-pressed { background: #f0f8f3; }

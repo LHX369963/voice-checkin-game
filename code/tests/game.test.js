@@ -1556,15 +1556,15 @@ test('个人记录追加失败保留已加载记录和游标，重试成功且�
   assert.equal(page.data.nickname, '未保存昵称')
 })
 
-test('任务搜索按地点地址咒语和发布者字面匹配，清空后恢复完整集合', async t => {
+test('任务搜索按标题地点地址咒语和发布者字面匹配，清空后恢复完整集合', async t => {
   const { loadPage, calls } = fixture(t, { tasks: [
-    { id: 1, place_name: '图书馆', address: '校园北门', creator_name: 'Alice', spell: '芝麻开门' },
-    { id: 2, place_name: '体育馆', address: '校园南门', creator_name: 'Bob', spell: '一路顺风' },
-    { id: 3, place_name: 'A%_B', address: '西门', creator_name: '陈同学', spell: '出发' }
+    { id: 1, title: '校园晨练', place_name: '图书馆', address: '校园北门', creator_name: 'Alice', spell: '芝麻开门' },
+    { id: 2, title: 'Night checkin', place_name: '体育馆', address: '校园南门', creator_name: 'Bob', spell: '一路顺风' },
+    { id: 3, title: '特殊符号任务', place_name: 'A%_B', address: '西门', creator_name: '陈同学', spell: '出发' }
   ] })
   const page = loadPage('tasks')
   await page.onShow()
-  for (const [keyword, id] of [[' 图书 ', 1], ['北门', 1], ['ALICE', 1], ['顺风', 2], ['%_', 3]]) {
+  for (const [keyword, id] of [['晨练', 1], ['NIGHT', 2], [' 图书 ', 1], ['北门', 1], ['ALICE', 1], ['顺风', 2], ['%_', 3]]) {
     page.onSearchInput({ detail: { value: keyword } })
     assert.equal(page.data.totalCount, 1)
     assert.equal(page.data.tasks[0].id, id)
