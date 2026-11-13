@@ -5,6 +5,8 @@ import unittest
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import patch
 
 import httpx
@@ -162,7 +164,7 @@ class GameTests(unittest.TestCase):
         self.assertEqual(self.client.get(path, params={'q': ' '}, headers=self.header).status_code, 422)
         self.client.patch('/api/me', headers=self.bob_header, json={'nickname': '中文好友'})
         third = self.client.post('/api/login', json={'code': 'same-name'}).json()
-        self.client.patch('/api/me', headers={'Authorization': 'Bearer ' + third['token']}, json={'nickname': '中文好友'})
+        self.client.patch('/api/me', headers={'Authorization': 'Bearer ' + third['token']}, json={'nickname': '中文同学'})
         result = self.client.get(path, params={'q': '中文'}, headers=self.header).json()
         self.assertEqual([p['id'] for p in result['players']], [self.bob['id'], third['id']])
         self.assertEqual(result['players'][0]['relationship'], 'none')
@@ -246,6 +248,44 @@ class GameTests(unittest.TestCase):
         self.assertEqual(response.json()["nickname"], "新昵称")
         task = self.client.get("/api/tasks").json()["tasks"][0]
         self.assertEqual(task["creator_name"], "新昵称")
+
+    def test_nickname_rejects_another_players_name_and_trims_whitespace(self):
+        for nickname in ('乙', ' 乙 '):
+            response = self.client.patch('/api/me', json={'nickname': nickname}, headers=self.header)
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json()['code'], 'NICKNAME_TAKEN')
+            self.assertEqual(response.json()['detail'], '昵称已被使用，请换一个昵称')
+        self.assertEqual(self.client.get('/api/me', headers=self.header).json()['nickname'], '甲')
+        response = self.client.patch('/api/me', json={'nickname': ' 甲 '}, headers=self.header)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['nickname'], '甲')
+
+    def test_new_player_default_nickname_skips_occupied_names(self):
+        next_id = self.bob['id'] + 1
+        for nickname_id, headers in ((next_id, self.header), (next_id + 1, self.bob_header)):
+            response = self.client.patch('/api/me', json={'nickname': f'玩家{nickname_id}'}, headers=headers)
+            self.assertEqual(response.status_code, 200)
+        response = self.client.post('/api/login', json={'code': 'new-default-name'})
+        self.assertEqual(response.status_code, 200)
+        player = response.json()
+        self.assertEqual(player['nickname'], f'玩家{next_id + 2}')
+        self.assertEqual(self.client.post('/api/login', json={'code': 'new-default-name'}).json(), player)
+        self.assertEqual(self.client.get('/api/me', headers=self.header).json()['nickname'], f'玩家{next_id}')
+
+    def test_parallel_nickname_updates_reserve_name_for_one_player(self):
+        gate = Barrier(2)
+        headers = [self.header, self.bob_header]
+        def rename(header):
+            gate.wait(timeout=10)
+            return self.client.patch('/api/me', json={'nickname': '共同昵称'}, headers=header)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(rename, headers))
+        for index, result in enumerate(results):
+            if result.status_code == 503:
+                results[index] = self.client.patch('/api/me', json={'nickname': '共同昵称'}, headers=headers[index])
+        self.assertEqual(sorted(result.status_code for result in results), [200, 409])
+        with game.database() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM players WHERE nickname = '共同昵称'").fetchone()[0], 1)
 
     def test_avatar_uses_authenticated_player_and_public_image(self):
         response = self.avatar(player_id=self.bob["id"])

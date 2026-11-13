@@ -916,6 +916,30 @@ test('我的页面修改昵称并更新本机玩家信息', async t => {
   assert.equal(api.player().nickname, '新昵称')
 })
 
+test('昵称重复时展示服务端提示并保留编辑内容，改名后可重新保存', async t => {
+  const { loadPage, api, wx } = fixture(t)
+  const page = loadPage('profile')
+  await page.loadProfile()
+  page.editNickname()
+  page.onNicknameInput({ detail: { value: '已占用昵称' } })
+  const request = wx.request
+  wx.request = options => options.url.endsWith('/me') && options.method === 'PATCH' && options.data.nickname === '已占用昵称'
+    ? options.success({ statusCode: 409, data: { code: 'NICKNAME_TAKEN', detail: '昵称已被使用，请换一个昵称' } })
+    : request(options)
+  await page.saveNickname()
+  assert.equal(page.data.error, '昵称已被使用，请换一个昵称')
+  assert.equal(page.data.nickname, '已占用昵称')
+  assert.equal(page.data.player.nickname, '甲')
+  assert.equal(api.player().nickname, '甲')
+  assert.equal(page.data.editingNickname, true)
+  assert.equal(page.data.saving, false)
+  page.onNicknameInput({ detail: { value: '新昵称' } })
+  await page.saveNickname()
+  assert.equal(page.data.error, '')
+  assert.equal(page.data.player.nickname, '新昵称')
+  assert.equal(page.data.editingNickname, false)
+})
+
 test('昵称保存遇到身份失效后，再次保存重新登录并保留输入', async t => {
   const { loadPage, api, calls, wx } = fixture(t)
   const page = loadPage('profile')

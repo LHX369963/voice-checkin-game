@@ -482,7 +482,11 @@ def login(body: LoginInput):
         if player is None:
             token = uuid4().hex
             player_id = db.execute("INSERT INTO players(nickname, token, openid) VALUES (?, ?, ?)", ("", token, openid)).lastrowid
-            nickname = f"玩家{player_id}"
+            nickname_id = player_id
+            nickname = f"玩家{nickname_id}"
+            while db.execute("SELECT 1 FROM players WHERE nickname = ?", (nickname,)).fetchone():
+                nickname_id += 1
+                nickname = f"玩家{nickname_id}"
             db.execute("UPDATE players SET nickname = ? WHERE id = ?", (nickname, player_id))
             player = {"id": player_id, "nickname": nickname, "token": token}
     return {**dict(player), "identity_mode": "wechat"}
@@ -575,6 +579,10 @@ def rename(body: Nickname, player=Depends(current_player)):
     if not body.nickname:
         raise HTTPException(422, "昵称不能为空")
     with database() as db:
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute('SELECT 1 FROM players WHERE nickname = ? AND id != ?',
+                      (body.nickname, player['id'])).fetchone():
+            raise HTTPException(409, {'code': 'NICKNAME_TAKEN', 'detail': '昵称已被使用，请换一个昵称'})
         db.execute("UPDATE players SET nickname = ? WHERE id = ?", (body.nickname, player["id"]))
     return {"id": player["id"], "nickname": body.nickname}
 
