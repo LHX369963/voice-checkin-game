@@ -14,6 +14,7 @@
 .task-card-heading .distance { font-size: 13px; margin-top: 2px; }
 .task-place { margin-top: 4px; }
 .task-state { margin: 6px 0 0; }
+.task-state .participation-note { margin-left: 8px; }
 .task-card-pressed { background: var(--brand-soft); }
 .task-spell { display: flex; gap: 8px; margin-top: 8px; font-size: 14px; overflow-wrap: anywhere; }
 .task-spell .meta { flex-shrink: 0; }

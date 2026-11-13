@@ -1,5 +1,7 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
-.create-page { padding-bottom: 80px; padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+.create-page { padding-bottom: 108px; padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+.field-error { margin-top: 6px; color: var(--danger); font-size: 13px; }
+.submit-hint { margin-bottom: 6px; text-align: center; }
 .place-name { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
 .chosen-place .meta { margin-top: 4px; }
 .place-preview { height: 132px; margin-top: 10px; }

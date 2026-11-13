@@ -7,6 +7,229 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
+test('参与提示区分邀请、满额、本人完成和重复打卡', t => {
+  const { presentation } = fixture(t)
+  const base = { status: 'open', created_at: '2026-01-01T00:00:00Z', participant_count: 0, participant_limit: 1, my_checkin_count: 0 }
+  const cases = [
+    [{}, true, '到达地点后可以打卡'],
+    [{ participant_count: 1 }, false, '首次打卡名额已满'],
+    [{ participant_count: 1, my_checkin_count: 1 }, false, '你已完成这项任务'],
+    [{ participant_count: 1, my_checkin_count: 1, allow_repeat: true }, true, '你可以再次打卡'],
+    [{ visibility: 'directed', assignment_state: 'pending' }, false, '等待你接受任务'],
+    [{ visibility: 'directed', assignment_state: 'rejected' }, false, '你已拒绝这项任务'],
+    [{ visibility: 'directed', assignment_state: 'accepted' }, true, '到达地点后可以打卡'],
+    [{ status: 'closed', allow_repeat: true, my_checkin_count: 1 }, false, '']
+  ]
+  for (const [change, canChallenge, participationText] of cases) {
+    const task = presentation.taskView({ ...base, ...change })
+    assert.equal(task.canChallenge, canChallenge)
+    assert.equal(task.participationText, participationText)
+  }
+  assert.equal(presentation.taskView({ ...base, can_checkin: false }).canChallenge, false)
+})
+
+test('任务详情可在录音前重新定位，区分到达、距离过远和精度不足', async t => {
+  let position = { latitude: 0.1, longitude: 0, accuracy: 5 }
+  let locationCalls = 0
+  const { loadPage, calls } = fixture(t, { wx: { getLocation: options => { locationCalls += 1; options.success(position) } } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.locate()
+  assert.equal(page.data.locationState, 'outside')
+  assert.match(page.data.locationHint, /靠近/)
+  assert.equal(page.data.locating, false)
+  position = { latitude: 0, longitude: 0 }
+  await page.locate()
+  assert.equal(page.data.locationState, 'uncertain')
+  assert.match(page.data.locationHint, /精度不足/)
+  position = { latitude: 0, longitude: 0, accuracy: 5 }
+  await page.locate()
+  assert.equal(page.data.locationState, 'inside')
+  assert.equal(page.data.withinRadius, true)
+  assert.equal(page.data.locationAccuracyText, '定位误差约 5 米')
+  assert.equal(calls.some(call => call.name === 'record.start'), false)
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+  const count = locationCalls
+  await page.locate()
+  assert.equal(locationCalls, count)
+})
+
+test('离开任务页后丢弃延迟定位结果，定位失败可重试', async t => {
+  const { loadPage, wx } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  wx.getLocation = options => options.fail({ errMsg: '定位超时' })
+  await page.locate()
+  assert.equal(page.data.locationState, 'unknown')
+  assert.equal(page.data.locating, false)
+  assert.equal(page.data.error, '定位超时')
+  let pending
+  wx.getLocation = options => { pending = options }
+  const locating = page.locate()
+  await new Promise(resolve => setImmediate(resolve))
+  page.onHide()
+  pending.success({ latitude: 0, longitude: 0, accuracy: 5 })
+  await locating
+  assert.equal(page.data.withinRadius, false)
+  assert.equal(page.data.locating, false)
+})
+
+test('取消录音等待原生停止后恢复，丢弃录音并允许重新录制', async t => {
+  const { loadPage, calls, recorder, emit } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  recorder.stop = () => calls.push({ name: 'delayed-stop' })
+  page.cancelRecording()
+  assert.equal(page.data.cancelling, true)
+  await page.action()
+  assert.equal(calls.filter(call => call.name === 'record.start').length, 1)
+  emit('Stop', { tempFilePath: 'wxfile://cancelled.mp3', duration: 2000 })
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(page.data.cancelling, false)
+  assert.match(page.data.statusText, /已取消/)
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+  assert.equal(calls.some(call => call.name === 'stat'), false)
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+  assert.equal(calls.filter(call => call.name === 'record.start').length, 2)
+})
+
+test('取消录音停止失败后可重试，离开页面清理取消状态', async t => {
+  const { loadPage, recorder, emit, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  recorder.stop = () => { throw new Error('停止失败') }
+  page.cancelRecording()
+  assert.equal(page.data.phase, 'recording')
+  assert.equal(page.data.cancelling, false)
+  assert.match(page.data.error, /停止失败/)
+  recorder.stop = () => {}
+  page.cancelRecording()
+  page.onHide()
+  emit('Stop', { tempFilePath: 'wxfile://cancelled.mp3', duration: 2000 })
+  assert.equal(page.data.cancelling, false)
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+})
+
+test('发布校验在字段旁提示并展开定位错误项，修改对应值后清除提示', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  page.onRadiusInput({ detail: { value: '0' } })
+  await page.publish()
+  assert.equal(page.data.invalidField, 'radius')
+  assert.equal(page.data.showRadius, true)
+  assert.match(page.data.fieldErrors.radius, /正整数/)
+  assert.equal(calls.at(-1).options.selector, '#field-radius')
+  page.onTitleInput({ detail: { value: '任务标题' } })
+  assert.ok(page.data.fieldErrors.radius)
+  page.onRadiusInput({ detail: { value: '10' } })
+  assert.equal(page.data.invalidField, '')
+  assert.equal(page.data.fieldErrors.radius, undefined)
+  page.onDeadlineSwitch({ detail: { value: true } })
+  await page.publish()
+  assert.equal(page.data.invalidField, 'deadline')
+  assert.equal(page.data.showDeadline, true)
+  assert.equal(calls.at(-1).options.selector, '#field-deadline')
+  assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks')), false)
+})
+
+test('服务端字段校验错误对应到发布表单字段', async t => {
+  const { loadPage, wx } = fixture(t)
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '！！！' } })
+  const request = wx.request
+  wx.request = options => options.method === 'POST' && options.url.endsWith('/tasks')
+    ? options.success({ statusCode: 422, data: { detail: [{ loc: ['body', 'spell'], type: 'value_error', msg: '咒语需要包含可朗读的文字' }] } })
+    : request(options)
+  await page.publish()
+  assert.equal(page.data.invalidField, 'spell')
+  assert.equal(page.data.fieldErrors.spell, '咒语需要包含可朗读的文字')
+  assert.equal(page.data.spell, '！！！')
+})
+
+test('任务表单发生实际修改时开启原生离开确认，恢复原值或保存后关闭', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('create')
+  page.toggleRadius()
+  assert.equal(calls.some(call => call.name === 'enableAlertBeforeUnload'), false)
+  page.onTitleInput({ detail: { value: '新任务' } })
+  assert.equal(calls.at(-1).name, 'enableAlertBeforeUnload')
+  page.onTitleInput({ detail: { value: '' } })
+  assert.equal(calls.at(-1).name, 'disableAlertBeforeUnload')
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  await page.publish()
+  const disabled = calls.findLastIndex(call => call.name === 'disableAlertBeforeUnload')
+  const redirected = calls.findIndex(call => call.name === 'redirectTo')
+  assert.ok(disabled < redirected)
+})
+
+test('接收者选择页回传修改后，回到发布页再更新原生离开提醒', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('create')
+  page.onHide()
+  page.updateForm({ recipients: [{ id: 2 }] })
+  assert.equal(calls.some(call => call.name === 'enableAlertBeforeUnload'), false)
+  await page.onShow()
+  assert.equal(calls.filter(call => call.name === 'enableAlertBeforeUnload').length, 1)
+})
+
+test('昵称放弃确认可继续编辑，也可确认放弃后进入设置', async t => {
+  let confirm = false
+  const { loadPage, calls } = fixture(t, { wx: { showModal: options => options.success({ confirm }) } })
+  const page = loadPage('profile')
+  await page.loadProfile()
+  page.editNickname()
+  page.onNicknameInput({ detail: { value: '编辑中的昵称' } })
+  await page.editNickname()
+  assert.equal(page.data.editingNickname, true)
+  assert.equal(page.data.nickname, '编辑中的昵称')
+  await page.openSettings()
+  assert.equal(calls.some(call => call.name === 'navigateTo'), false)
+  confirm = true
+  await page.openSettings()
+  assert.equal(page.data.editingNickname, false)
+  assert.equal(page.data.nickname, '甲')
+  assert.equal(calls.at(-1).options.url, '/pages/settings/index')
+})
+
+test('编辑任务回填维持无修改状态，保存失败继续保留离开提醒', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  const page = loadPage('create', { id: '1' })
+  await page._initialLoad
+  assert.equal(calls.some(call => call.name === 'enableAlertBeforeUnload'), false)
+  page.onSpellInput({ detail: { value: '一路顺风' } })
+  const request = wx.request
+  wx.request = options => options.method === 'PATCH'
+    ? options.fail({ errMsg: '网络中断' }) : request(options)
+  await page.publish()
+  assert.equal(page.data.spell, '一路顺风')
+  assert.equal(page._hasChanges, true)
+  assert.equal(calls.some(call => call.name === 'disableAlertBeforeUnload'), false)
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  assert.equal(page._hasChanges, false)
+  assert.equal(calls.at(-1).name, 'disableAlertBeforeUnload')
+})
+
+test('切换参与方式时清除已不适用的字段错误', async t => {
+  const { loadPage } = fixture(t)
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onSpellInput({ detail: { value: '芝麻开门' } })
+  page.onVisibility({ detail: { value: 'directed' } })
+  await page.publish()
+  assert.equal(page.data.invalidField, 'recipients')
+  page.onVisibility({ detail: { value: 'public' } })
+  assert.equal(page.data.invalidField, '')
+  assert.equal(page.data.fieldErrors.recipients, undefined)
+})
+
 test('旧版422字段错误转成单条中文提示并保留HTTP状态', async t => {
   const detail = ['title', 'participant_limit', 'visibility', 'recipient_ids', 'allow_repeat'].map(field => ({
     type: 'extra_forbidden', loc: ['body', field], msg: 'Extra inputs are not permitted' }))
@@ -208,6 +431,10 @@ function fixture(t, overrides = {}) {
     redirectTo: options => calls.push({ name: 'redirectTo', options }),
     switchTab: options => calls.push({ name: 'switchTab', options }),
     openLocation: options => calls.push({ name: 'openLocation', options }),
+    enableAlertBeforeUnload: options => calls.push({ name: 'enableAlertBeforeUnload', options }),
+    disableAlertBeforeUnload: () => calls.push({ name: 'disableAlertBeforeUnload' }),
+    pageScrollTo: options => calls.push({ name: 'pageScrollTo', options }),
+    showModal: invoke('showModal', { confirm: true }),
     showToast: options => calls.push({ name: 'showToast', options }),
     stopPullDownRefresh() { calls.push({ name: 'stopPullDownRefresh' }) },
     ...overrides.wx
@@ -2390,7 +2617,7 @@ test('编辑昵称时刷新与设置返回保留草稿，取消后恢复资料�
   assert.equal(page.data.nickname, '编辑中的昵称')
   assert.equal(page.data.editingNickname, true)
   assert.equal(page.data.player.nickname, '甲')
-  page.editNickname()
+  await page.editNickname()
   assert.equal(page.data.nickname, '甲')
 })
 

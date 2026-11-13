@@ -56,6 +56,7 @@ function response(result, authorization) {
       .map(item => /[\u3400-\u9fff]/.test(item.msg) ? item.msg : '输入参数有误，请检查后重试'))].join('；') : ''
     const error = responseError(typeof detail === 'string' ? detail : messages || '请求失败（HTTP ' + result.statusCode + '）', result.statusCode)
     error.code = body.code
+    error.validationErrors = Array.isArray(detail) ? detail : []
     throw error
   }
   return body

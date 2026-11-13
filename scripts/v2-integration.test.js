@@ -75,6 +75,7 @@ function client(role) {
     chooseLocation: options => options.success({ latitude: 0, longitude: 0, name: 'Integration field', address: 'Synthetic location' }),
     getFileSystemManager: () => ({ stat: options => options.success({ stats: { isFile: () => true, size: 64 } }) }),
     showModal: options => options.success({ confirm: true }),
+    enableAlertBeforeUnload() {}, disableAlertBeforeUnload() {}, pageScrollTo() {},
     setNavigationBarColor() {}, setTabBarStyle() {}, setNavigationBarTitle() {}, showToast() {},
     redirectTo() {}, navigateBack() {}, stopPullDownRefresh() {}
   }

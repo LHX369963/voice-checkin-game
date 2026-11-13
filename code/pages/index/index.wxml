@@ -21,6 +21,7 @@
         <view class="nearby-content">
           <view class="title nearby-title">{{item.title}}</view>
           <view class="meta nearby-place">{{item.place_name}}</view>
+          <view class="meta participation-note" wx:if="{{item.participationText && (!item.canChallenge || item.myCompleted)}}">{{item.participationText}}</view>
           <view class="publisher"><image wx:if="{{item.creatorAvatarSrc}}" class="publisher-avatar" src="{{item.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{item.creator_name}} 发布</view></view>
         </view>
         <view class="nearby-aside"><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.statusText}}</text><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>

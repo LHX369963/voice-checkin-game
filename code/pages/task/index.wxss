@@ -3,7 +3,11 @@
 .task-heading .page-title { flex: 1; min-width: 0; font-size: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .task-place { margin-bottom: 10px; }
 .published-time { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; font-size: 12px; }
-.distance-status { font-weight: 600; }
+.participation-note { margin-top: 8px; color: var(--brand); font-size: 14px; }
+.checkin-location { margin: 10px 0; padding: 10px 12px; border-radius: var(--control-radius); background: var(--surface); }
+.location-distance { font-size: 15px; font-weight: 600; }
+.checkin-location .meta + .meta { margin-top: 4px; }
+.recovery-hint { margin-bottom: 10px; }
 .challenge-section { background: var(--brand-soft); }
 .challenge-section .section-heading { margin-bottom: 4px; }
 .spell { margin: 6px 0 12px; color: var(--brand); font-size: 32px; line-height: 1.24; text-align: center; font-weight: 750; overflow-wrap: anywhere; }

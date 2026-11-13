@@ -36,7 +36,34 @@ Page({
     }
   },
   onNicknameInput(event) { this.setData({ nickname: event.detail.value }) },
-  editNickname() { this.setData({ editingNickname: !this.data.editingNickname, nickname: this.data.player.nickname }) },
+  async editNickname() {
+    if (this.data.saving || this.data.loading || this.data.avatarSaving || !this.data.player) return
+    if (this.hasNicknameChanges() && !await this.confirmNicknameDiscard()) return
+    this.setData({ editingNickname: !this.data.editingNickname, nickname: this.data.player.nickname })
+  },
+  hasNicknameChanges() {
+    return !!(this.data.editingNickname && this.data.player && this.data.nickname.trim() !== this.data.player.nickname)
+  },
+  async confirmNicknameDiscard() {
+    if (this._confirmingLeave) return false
+    this._confirmingLeave = true
+    try {
+      const { confirm } = await api.invoke('showModal', { title: '放弃昵称修改', content: '昵称尚未保存，离开将放弃本次修改。',
+        confirmText: '放弃修改', cancelText: '继续编辑' })
+      return confirm && this._visible && !this._destroyed && !!this.data.player
+    } catch (error) {
+      if (!this._destroyed) this.setData({ error: api.errorText(error) })
+      return false
+    } finally { this._confirmingLeave = false }
+  },
+  async openProfilePage(url) {
+    if (this.data.saving || this.data.avatarSaving || this._destroyed) return
+    if (this.hasNicknameChanges()) {
+      if (!await this.confirmNicknameDiscard()) return
+      this.setData({ nickname: this.data.player.nickname, editingNickname: false })
+    }
+    wx.navigateTo({ url })
+  },
   async onChooseAvatar(event) {
     // 原生 chooseAvatar 返回临时文件路径；取消或未通过组件检测时没有有效图片回调。
     const filePath = event.detail.avatarUrl
@@ -80,8 +107,8 @@ Page({
       if (!this._destroyed) this.setData({ saving: false })
     }
   },
-  openFriends() { wx.navigateTo({ url: '/pages/friends/index' }) },
-  openRankings() { wx.navigateTo({ url: '/pages/rankings/index' }) },
-  openSettings() { wx.navigateTo({ url: '/pages/settings/index' }) },
-  openTask(event) { wx.navigateTo({ url: '/pages/task/index?id=' + event.currentTarget.dataset.id }) }
+  openFriends() { return this.openProfilePage('/pages/friends/index') },
+  openRankings() { return this.openProfilePage('/pages/rankings/index') },
+  openSettings() { return this.openProfilePage('/pages/settings/index') },
+  openTask(event) { return this.openProfilePage('/pages/task/index?id=' + event.currentTarget.dataset.id) }
 })

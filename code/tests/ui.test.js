@@ -11,7 +11,7 @@ const required = {
   index: ['locate', 'createTask', 'selectTask', 'openTask'],
   tasks: ['setMode', 'toggleDeleted', 'onSearchInput', 'clearSearch', 'onStatusChange', 'onSortChange', 'openTask', 'createTask'],
   create: ['choosePlace', 'onTitleInput', 'onSpellInput', 'onVisibility', 'chooseRecipients', 'onCountInput', 'onRepeatSwitch', 'onRadiusInput', 'onRadiusSlide', 'onDeadlineSwitch', 'onDeadlineDate', 'onDeadlineTime', 'publish', 'checkService', 'loadTask'],
-  task: ['action', 'openLocation', 'editTask', 'manageTask', 'decideAssignment', 'retryPending', 'discardPending', 'setRecordScope', 'loadMoreRecords', 'loadTask'],
+  task: ['action', 'locate', 'cancelRecording', 'openLocation', 'editTask', 'manageTask', 'decideAssignment', 'retryPending', 'discardPending', 'setRecordScope', 'loadMoreRecords', 'loadTask'],
   friends: ['searchPlayers', 'addFriend', 'decide', 'remove', 'openFriend', 'refresh'],
   'friend-profile': ['loadProfile', 'openTask'],
   recipients: ['onSelection', 'confirm', 'loadFriends'],
@@ -73,6 +73,28 @@ test('本人和好友打卡记录分别显示单行任务标题与地点', () =>
     assert.match(markup, /class="meta history-place">\{\{item.place_name\}\}/)
     assert.match(style, /\.history-title\s*\{[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/)
   }
+})
+
+test('录音前可查看定位条件，录音期间提供明确的取消入口', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/task/index.wxml'), 'utf8')
+  assert.ok(markup.indexOf('class="checkin-location"') < markup.indexOf('class="spell"'))
+  assert.match(markup, /bindtap="locate"/)
+  assert.match(markup, /bindtap="cancelRecording"/)
+  assert.match(markup, /locationState === 'outside' \|\| locationState === 'uncertain'/)
+  assert.match(markup, /查询打卡结果/)
+  assert.doesNotMatch(markup, /查询结果并重试|首次成功名额已满或本人已完成/)
+})
+
+test('发布字段错误具有就地提示和可滚动的对应目标', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/create/index.wxml'), 'utf8')
+  for (const field of ['title', 'place', 'spell', 'recipients', 'maxSuccessCount', 'radius', 'deadline']) {
+    assert.ok(markup.includes('id="field-' + field + '"'))
+    assert.ok(markup.includes('{{fieldErrors.' + field + '}}'))
+  }
+  assert.match(markup, /class="meta submit-hint"/)
+  assert.match(markup, /谁可以参与/)
+  assert.match(markup, /首次打卡人数上限/)
+  assert.doesNotMatch(markup, /\{\{[^}]*\.\w+\(/)
 })
 
 test('主题文字和语义色在实际背景上具有可读对比度', () => {

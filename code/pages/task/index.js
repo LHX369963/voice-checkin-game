@@ -13,7 +13,8 @@ const { assessLocation } = require('../../utils/location')
 Page({
   data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', permissionScope: '', phase: 'idle',
     statusText: '', seconds: 0, recordingTime: '00:00', distanceText: '', withinRadius: false, success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
-    assignments: [], canManage: false, managing: false, pendingUpload: false, recordsLoading: false, recordsMore: false, recordCount: 0 },
+    assignments: [], canManage: false, managing: false, pendingUpload: false, recordsLoading: false, recordsMore: false, recordCount: 0,
+    locating: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '', cancelling: false },
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
       this.setData({ permissionScope: '', error: '' })
@@ -26,6 +27,7 @@ Page({
     this._load = 0
     this._operation = 0
     this._recordsLoad = 0
+    this._locate = 0
     // 监听入口由公共录音单例分发，当前页面提供自己的业务回调。
     this._recorderHandlers = {
       Start: () => this.onRecordStart(), Stop: result => this.onRecordStop(result),
@@ -46,6 +48,8 @@ Page({
     this._load += 1
     this._operation += 1
     this._recordsLoad += 1
+    this._locate += 1
+    this.setData({ locating: false, cancelling: false })
     this.clearTimer()
     this._discard = true
     if (this.requestRecordingStop()) {
@@ -67,7 +71,7 @@ Page({
       this.setData({ pendingUpload: !!api.pendingCheckin(this._taskId) })
       if (this.data.canManage && this.data.task.visibility === 'directed') await this.loadAssignments(request)
       if (!this._visible || request !== this._load) return
-      this.setData({ distanceText: '', withinRadius: false })
+      this.setData({ distanceText: '', withinRadius: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '' })
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error),
         ...([401, 403, 404].includes(error.statusCode) ? { task: null, records: [], visibleRecords: [], assignments: [], canManage: false, canEdit: false } : {}) })
@@ -155,17 +159,49 @@ Page({
       if (this._visible && !this._destroyed) { await this.loadTask(); this.setData({ error: api.errorText(error) }) }
     } finally { if (!this._destroyed) this.setData({ managing: false }) }
   },
-  checkPosition(position) {
+  updatePosition(position) {
     // 客户端先给出到达提示，服务器还会基于上传坐标与精度再次判定。
     const check = assessLocation(position, this.data.task)
-    this.setData({ distanceText: '距任务地点 ' + Math.round(check.distance) + ' 米', withinRadius: check.withinRadius })
+    this.setData({ distanceText: '距任务地点 ' + Math.round(check.distance) + ' 米', withinRadius: check.withinRadius,
+      locationAccuracyText: check.accuracy === null ? '' : '定位误差约 ' + Math.round(check.accuracy) + ' 米',
+      locationState: check.status, locationHint: check.status === 'inside' ? '已进入打卡范围，可以开始录音'
+        : check.status === 'uncertain' ? '定位精度不足，请重新定位' : '请靠近任务地点后重新定位' })
+    return check
+  },
+  checkPosition(position) {
+    const check = this.updatePosition(position)
     if (!check.withinRadius) throw new Error(check.accuracy === null
       ? '未提供有效定位精度，请重新定位' : '尚未到达任务地点，请靠近后再打卡')
     return check
   },
+  async locate() {
+    if (!this._visible || !this.data.task || this.data.locating || this.data.loading || this.data.managing
+      || this.data.pendingUpload || ['preparing', 'recording', 'submitting'].includes(this.data.phase)) return
+    const request = ++this._locate
+    this.setData({ locating: true, error: '', permissionScope: '', locationHint: '正在获取当前位置' })
+    try {
+      const position = await api.location()
+      if (this._visible && !this._destroyed && request === this._locate) this.updatePosition(position)
+    } catch (error) {
+      if (this._visible && !this._destroyed && request === this._locate) this.setData({ locationState: 'unknown',
+        withinRadius: false, distanceText: '', locationAccuracyText: '', locationHint: '定位失败，请重试', error: api.errorText(error), permissionScope: error.permissionScope || '' })
+    } finally {
+      if (this._visible && !this._destroyed && request === this._locate) this.setData({ locating: false })
+    }
+  },
+  cancelRecording() {
+    if (!this._visible || this.data.phase !== 'recording' || this.data.cancelling) return
+    this._discard = true
+    this._cancelled = true
+    this._operation += 1
+    this.clearTimer()
+    this.setData({ cancelling: true, statusText: '正在取消录音' })
+    if (!this.requestRecordingStop()) this.setData({ cancelling: false })
+  },
   async action() {
-    if (this.data.pendingUpload || this.data.managing) return
+    if (this.data.pendingUpload || this.data.managing || this.data.locating || this.data.cancelling) return
     if (this.data.phase === 'recording') {
+      if (this._cancelled) return this.cancelRecording()
       this._submittedAt = Date.now()
       this.clearTimer()
       this.setData({ phase: 'submitting', statusText: '正在生成录音' })
@@ -192,6 +228,7 @@ Page({
       await api.authorize('scope.record')
       if (!current()) return
       this._discard = false
+      this._cancelled = false
       // 录音内容对应此版本咒语；上传途中任务被编辑时，服务器拒绝旧版本录音。
       this._recordingVersion = this.data.task.version
       this._requestId = api.newRequestId()
@@ -226,7 +263,9 @@ Page({
     this._stopError = ''
     this.clearTimer()
     if (this._discard || !this._visible) {
-      if (this._visible) this.setData({ phase: this.data.task.canChallenge ? 'idle' : 'completed', statusText: '录音已中断，请重新开始' })
+      if (this._visible) this.setData({ phase: this.data.task.canChallenge ? 'idle' : 'completed', seconds: 0, recordingTime: '00:00',
+        cancelling: false, statusText: this._cancelled ? '录音已取消，可以重新开始' : '录音已中断，请重新开始' })
+      this._cancelled = false
       return
     }
     // 达到录音时长上限自动停止时，从 stop 回调起计时；手动停止使用点击时间。
@@ -236,7 +275,7 @@ Page({
   onRecordError(error) {
     this._stopError = ''
     this.clearTimer()
-    if (this._visible) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
+    if (this._visible) this.setData({ phase: 'idle', cancelling: false, statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
   },
   onRecordInterruptionBegin() { this.interruptRecording() },
   onRecordPause() { this.interruptRecording() },

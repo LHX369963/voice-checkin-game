@@ -8,6 +8,17 @@ function taskView(task) {
   const count = task.participant_count === undefined ? task.success_count : task.participant_count
   const limit = task.participant_limit === undefined ? task.max_success_count : task.participant_limit
   const myCount = task.my_checkin_count === undefined ? (task.my_checkin_at ? 1 : 0) : task.my_checkin_count
+  const canChallenge = status === 'open' && (typeof task.can_checkin === 'boolean' ? task.can_checkin
+    : (task.visibility !== 'directed' || task.assignment_state === 'accepted')
+      && (myCount > 0 ? !!task.allow_repeat : count < limit))
+  let participationText = ''
+  if (status === 'open') {
+    if (task.visibility === 'directed' && task.assignment_state !== 'accepted') {
+      participationText = ({ pending: '等待你接受任务', rejected: '你已拒绝这项任务', cancelled: '邀请已取消' })[task.assignment_state] || '受邀好友接受后可以打卡'
+    } else if (myCount > 0) participationText = canChallenge ? '你可以再次打卡' : '你已完成这项任务'
+    else if (count >= limit) participationText = '首次打卡名额已满'
+    else participationText = canChallenge ? '到达地点后可以打卡' : '当前无法打卡，请刷新任务'
+  }
   const created = new Date(task.created_at)
   const defaultTitle = '打卡任务' + created.getFullYear() + [created.getMonth() + 1, created.getDate(),
     created.getHours(), created.getMinutes(), created.getSeconds()].map(value => String(value).padStart(2, '0')).join('')
@@ -20,7 +31,7 @@ function taskView(task) {
     progressText: count + ' / ' + limit + ' 人已打卡',
     deadlineText: task.deadline ? formatTime(task.deadline) : '不限时间',
     myCompleted: myCount > 0, myCompletedAt: task.my_checkin_at ? formatTime(task.my_checkin_at) : '',
-    canChallenge: status === 'open' && (typeof task.can_checkin === 'boolean' ? task.can_checkin : !task.my_checkin_at) }
+    participationText, canChallenge }
 }
 function recordView(record) {
   return { ...record, ordinal: record.ordinal || 1, timeText: formatTime(record.created_at),
