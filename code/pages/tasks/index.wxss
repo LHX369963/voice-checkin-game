@@ -1,5 +1,6 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
 .tasks-page .page-intro { min-height: 44px; }
+.tasks-title { flex: 1; color: var(--brand); font-size: 17px; font-weight: 650; }
 .task-tabs { margin-bottom: 10px; }
 .pending-count { flex-shrink: 0; margin-left: 3px; padding: 0 4px; color: var(--warning); background: #fff3d6; font-size: 11px; border-radius: 8px; }
 .page .clear-search { display: flex; align-items: center; justify-content: center; width: 44px; padding: 0; margin-right: -12px; }

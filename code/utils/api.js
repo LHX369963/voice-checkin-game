@@ -46,7 +46,7 @@ function response(result, authorization) {
   if (result.statusCode < 200 || result.statusCode >= 300) {
     const detail = body && body.detail
     const unsupported = Array.isArray(detail) && detail.some(item => item && item.type === 'extra_forbidden'
-      && Array.isArray(item.loc) && ['participant_limit', 'visibility', 'recipient_ids', 'allow_repeat'].includes(item.loc[item.loc.length - 1]))
+      && Array.isArray(item.loc) && ['title', 'participant_limit', 'visibility', 'recipient_ids', 'allow_repeat'].includes(item.loc[item.loc.length - 1]))
     if (unsupported) {
       const error = responseError('服务器版本较旧，暂不支持此功能，请联系管理员升级', result.statusCode)
       error.code = 'UPGRADE_REQUIRED'

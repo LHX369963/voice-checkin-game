@@ -8,11 +8,48 @@ const path = require('node:path')
 const vm = require('node:vm')
 
 test('旧版422字段错误转成单条中文提示并保留HTTP状态', async t => {
-  const detail = ['participant_limit', 'visibility', 'recipient_ids', 'allow_repeat'].map(field => ({
+  const detail = ['title', 'participant_limit', 'visibility', 'recipient_ids', 'allow_repeat'].map(field => ({
     type: 'extra_forbidden', loc: ['body', field], msg: 'Extra inputs are not permitted' }))
   const { api } = fixture(t, { wx: { request: options => options.success({ statusCode: 422, data: { detail } }) } })
   await assert.rejects(api.request('/me'), error => error.statusCode === 422 && error.code === 'UPGRADE_REQUIRED'
     && /服务器版本较旧/.test(error.message) && !/Extra inputs/.test(error.message))
+})
+
+test('旧服务拒绝任务标题时提示升级并保留合法的中英文输入', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  const request = wx.request
+  wx.request = options => options.method === 'POST' && options.url.endsWith('/api/tasks')
+    ? options.success({ statusCode: 422, data: { detail: [
+      { type: 'extra_forbidden', loc: ['body', 'title'], msg: 'Extra inputs are not permitted' }
+    ] } }) : request(options)
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onTitleInput({ detail: { value: '点击输入文本' } })
+  page.onSpellInput({ detail: { value: '试试英文hello' } })
+  await page.publish()
+  assert.match(page.data.error, /服务器版本较旧/)
+  assert.doesNotMatch(page.data.error, /输入参数有误/)
+  assert.equal(page.data.title, '点击输入文本')
+  assert.equal(page.data.spell, '试试英文hello')
+  assert.equal(page.data.publishing, false)
+  assert.equal(calls.some(call => call.name === 'redirectTo'), false)
+})
+
+test('挑战规则箭头随半径和截止时间的展开状态切换', t => {
+  const { loadPage } = fixture(t)
+  const page = loadPage('create')
+  const markup = fs.readFileSync(path.join(__dirname, '../pages/create/index.wxml'), 'utf8')
+  const style = fs.readFileSync(path.join(__dirname, '../pages/create/index.wxss'), 'utf8')
+  for (const [handler, state] of [['toggleRadius', 'showRadius'], ['toggleDeadline', 'showDeadline']]) {
+    assert.equal(page.data[state], false)
+    page[handler]()
+    assert.equal(page.data[state], true)
+    page[handler]()
+    assert.equal(page.data[state], false)
+    assert.ok(markup.includes('class="chevron {{' + state + " ? 'chevron-expanded' : ''}}\""))
+  }
+  assert.match(style, /\.disclosure-value \.chevron\s*\{[^}]*display: inline-block;/)
+  assert.match(style, /\.disclosure-value \.chevron-expanded\s*\{[^}]*transform: rotate\(90deg\);/)
 })
 
 test('服务升级后可重试，缺少定向能力仍不得向后端提交', async t => {

@@ -21,7 +21,8 @@
 .recipient-name { max-width: 100%; padding: 3px 8px; background: var(--brand-soft); color: var(--brand); border-radius: 999px; font-size: 13px; overflow-wrap: anywhere; }
 .page .disclosure { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 0; background: transparent; text-align: left; border-radius: 0; border-top: 1px solid var(--line); }
 .disclosure-value { text-align: right; }
-.disclosure-value .chevron { margin-left: 3px; }
+.disclosure-value .chevron { display: inline-block; margin-left: 3px; }
+.disclosure-value .chevron-expanded { transform: rotate(90deg); }
 .expanded-rules { padding: 0 0 8px; }
 .expanded-rules slider { margin: 6px 12px; }
 .slider-labels { display: flex; justify-content: space-between; }
