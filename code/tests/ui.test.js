@@ -84,7 +84,7 @@ test('地图和定位按钮位于第1步，录音和取消入口位于第2步', 
   assert.match(markup.slice(preview, stepTwo), /<button class="checkin-action" bindtap="locate"/)
   assert.ok(markup.indexOf('class="spell"') > stepTwo)
   assert.match(markup, /bindtap="cancelRecording"/)
-  assert.equal([...markup.matchAll(/bindtap="action"/g)].length, 1)
+  assert.equal([...markup.matchAll(/bindtap="action"/g)].length, 2)
   assert.match(markup, /<button id="record-mic"[^>]+bindtap="action"/)
   assert.match(markup, /phase === 'recording' && !holdRecording}}" class="mic-stop-icon"/)
   assert.match(markup, /locationState === 'outside' \|\| locationState === 'uncertain'/)

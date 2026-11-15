@@ -138,11 +138,11 @@ test('刷新好友后先前搜索的延迟结果失效', async () => {
   assert.equal(page.data.hasMore, false)
 })
 
-test('搜索接口未部署时明确提示后端更新，避免误认为没有玩家', async () => {
+test('搜索不可用时提示其他可用操作，避免误认为没有玩家', async () => {
   const { page } = fixture(async () => { throw Object.assign(new Error('Not Found'), { statusCode: 404 }) })
   page.setData({ keyword: '小明' })
   await page.searchPlayers()
-  assert.equal(page.data.error, '当前服务器未提供玩家搜索接口，请更新后端服务后重试')
+  assert.equal(page.data.searchError, '玩家搜索暂不可用。你仍可以查看已有好友和收到的申请。')
   assert.equal(page.data.searched, false)
   assert.equal(page.data.searching, false)
 })

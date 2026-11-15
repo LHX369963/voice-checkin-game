@@ -13,7 +13,22 @@ const { isCoordinate, locationAccuracy } = require('./location')
 let pendingPlayer
 let loggedIn = false
 let pendingCapabilities
-function errorText(error) { return error.errMsg || error.message || '操作失败，请重试' }
+function errorText(error) {
+  const message = String(error?.errMsg || error?.message || '')
+  if (/requirePrivacyAuthorize:/i.test(message)) return '请阅读并同意小程序隐私保护指引，再重新操作。'
+  if (/[\u3400-\u9fff]/.test(message) && !/^(请求失败|服务返回无效内容)（HTTP /.test(message)) return message
+  if (/stop failed/i.test(message)) return '停止录音失败，请再次停止。'
+  if (/^getLocation:/i.test(message)) return '暂时无法获取当前位置，请检查手机的定位服务后再试。'
+  if (/^chooseLocation:/i.test(message)) return '暂时无法打开地图选点，请稍后重新选择。'
+  if (/^openLocation:/i.test(message)) return '暂时无法打开地点地图，请稍后再试。'
+  if (/^login:/i.test(message) || error?.statusCode === 401) return '微信登录未完成，请重试以恢复登录。'
+  if (/timeout|timed out/i.test(message) || error?.statusCode === 504) return '请求超时，请检查网络后重试。'
+  if (/network|offline|connection|request:fail|uploadFile:fail/i.test(message)) return '连接失败，请检查网络后重试。'
+  if (error?.statusCode >= 500) return '服务暂时不可用，请稍后重试。'
+  if (error?.statusCode === 403) return '当前账号无法执行此操作。'
+  if (error?.statusCode === 404) return '这项内容可能已移除，请返回列表查看。'
+  return '操作未能完成，请重试。'
+}
 /** 将微信 success/fail 回调包装成 Promise；options 中的参数原样传给对应接口。 */
 function invoke(name, options = {}) {
   return new Promise((resolve, reject) => wx[name]({ ...options, success: resolve, fail: reject }))

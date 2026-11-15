@@ -19,7 +19,7 @@
 .step-label { padding: 2px 8px; border-radius: var(--control-radius); color: var(--brand); background: var(--brand-soft); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .spell-panel { padding: 12px; border-radius: var(--control-radius); background: var(--brand-soft); text-align: center; }
 .spell { margin-top: 4px; color: var(--ink); font-size: 26px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
-.challenge-section button { width: 100%; }
+.challenge-section > button { width: 100%; }
 .challenge-caption { margin-top: 8px; text-align: center; }
 .mic-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin: 12px 0 8px; }
 .page button.checkin-action { display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--canvas); }
