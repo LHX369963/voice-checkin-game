@@ -4,27 +4,36 @@
 .task-place { margin-bottom: 10px; }
 .published-time { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; font-size: 12px; }
 .participation-note { margin-top: 8px; color: var(--brand); font-size: 14px; }
-.checkin-location { margin: 10px 0; padding: 10px 12px; border-radius: var(--control-radius); background: var(--surface); }
+.checkin-location { padding-top: 10px; border-top: 1px solid var(--line); }
+.location-facts { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 4px; }
+.location-control { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 12px 0; }
+.location-icon { position: relative; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 2px solid #fff; border-radius: 50%; }
+.location-icon::before, .location-icon::after { position: absolute; background: #fff; content: ""; }
+.location-icon::before { top: 50%; left: -6px; width: 6px; height: 2px; transform: translateY(-50%); box-shadow: 24px 0 #fff; }
+.location-icon::after { top: -6px; left: 50%; width: 2px; height: 6px; transform: translateX(-50%); box-shadow: 0 24px #fff; }
+.location-dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
 .location-distance { font-size: 15px; font-weight: 600; }
-.checkin-location .meta + .meta { margin-top: 4px; }
 .recovery-hint { margin-bottom: 10px; }
-.challenge-section { background: var(--brand-soft); }
-.challenge-section .section-heading { margin-bottom: 4px; }
-.spell { margin: 6px 0 12px; color: var(--brand); font-size: 32px; line-height: 1.24; text-align: center; font-weight: 750; overflow-wrap: anywhere; }
+.checkin-step .section-heading { min-height: 44px; margin-bottom: 8px; }
+.step-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.step-label { padding: 2px 8px; border-radius: var(--control-radius); color: var(--brand); background: var(--brand-soft); font-size: 12px; line-height: 20px; white-space: nowrap; }
+.spell-panel { padding: 12px; border-radius: var(--control-radius); background: var(--brand-soft); text-align: center; }
+.spell { margin-top: 4px; color: var(--ink); font-size: 26px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
 .challenge-section button { width: 100%; }
 .challenge-caption { margin-top: 8px; text-align: center; }
-.mic-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin: 12px 0; }
-.challenge-section button.mic-ring { grid-area: 1 / 2; display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; margin: 0; padding: 0; border-radius: 50%; background: #d6ebe0; }
-.challenge-section button.mic-ring[disabled] { background: var(--neutral); }
-.mic-ring[disabled] .mic-disc { background: var(--muted); box-shadow: 0 0 0 6px var(--line); }
-.mic-pressed .mic-disc { opacity: 0.8; }
+.mic-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin: 12px 0 8px; }
+.page button.checkin-action { display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--canvas); }
+.mic-controls .checkin-action { grid-area: 1 / 2; }
+.page button.checkin-action[disabled] { background: var(--neutral); }
+.checkin-action[disabled] .checkin-action-disc { background: var(--muted); }
+.checkin-action-pressed .checkin-action-disc { opacity: 0.8; }
 .mic-hint { margin-bottom: 8px; text-align: center; }
 .mic-choice { padding: 10px 4px; border-radius: var(--control-radius); background: var(--surface); color: var(--muted); text-align: center; font-size: 14px; }
 .mic-choice-cancel { grid-area: 1 / 1; }
 .mic-choice-finish { grid-area: 1 / 3; }
 .mic-choice-selected { color: #fff; background: var(--brand); font-weight: 650; }
 .mic-choice-cancel.mic-choice-selected { background: var(--danger); }
-.mic-disc { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 6px #c5e2d4; }
+.checkin-action-disc { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: var(--brand); }
 .mic-icon { position: relative; width: 24px; height: 22px; margin-top: 5px; border: 2px solid white; border-top: 0; border-radius: 0 0 12px 12px; }
 .mic-capsule { position: absolute; left: 5px; top: -8px; width: 10px; height: 23px; border-radius: 8px; background: white; }
 .mic-icon::before, .mic-icon::after { position: absolute; left: 50%; content: ""; transform: translateX(-50%); background: white; }
@@ -46,7 +55,7 @@
 .recording-live { display: flex; align-items: center; gap: 7px; color: var(--ink); }
 .live-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: #ad413b; }
 .recording-time { margin-left: auto; font-variant-numeric: tabular-nums; }
-.mic-ring-recording .mic-disc { background: #ad413b; }
+.mic-ring-recording .checkin-action-disc { background: #ad413b; }
 .mic-stop-icon { width: 20px; height: 20px; border-radius: 3px; background: #fff; }
 .device-hint { margin-bottom: 8px; text-align: center; }
 .result-section .title { margin-top: 8px; }
@@ -55,7 +64,7 @@
 .decision-actions button { flex: 1; min-width: 96px; }
 .recovery-actions button:first-child { flex: 1; min-width: 148px; }
 .location-address { margin-bottom: 8px; }
-.task-map { height: 132px; }
+.task-map { display: block; width: 100%; height: 132px; }
 .rules-summary { display: flex; gap: 12px; padding: 10px 0; }
 .rules-summary > view { flex: 1; min-width: 0; }
 .rule-value { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
@@ -69,5 +78,5 @@
 .record-name { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 360px) {
   .task-heading .page-title { font-size: 18px; }
-  .spell { font-size: 28px; }
+  .spell { font-size: 23px; }
 }

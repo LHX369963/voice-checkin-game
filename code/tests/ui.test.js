@@ -75,10 +75,14 @@ test('本人和好友打卡记录分别显示单行任务标题与地点', () =>
   }
 })
 
-test('录音前可查看定位条件，录音期间提供明确的取消入口', () => {
+test('地图和定位按钮位于第1步，录音和取消入口位于第2步', () => {
   const markup = fs.readFileSync(path.join(root, 'pages/task/index.wxml'), 'utf8')
-  assert.ok(markup.indexOf('class="checkin-location"') < markup.indexOf('class="spell"'))
-  assert.match(markup, /bindtap="locate"/)
+  const stepOne = markup.indexOf('第 1 步</text><text>定位')
+  const preview = markup.indexOf('class="map map-preview task-map"')
+  const stepTwo = markup.indexOf('第 2 步</text><text>语音打卡')
+  assert.ok(stepOne >= 0 && stepOne < preview && preview < stepTwo)
+  assert.match(markup.slice(preview, stepTwo), /<button class="checkin-action" bindtap="locate"/)
+  assert.ok(markup.indexOf('class="spell"') > stepTwo)
   assert.match(markup, /bindtap="cancelRecording"/)
   assert.equal([...markup.matchAll(/bindtap="action"/g)].length, 1)
   assert.match(markup, /<button id="record-mic"[^>]+bindtap="action"/)
