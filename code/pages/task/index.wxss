@@ -37,6 +37,12 @@
 @keyframes voice-beat { from { transform: scaleY(0.5); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .voice-wave > view { animation: none; } }
 .recording-status { margin: 8px 0; color: var(--brand); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.verification-progress { height: 6px; margin-bottom: 8px; overflow: hidden; border-radius: 6px; background: var(--line); }
+.verification-progress-segment { width: 33.333%; height: 100%; border-radius: inherit; background: var(--brand); animation: verification-progress 1.4s linear infinite; }
+@keyframes verification-progress { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) {
+  .verification-progress-segment { animation: none; transform: translateX(100%); }
+}
 .recording-live { display: flex; align-items: center; gap: 7px; color: var(--ink); }
 .live-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: #ad413b; }
 .recording-time { margin-left: auto; font-variant-numeric: tabular-nums; }

@@ -10,7 +10,7 @@
       <view class="participation-note" wx:if="{{task.participationText}}" aria-role="status">{{task.participationText}}</view>
     </view>
     <view class="section invitation" wx:if="{{task.assignment_state === 'pending' && task.status === 'open'}}"><view class="section-heading"><view class="title">好友邀请你挑战</view><text class="badge pending">待接受</text></view><view class="decision-actions"><button data-decision="rejected" bindtap="decideAssignment" disabled="{{managing}}">拒绝</button><button class="button-primary" type="primary" data-decision="accepted" bindtap="decideAssignment" disabled="{{managing}}">接受任务</button></view></view>
-    <view class="section pending-upload" wx:if="{{pendingUpload}}"><view class="title">上次提交结果待确认</view><view class="meta recovery-hint">已成功的打卡会直接恢复结果，查询后可继续提交原录音</view><view class="recovery-actions"><button class="button-soft" bindtap="retryPending" loading="{{phase === 'submitting'}}" disabled="{{phase === 'submitting'}}">查询打卡结果</button><button class="button-link" size="mini" bindtap="discardPending" disabled="{{phase === 'submitting'}}">放弃重试</button></view></view>
+    <view class="section pending-upload" wx:if="{{pendingUpload && (phase !== 'submitting' || !task.canChallenge)}}"><view class="title">上次提交结果待确认</view><view class="meta recovery-hint">已成功的打卡会直接恢复结果，查询后可继续提交原录音</view><view class="recovery-actions"><button class="button-soft" bindtap="retryPending" loading="{{phase === 'submitting'}}" disabled="{{phase === 'submitting'}}">查询打卡结果</button><button class="button-link" size="mini" bindtap="discardPending" disabled="{{phase === 'submitting'}}">放弃重试</button></view></view>
     <view class="section challenge-section" wx:if="{{task.canChallenge}}">
       <view class="section-heading"><view class="title">打卡咒语</view><text class="badge active" wx:if="{{task.myCompleted}}">已成功 {{task.my_checkin_count}} 次</text></view>
       <view class="checkin-location">
@@ -40,6 +40,9 @@
       </view>
       <view wx:if="{{phase === 'recording'}}" class="recording-status recording-live" aria-role="status"><view class="live-dot" />{{statusText}}<text class="recording-time">{{recordingTime}}</text></view>
       <view wx:elif="{{statusText}}" class="recording-status" aria-role="status">{{statusText}}</view>
+      <view wx:if="{{phase === 'submitting'}}" class="verification-progress" aria-hidden="true">
+        <view class="verification-progress-segment" />
+      </view>
       <view class="meta device-hint" wx:if="{{isDevtools}}">语音打卡请在手机上测试</view>
       <button wx:if="{{phase === 'recording' && !holdRecording}}" class="button-link cancel-recording" bindtap="cancelRecording" loading="{{cancelling}}" disabled="{{cancelling}}">取消录音</button>
       <view class="meta challenge-caption">{{task.allow_repeat ? '可重复成功 · 每次独立记录' : '每人成功一次'}}</view>

@@ -55,7 +55,8 @@ Page({
     this.clearTimer()
     this._discard = true
     if (this.requestRecordingStop()) {
-      this.setData({ phase: this.data.task && !this.data.task.canChallenge ? 'completed' : 'idle', seconds: 0 })
+      this.setData({ phase: this.data.task && !this.data.task.canChallenge ? 'completed' : 'idle', seconds: 0,
+        ...(this.data.phase === 'submitting' ? { statusText: '' } : {}) })
     }
   },
   onUnload() { this.onHide(); this._destroyed = true },
@@ -382,7 +383,7 @@ Page({
       if (location.error) throw location.error
       const position = location.position
       this.checkPosition(position)
-      this.setData({ statusText: '正在识别咒语' })
+      this.setData({ statusText: '正在上传录音并验证咒语' })
       // 上传音频和位置证据，成功名额与个人重复校验由服务器事务决定。
       const pending = { taskId: this._taskId, filePath: result.tempFilePath, position, version: this._recordingVersion, requestId: this._requestId }
       api.saveCheckin(pending)
@@ -424,6 +425,7 @@ Page({
         if (!current()) return
         try { await statRecording(pending.filePath) } catch (error) { throw new Error('原录音已失效，稍后查询结果或放弃重试') }
         if (!current()) return
+        this.setData({ statusText: '正在上传录音并验证咒语' })
         result = await api.upload(pending.taskId, pending.filePath, pending.position, pending.version, pending.requestId)
       }
       api.clearCheckin(pending.requestId)
