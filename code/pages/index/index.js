@@ -25,7 +25,6 @@ Page({
   onUnload() { this.onHide() },
   // 位置与任务互不等待；任一结果返回后都可基于已知数据更新画面。
   refresh() { return Promise.all([this.loadTasks(), this.locate()]) },
-  onPullDownRefresh() { return this.refresh().finally(() => wx.stopPullDownRefresh()) },
   async loadTasks() {
     const request = ++this._load
     this.setData({ loading: true, error: '' })

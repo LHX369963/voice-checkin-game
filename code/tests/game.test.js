@@ -1446,7 +1446,7 @@ test('首页推荐最近的待打卡任务，距离更近的已结束任务不�
   assert.equal(page.data.recommended, false)
 })
 
-test('首页下拉同步更新定位、推荐任务与距离，返回首页重新定位', async t => {
+test('首页手动刷新更新任务并保留地图中心，重新定位恢复就近推荐', async t => {
   let latitude = 0
   const tasks = [
     { id: 2, latitude: 1, longitude: 0, status: 'open', place_name: '北侧' },
@@ -1459,11 +1459,17 @@ test('首页下拉同步更新定位、推荐任务与距离，返回首页重�
   await page.onShow()
   assert.equal(page.data.selected.id, 1)
   latitude = 1
-  await page.onPullDownRefresh()
+  const previousTaskRequests = calls.filter(call => call.name === 'request' && call.options.url.endsWith('/tasks')).length
+  await page.loadTasks()
+  assert.equal(calls.filter(call => call.name === 'request' && call.options.url.endsWith('/tasks')).length, previousTaskRequests + 1)
+  assert.equal(calls.filter(call => call.name === 'getLocation').length, 1)
+  assert.equal(calls.filter(call => call.name === 'moveToLocation').length, 1)
+  assert.equal(page.data.selected.id, 1)
+  assert.equal(page.data.latitude, 0)
+  await page.locate()
   assert.equal(page.data.selected.id, 2)
   assert.equal(page.data.latitude, 1)
   assert.equal(page.data.selected.distanceText, '0 米')
-  assert.equal(calls.at(-1).name, 'stopPullDownRefresh')
   page.onHide()
   latitude = 0
   await page.onShow()
@@ -1471,14 +1477,14 @@ test('首页下拉同步更新定位、推荐任务与距离，返回首页重�
   assert.equal(calls.filter(call => call.name === 'getLocation').length, 3)
 })
 
-test('定位未返回时再次下拉，以新请求结果更新并等待新定位结束', async t => {
+test('定位未返回时重新显示首页或下拉任务页，采用最新定位结果', async t => {
   for (const name of ['index', 'tasks']) {
     const pending = []
     const { loadPage, calls } = fixture(t, { wx: { getLocation: options => pending.push(options) } })
     const page = loadPage(name)
     const first = page.locate()
     await new Promise(resolve => setImmediate(resolve))
-    const refresh = page.onPullDownRefresh()
+    const refresh = name === 'index' ? page.onShow() : page.onPullDownRefresh()
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(pending.length, 2)
     pending[0].success({ latitude: 1, longitude: 0, accuracy: 5 })
@@ -1489,7 +1495,7 @@ test('定位未返回时再次下拉，以新请求结果更新并等待新定�
     await refresh
     assert.equal(page.data.locating, false)
     assert.equal(page.data.tasks[0].distanceText, '0 米')
-    assert.equal(calls.at(-1).name, 'stopPullDownRefresh')
+    assert.equal(calls.some(call => call.name === 'stopPullDownRefresh'), name === 'tasks')
   }
 })
 
@@ -1677,17 +1683,19 @@ test('提交期间刷新详情不能重新开启打卡入口', async t => {
   assert.equal(page.data.error, '请稍后重试')
 })
 
-test('首页定位入口使用地图右下角的原生按钮', () => {
+test('首页关闭下拉刷新，地图右下角的刷新按钮在定位按钮上方', () => {
   const markup = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
   const style = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
-  assert.match(markup, /<view class="map-container">/)
-  assert.match(markup, /<button class="locate-button"[^>]*bindtap="locate"/)
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../pages/index/index.json'), 'utf8'))
+  const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../app.json'), 'utf8'))
+  assert.equal(config.enablePullDownRefresh ?? app.window.enablePullDownRefresh ?? false, false)
+  assert.match(markup, /<view class="map-controls">\s*<button[^>]*bindtap="loadTasks"[^>]*>[\s\S]*?<\/button>\s*<button[^>]*bindtap="locate"/)
   assert.match(markup, /aria-label="\{\{locating \? '正在定位' : '回到当前位置'\}\}"/)
   assert.equal((markup.match(/bindtap="locate"/g) || []).length, 1)
-  assert.ok(markup.indexOf('class="locate-button"') > markup.indexOf('class="map-container"'))
-  assert.ok(markup.indexOf('class="locate-button"') < markup.indexOf('class="map-sheet"'))
-  assert.match(style, /\.locate-button\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
-  assert.match(style, /\.locate-button\s*\{[^}]*position: absolute;[^}]*right:[^;]+;[^}]*bottom:/)
+  assert.ok(markup.indexOf('class="map-controls"') > markup.indexOf('class="map-container"'))
+  assert.ok(markup.indexOf('class="map-controls"') < markup.indexOf('class="map-sheet"'))
+  assert.match(style, /\.map-controls button\[size="mini"\]\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
+  assert.match(style, /\.map-controls\s*\{[^}]*position: absolute;[^}]*right:[^;]+;[^}]*bottom:/)
   assert.match(markup, /locate-crosshair-horizontal/)
   assert.match(markup, /locate-crosshair-vertical/)
 })
