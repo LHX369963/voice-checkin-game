@@ -552,7 +552,7 @@ test('原生页面路由、tabBar与基础验证设置入口完整', t => {
     assert.ok(fs.existsSync(path.join(__dirname, '..', route + '.js')))
     const markup = fs.readFileSync(path.join(__dirname, '..', route + '.wxml'), 'utf8')
     assert.doesNotMatch(markup, /<(web-view|canvas)\b/)
-    if (route !== 'pages/recipients/index') assert.doesNotMatch(markup, /<checkbox\b/)
+    if (!['pages/recipients/index', 'pages/index/index'].includes(route)) assert.doesNotMatch(markup, /<checkbox\b/)
   }
   const { loadPage, calls } = fixture(t)
   loadPage('settings').openInfrastructure()
@@ -1694,10 +1694,32 @@ test('首页关闭下拉刷新，地图右下角的刷新按钮在定位按钮�
   assert.equal((markup.match(/bindtap="locate"/g) || []).length, 1)
   assert.ok(markup.indexOf('class="map-controls"') > markup.indexOf('class="map-container"'))
   assert.ok(markup.indexOf('class="map-controls"') < markup.indexOf('class="map-sheet"'))
-  assert.match(style, /\.map-controls button\[size="mini"\]\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
+  assert.match(style, /\.map-tool-button\[size="mini"\]\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
   assert.match(style, /\.map-controls\s*\{[^}]*position: absolute;[^}]*right:[^;]+;[^}]*bottom:/)
   assert.match(markup, /locate-crosshair-horizontal/)
   assert.match(markup, /locate-crosshair-vertical/)
+})
+
+test('地图按标签显示可打卡标点，筛选时保留附近任务', async t => {
+  const { loadPage, calls } = fixture(t, { tasks: [
+    { id: 1, latitude: 0, status: 'open', can_checkin: true },
+    { id: 2, latitude: 0, status: 'open', can_checkin: false },
+    { id: 3, latitude: 2, status: 'completed' },
+    { id: 4, latitude: 3, status: 'expired' }
+  ] })
+  const page = loadPage('index')
+  await page.loadTasks()
+  const visibleIds = () => Array.from(page.data.markers, marker => marker.id).sort()
+  assert.deepEqual(visibleIds(), [1])
+  page.changeMarkerFilters({ detail: { value: ['checkable', 'open', 'completed'] } })
+  assert.deepEqual(visibleIds(), [1, 2, 3])
+  page.changeMarkerFilters({ detail: { value: ['expired'] } })
+  assert.deepEqual(visibleIds(), [4])
+  assert.equal(page.data.selected.id, 4)
+  page.changeMarkerFilters({ detail: { value: [] } })
+  assert.deepEqual(visibleIds(), [])
+  assert.equal(page.data.tasks.length, 4)
+  assert.equal(calls.some(call => call.name === 'getLocation' || call.name === 'moveToLocation'), false)
 })
 
 test('地图任务卡片标题单行省略，整卡可打开详情并使用地点副标题', () => {
@@ -2096,6 +2118,8 @@ for (const pageName of ['index', 'tasks']) {
     if (pageName === 'index') {
       assert.equal(page.data.selected.id, 2)
       assert.equal(page.data.recommended, true)
+      assert.equal(page.data.markers.some(marker => marker.id === 1), false)
+      page.changeMarkerFilters({ detail: { value: ['checkable', 'expired'] } })
       assert.match(page.data.markers.find(marker => marker.id === 1).callout.content, /已截止/)
     } else {
       assert.deepEqual(Array.from(page.data.tasks, task => task.id), [2, 1, 3])

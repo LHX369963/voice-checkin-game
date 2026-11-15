@@ -8,7 +8,13 @@ const { sortTasksByDistance } = require('../../utils/location')
 Page({
   // data 是可渲染状态；_position、_selectedId、请求代次等内部状态放在页面实例上。
   data: { loading: true, error: '', permissionScope: '', locationError: '', tasks: [], markers: [], selected: null, recommended: false,
-    latitude: 0, longitude: 0, hasCenter: false, hasLocation: false, locating: false, nearbyExpanded: false },
+    latitude: 0, longitude: 0, hasCenter: false, hasLocation: false, locating: false, nearbyExpanded: false,
+    markerFiltersOpen: false, markerFilters: [
+      { value: 'checkable', label: '可打卡', checked: true },
+      { value: 'open', label: '进行中', checked: false },
+      { value: 'completed', label: '已结束', checked: false },
+      { value: 'expired', label: '已截止', checked: false }
+    ] },
   // 任务刷新和定位各用一个计数器，较早返回的请求不能覆盖新结果。
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
@@ -41,29 +47,41 @@ Page({
       if (this._visible && request === this._load) this.setData({ loading: false })
     }
   },
+  toggleMarkerFilters() {
+    this.setData({ markerFiltersOpen: !this.data.markerFiltersOpen })
+  },
+  changeMarkerFilters(event) {
+    const selected = new Set(event.detail.value)
+    this.setData({ markerFilters: this.data.markerFilters.map(filter => ({ ...filter, checked: selected.has(filter.value) })) })
+    this.applyTasks()
+  },
   applyTasks() {
     const tasks = sortTasksByDistance((this._tasks || []).map(presentation.taskView), this._position)
-    const nearest = tasks.find(task => task.canChallenge) || null
-    // 手选优先，其后为最近待打卡任务，最后允许查看已结束任务或空列表。
-    const selected = tasks.find(task => task.id === this._selectedId) || nearest || tasks[0] || null
-    this.setData({ tasks, selected, recommended: !!(this._position && selected && nearest && selected.id === nearest.id),
-      // 选中的原生图钉放大并显示任务标题，与任务卡片对应。
-      markers: tasks.map(task => {
-        const isSelected = task.id === selected.id
-        return {
-          id: task.id, latitude: task.latitude, longitude: task.longitude,
-          width: isSelected ? 34 : 30, height: isSelected ? 51 : 45,
-          zIndex: isSelected ? 2 : 1,
-          callout: { content: task.title + ' · ' + task.statusText, display: isSelected ? 'ALWAYS' : 'BYCLICK',
-            color: '#172b24', bgColor: '#ffffff', padding: 8, borderRadius: 8 }
-        }
-      }) })
+    const filters = new Set(this.data.markerFilters.filter(filter => filter.checked).map(filter => filter.value))
+    const visibleTasks = tasks.filter(task => filters.has(task.status) || (filters.has('checkable') && task.canChallenge))
+    const selectable = visibleTasks.length ? visibleTasks : tasks
+    const nearest = selectable.find(task => task.canChallenge) || null
+    const selected = selectable.find(task => task.id === this._selectedId) || nearest || selectable[0] || null
+    const markers = visibleTasks.map(task => {
+      const isSelected = task.id === selected.id
+      return {
+        id: task.id, latitude: task.latitude, longitude: task.longitude,
+        width: isSelected ? 34 : 30, height: isSelected ? 51 : 45,
+        zIndex: isSelected ? 2 : 1,
+        callout: { content: task.title + ' · ' + task.statusText, display: isSelected ? 'ALWAYS' : 'BYCLICK',
+          color: '#172b24', bgColor: '#ffffff', padding: 8, borderRadius: 8 }
+      }
+    })
+    this.setData({ tasks, markers, selected,
+      recommended: !!(this._position && selected && nearest && selected.id === nearest.id) })
     if (selected && !this.data.hasCenter) this.setData({ latitude: selected.latitude,
       longitude: selected.longitude, hasCenter: true })
   },
   selectTask(event) {
-    const selected = this.data.tasks.find(task => task.id === Number(event.detail.markerId))
-    if (selected) { this._selectedId = selected.id; this.applyTasks() }
+    const id = Number(event.detail.markerId)
+    if (!this.data.markers.some(marker => marker.id === id)) return
+    this._selectedId = id
+    this.applyTasks()
   },
   async locate() {
     const request = ++this._locate
