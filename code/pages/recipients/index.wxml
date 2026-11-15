@@ -2,10 +2,16 @@
 <view class="page recipients-page">
   <view class="page-intro"><view class="page-title">选择接收好友</view><view class="hint">已选 {{selectedCount}} 人</view></view>
   <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在读取好友</view>
-  <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}<button size="mini" bindtap="loadFriends" disabled="{{loading}}">重试</button></view>
+  <view class="error" wx:if="{{error}}" aria-role="alert">
+    <view class="error-title">未能加载好友</view>
+    <view class="error-detail">{{error}}</view>
+    <view class="error-actions">
+      <button class="button-soft" size="mini" bindtap="loadFriends" disabled="{{loading}}">重新加载好友</button>
+    </view>
+  </view>
   <checkbox-group class="section recipient-list" bindchange="onSelection" wx:if="{{friends.length}}">
     <label class="recipient-row {{item.checked ? 'recipient-selected' : ''}}" wx:for="{{friends}}" wx:key="id"><checkbox value="{{item.id}}" checked="{{item.checked}}" color="#096448" disabled="{{loading}}" /><text>{{item.nickname}}</text><text wx:if="{{item.checked}}" class="selected-label">已选</text></label>
   </checkbox-group>
-  <view class="empty" wx:if="{{!loading && !error && !friends.length}}"><view class="title">还没有可选好友</view><view class="meta">好友申请通过后即可选择</view></view>
+  <view class="empty" wx:if="{{!loading && !error && !friends.length}}"><view class="title">还没有可选好友</view><view class="meta">好友申请通过后即可选择</view><button class="button-soft" size="mini" bindtap="openFriends">去添加好友</button></view>
   <view class="recipient-confirm"><button class="button-primary" type="primary" bindtap="confirm" disabled="{{loading || error}}">确定 · {{selectedCount}} 人</button></view>
 </view>

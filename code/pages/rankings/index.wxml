@@ -2,7 +2,14 @@
 <view class="page rankings-page">
   <view class="tabs metric-tabs"><button class="tab {{metric === 'completed_tasks' ? 'selected' : ''}}" data-metric="completed_tasks" bindtap="setMetric">完成任务</button><button class="tab {{metric === 'checkins' ? 'selected' : ''}}" data-metric="checkins" bindtap="setMetric">累计打卡</button></view>
   <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在读取排行</view>
-  <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}<button size="mini" bindtap="loadRankings" disabled="{{loading}}">重试</button></view>
+  <view class="error" wx:if="{{error}}" aria-role="alert">
+    <view class="error-title">未能加载打卡排行</view>
+    <view class="error-detail">{{error}}</view>
+    <view class="error-actions">
+      <button class="button-soft" size="mini" bindtap="openTasks" wx:if="{{rankingsUnavailable}}">查看任务</button>
+      <button class="button-soft" size="mini" bindtap="loadRankings" wx:else disabled="{{loading}}">重新加载排行</button>
+    </view>
+  </view>
   <view class="section my-rank" wx:if="{{!error && !loading}}"><view><view class="meta">我的排名</view><view class="rank-value {{myRank ? '' : 'unranked'}}">{{myRank ? myRank.rank : '暂未上榜'}}</view></view><view class="my-count"><view class="meta">{{metricText}}</view><view class="rank-value">{{myRank ? myRank.score : 0}}</view></view></view>
   <view class="section ranking-list" wx:if="{{players.length && !loading && !error}}">
     <view class="ranking-row ranking-header"><view class="rank-player" wx:if="{{!loading && !error}}">{{totalCount}} 人上榜</view><view class="rank-count">{{metricText}}</view></view>

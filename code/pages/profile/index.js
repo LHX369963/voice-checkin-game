@@ -4,20 +4,21 @@ const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
 Page({
-  data: { loading: false, saving: false, avatarSaving: false, avatarSrc: '', error: '', player: null, nickname: '', records: [], hasMore: false, editingNickname: false },
+  data: { loading: false, saving: false, avatarSaving: false, avatarSrc: '', error: '', errorArea: '', player: null, nickname: '', records: [], hasMore: false, editingNickname: false },
   onLoad() { this._visible = true; this._destroyed = false; this._load = 0 },
   onShow() { theme.applyTheme(this); this._visible = true; this.loadProfile() },
   onHide() { this._visible = false; this._load += 1 },
   onUnload() { this._destroyed = true; this.onHide() },
   onPullDownRefresh() { return this.loadProfile().finally(() => wx.stopPullDownRefresh()) },
-  onReachBottom() { if (this.data.hasMore && !this.data.loading) return this.loadProfile(true) },
+  onReachBottom() { if (this.data.hasMore && !this.data.loading && this.data.errorArea !== 'records') return this.loadProfile(true) },
+  loadMoreRecords() { return this.loadProfile(true) },
   async loadProfile(append = false) {
     append = append === true
     // 写入过程中暂停资料刷新，避免旧响应把刚保存的头像或昵称覆盖掉。
     if (this.data.saving || this.data.avatarSaving || this._destroyed) return
     if (append && (this.data.loading || !this._cursor)) return
     const request = ++this._load
-    this.setData({ loading: true, error: '' })
+    this.setData({ loading: true, error: '', errorArea: '' })
     try {
       await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
@@ -29,17 +30,18 @@ Page({
         avatarSrc: presentation.avatarUrl(player.avatar_url),
         records: append ? this.data.records.concat(records) : records, hasMore: !!player.next_cursor })
     } catch (error) {
-      if (this._visible && request === this._load) this.setData({ error: api.errorText(error),
+      if (this._visible && request === this._load) this.setData({ error: api.errorText(error), errorArea: append && error.statusCode !== 401 ? 'records' : '',
         ...(error.statusCode === 401 ? { player: null, records: [], hasMore: false } : {}) })
     } finally {
       if (this._visible && request === this._load) this.setData({ loading: false })
     }
   },
-  onNicknameInput(event) { this.setData({ nickname: event.detail.value }) },
+  onNicknameInput(event) { this.setData({ nickname: event.detail.value, ...(this.data.errorArea === 'nickname' ? { error: '' } : {}) }) },
   async editNickname() {
     if (this.data.saving || this.data.loading || this.data.avatarSaving || !this.data.player) return
     if (this.hasNicknameChanges() && !await this.confirmNicknameDiscard()) return
-    this.setData({ editingNickname: !this.data.editingNickname, nickname: this.data.player.nickname })
+    this.setData({ editingNickname: !this.data.editingNickname, nickname: this.data.player.nickname,
+      ...(this.data.errorArea === 'nickname' ? { error: '' } : {}) })
   },
   hasNicknameChanges() {
     return !!(this.data.editingNickname && this.data.player && this.data.nickname.trim() !== this.data.player.nickname)
@@ -52,7 +54,7 @@ Page({
         confirmText: '放弃修改', cancelText: '继续编辑' })
       return confirm && this._visible && !this._destroyed && !!this.data.player
     } catch (error) {
-      if (!this._destroyed) this.setData({ error: api.errorText(error) })
+      if (!this._destroyed) this.setData({ error: api.errorText(error), errorArea: 'nickname' })
       return false
     } finally { this._confirmingLeave = false }
   },
@@ -81,7 +83,7 @@ Page({
         if (this._visible) wx.showToast({ title: '头像已保存', icon: 'success' })
       }
     } catch (error) {
-      if (!this._destroyed) this.setData({ error: api.errorText(error) })
+      if (!this._destroyed) this.setData({ error: api.errorText(error), errorArea: 'avatar' })
     } finally {
       if (!this._destroyed) this.setData({ avatarSaving: false })
     }
@@ -90,7 +92,7 @@ Page({
     // 昵称与头像共用写入互斥条件，避免重复按钮操作和资料刷新争抢同一界面状态。
     const nickname = this.data.nickname.trim()
     if (this.data.saving || this.data.avatarSaving || this.data.loading || this._destroyed) return
-    if (!nickname) { this.setData({ error: '请输入昵称' }); return }
+    if (!nickname) { this.setData({ error: '请输入昵称', errorArea: 'nickname' }); return }
     this._load += 1
     this.setData({ saving: true, error: '' })
     try {
@@ -102,7 +104,7 @@ Page({
         if (this._visible) wx.showToast({ title: '昵称已保存', icon: 'success' })
       }
     } catch (error) {
-      if (!this._destroyed) this.setData({ error: api.errorText(error) })
+      if (!this._destroyed) this.setData({ error: api.errorText(error), errorArea: 'nickname' })
     } finally {
       if (!this._destroyed) this.setData({ saving: false })
     }

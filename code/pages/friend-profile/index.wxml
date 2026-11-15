@@ -2,10 +2,24 @@
 <view class="page friend-profile-page">
   <view class="page-intro"><view class="page-title">好友主页</view></view>
   <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在读取好友主页</view>
-  <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}<button size="mini" bindtap="loadProfile" disabled="{{loading}}">重新加载</button></view>
+  <view class="error" wx:if="{{error && !recordsFailed}}" aria-role="alert">
+    <view class="error-title">未能打开好友主页</view>
+    <view class="error-detail">{{error}}</view>
+    <view class="error-actions">
+      <button class="button-soft" size="mini" bindtap="returnToFriends" wx:if="{{profileUnavailable}}">返回好友列表</button>
+      <button class="button-soft" size="mini" bindtap="loadProfile" wx:else disabled="{{loading}}">重新加载</button>
+    </view>
+  </view>
   <view class="section" wx:if="{{profile}}"><view class="profile-heading"><image wx:if="{{profile.avatarSrc}}" class="avatar" src="{{profile.avatarSrc}}" mode="aspectFill" aria-label="好友头像" /><view wx:else class="avatar publisher-placeholder">BIT</view><view class="profile-name"><view class="title">{{profile.nickname}}</view></view></view><view class="profile-counts"><view><view class="count-value">{{profile.completed_task_count}}</view><view class="meta">完成任务数</view></view><view><view class="count-value">{{profile.checkin_count}}</view><view class="meta">累计打卡次数</view></view></view></view>
   <view class="section" wx:if="{{profile}}"><view class="section-heading"><view class="title">成功打卡记录</view><text class="meta">可见 {{profile.visible_record_count}} 条</text></view>
-    <view class="empty" wx:if="{{!records.length && !loading}}"><view class="title">暂无可见记录</view></view>
+    <view class="error" wx:if="{{error && recordsFailed}}" aria-role="alert">
+      <view class="error-title">未能加载更多打卡记录</view>
+      <view class="error-detail">{{error}}</view>
+      <view class="error-actions">
+        <button class="button-soft" size="mini" bindtap="loadMoreRecords" disabled="{{loading}}">重试加载记录</button>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{!records.length && !loading && !error}}"><view class="title">暂无可见记录</view></view>
     <view class="record history-link" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask" hover-class="history-pressed" aria-role="button"><view class="history-main"><view class="history-heading"><view class="history-title">{{item.title}}</view><text class="badge active">第 {{item.ordinal}} 次</text></view><view class="meta history-place">{{item.place_name}}</view><view class="meta history-spell">{{item.spell}}</view><view class="meta">{{item.timeText}}<text wx:if="{{item.deleted_at}}"> · 任务已删除</text></view></view><text class="chevron">›</text></view>
     <view class="list-footer" wx:if="{{records.length}}">{{loading ? '正在加载记录' : hasMore ? '还有更多记录' : '已显示全部记录'}}</view>
   </view>

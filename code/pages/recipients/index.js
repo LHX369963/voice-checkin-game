@@ -34,6 +34,7 @@ Page({
     this.setData({ friends: this.data.friends.map(friend => ({ ...friend, checked: this._selected.has(friend.id) })),
       selectedCount: this.data.friends.filter(friend => this._selected.has(friend.id)).length })
   },
+  openFriends() { wx.navigateTo({ url: '/pages/friends/index' }) },
   onSelection(event) { this._selected = new Set(event.detail.value.map(Number)); this.applySelection() },
   confirm() {
     if (this.data.loading || this.data.error) return

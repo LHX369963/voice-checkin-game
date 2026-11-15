@@ -14,7 +14,15 @@
     <view class="permission-row"><text class="meta">位置权限</text><text>{{locationPermission}}</text></view>
     <button class="button-soft block-button" bindtap="locate" loading="{{locating}}" disabled="{{locating || choosing}}">获取位置并检查范围</button>
     <view class="detail measurement" wx:if="{{hasLocation}}"><view class="meta">GCJ-02 · {{locationCoordinates}}</view><view>水平精度：{{accuracyText}}</view><view wx:if="{{distanceText}}">距目标：{{distanceText}}</view><view wx:if="{{toleranceText}}">允许距离：{{toleranceText}}</view></view>
-    <view class="status" aria-role="status">{{locationStatus}}</view><view class="error" wx:if="{{locationError}}" aria-role="alert">{{locationError}}</view>
+    <view class="status" aria-role="status">{{locationStatus}}</view>
+    <view class="error" wx:if="{{locationError}}" aria-role="alert">
+      <view class="error-title">定位或选点未完成</view>
+      <view class="error-detail">可重新定位或选择地点。如果授权已关闭，请先开启位置权限。</view>
+      <view class="error-diagnostic">{{locationError}}</view>
+      <view class="error-actions">
+        <button class="button-soft" size="mini" bindtap="openSettings" >权限设置</button>
+      </view>
+    </view>
     <view class="meta">判定条件：距离 ≤ 报告精度 + 10 米。精度越差，允许范围越大；通过此项无法证明实际到达或打卡成功。</view>
   </view>
   <view class="section">
@@ -22,10 +30,23 @@
     <view class="permission-row"><text class="meta">麦克风权限</text><text>{{recordPermission}}</text></view>
     <view class="field-label">测试咒语</view><input class="input phrase" maxlength="20" value="{{phrase}}" bindinput="onPhraseInput" disabled="{{aiBusy}}" placeholder="20 字以内" placeholder-class="input-placeholder" aria-label="测试咒语" />
     <view class="actions"><button class="button-primary action-button" type="primary" bindtap="startRecording" disabled="{{recordState !== 'idle' || aiBusy}}" loading="{{recordState === 'authorizing' || recordState === 'starting'}}">开始录音</button><button class="action-button" bindtap="stopRecording" disabled="{{recordState !== 'recording'}}" loading="{{recordState === 'stopping' || recordState === 'checking'}}">结束录音</button></view>
-    <view class="status" aria-role="status">{{recordStatus}}<text wx:if="{{recordState === 'recording'}}"> · {{recordSeconds}} 秒</text></view><view class="error" wx:if="{{recordError}}" aria-role="alert">{{recordError}}</view>
+    <view class="status" aria-role="status">{{recordStatus}}<text wx:if="{{recordState === 'recording'}}"> · {{recordSeconds}} 秒</text></view>
+    <view class="error" wx:if="{{recordError}}" aria-role="alert">
+      <view class="error-title">录音未完成</view>
+      <view class="error-detail">请检查麦克风是否可用。录音仍在进行时，可以再次点停止。</view>
+      <view class="error-diagnostic">{{recordError}}</view>
+      <view class="error-actions">
+        <button class="button-soft" size="mini" bindtap="openSettings" >权限设置</button>
+      </view>
+    </view>
     <view class="detail" wx:if="{{hasRecording}}">{{recordingInfo}}</view><view class="meta">文件检查：{{fileStatus}}</view>
     <view class="actions"><button class="action-button" bindtap="playRecording" disabled="{{!hasRecording || recordState !== 'idle' || playState !== 'idle'}}">回放录音</button><button class="action-button" bindtap="stopPlayback" disabled="{{playState === 'idle'}}">停止回放</button></view>
-    <view class="status" aria-role="status">{{playStatus}}</view><view class="meta">{{audioStatus}} · {{playSeconds}} 秒</view><view class="error" wx:if="{{playError}}" aria-role="alert">{{playError}}</view>
+    <view class="status" aria-role="status">{{playStatus}}</view><view class="meta">{{audioStatus}} · {{playSeconds}} 秒</view>
+    <view class="error" wx:if="{{playError}}" aria-role="alert">
+      <view class="error-title">未能回放录音</view>
+      <view class="error-detail">可以先重新播放，或录制新的音频再试。</view>
+      <view class="error-diagnostic">{{playError}}</view>
+    </view>
     <view class="meta recording-note">录音最长 60 秒；离开页面或录音中断会丢弃本次录音。地点保存在本机，录音为临时文件。</view>
     <view class="meta" wx:if="{{!isDevtools}}">回放使用扬声器并忽略 iPhone 静音开关；听不到声音时需检查媒体音量及蓝牙输出。</view>
   </view>
@@ -39,7 +60,12 @@
     <view class="detail transcript-result" wx:if="{{rawTranscript}}"><view class="meta">STT 原始转写</view><view>{{rawTranscript}}</view></view>
     <view class="field-label">待核对文本</view><textarea class="input phrase transcript-input" value="{{transcriptText}}" bindinput="onTranscriptInput" disabled="{{aiBusy}}" maxlength="500" auto-height placeholder="待核对文本" placeholder-class="input-placeholder" aria-label="待核对文本" />
     <view class="meta">核对会发送此文本及目标咒语，原始转写保持不变。</view><button class="block-button" bindtap="judgeTranscript" disabled="{{aiBusy || recordState !== 'idle' || !transcriptText || !phrase}}">核对文本</button>
-    <view class="status" wx:if="{{aiStatus}}" aria-role="status">{{aiStatus}}</view><view class="error" wx:if="{{aiError}}" aria-role="alert">{{aiError}}</view>
+    <view class="status" wx:if="{{aiStatus}}" aria-role="status">{{aiStatus}}</view>
+    <view class="error" wx:if="{{aiError}}" aria-role="alert">
+      <view class="error-title">语音服务验证未完成</view>
+      <view class="error-detail">请核对服务地址、网络和待验证录音，再重试对应操作。</view>
+      <view class="error-diagnostic">{{aiError}}</view>
+    </view>
     <view class="detail judge-result" wx:if="{{judgeResult}}"><view class="section-heading"><view class="title">核对结果</view><text class="badge {{judgeResult.match ? 'active' : 'pending'}}">{{judgeResult.match ? '匹配' : '不匹配'}}</text></view><view class="meta">来源：{{judgeResult.sourceLabel}}</view><view>服务自报分数：{{judgeResult.scoreText}}</view><view class="meta">分数不代表准确率</view><view class="judge-reason">{{judgeResult.reason}}</view><view class="meta" wx:if="{{judgeResult.phoneticSpell}}">发音：{{judgeResult.phoneticSpell}} / {{judgeResult.phoneticTranscript}}</view></view>
     <view class="notice">模型可能误判，无法恢复缺失的录音信息。本页验证结果不会生成游戏打卡记录。</view>
   </view>

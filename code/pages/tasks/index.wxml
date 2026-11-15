@@ -14,9 +14,22 @@
   </view>
   <view class="setting-row" wx:if="{{mode === 'mine'}}"><text class="meta">显示已删除任务</text><switch color="#096448" checked="{{showDeleted}}" bindchange="toggleDeleted" aria-label="显示已删除任务" /></view>
   <view class="meta sort-caption" wx:if="{{sortIndex === 0}}">{{hasLocation ? '进行中按距离 · 已结束按结束时间' : '进行中优先 · 定位后按距离排序'}}</view>
-  <view class="error" wx:if="{{locationError}}" aria-role="alert">{{locationError}}<button wx:if="{{permissionScope}}" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
+    <view class="error" wx:if="{{locationError}}" aria-role="alert">
+      <view class="error-title">{{permissionScope ? '位置权限未开启' : '未能获取当前位置'}}</view>
+      <view class="error-detail">{{locationError}}</view>
+      <view class="error-actions">
+        <button wx:if="{{permissionScope}}" class="button-soft" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button>
+        <button class="button-soft" size="mini" bindtap="locate" wx:else disabled="{{locating}}">重新定位</button>
+      </view>
+    </view>
   <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载任务</view>
-  <view class="error" wx:if="{{error}}" aria-role="alert">{{error}}<button size="mini" bindtap="loadTasks">重试</button></view>
+    <view class="error" wx:if="{{error}}" aria-role="alert">
+      <view class="error-title">未能加载任务</view>
+      <view class="error-detail">{{error}}</view>
+      <view class="error-actions">
+        <button class="button-soft" size="mini" bindtap="loadTasks" disabled="{{loading}}">重新加载任务</button>
+      </view>
+    </view>
   <view class="empty" wx:if="{{!loading && !error && !tasks.length}}"><icon type="info" size="36" color="#55665d" /><view class="title">{{keyword || statusIndex ? '未找到任务' : mode === 'received' ? '暂无收到的任务' : '暂无任务'}}</view><view class="hint" wx:if="{{keyword || statusIndex || mode === 'received'}}">{{keyword || statusIndex ? '调整搜索或状态后重试' : mode === 'received' ? '好友发来的挑战会显示在这里' : ''}}</view></view>
   <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" hover-class="task-card-pressed" aria-role="button" aria-label="{{item.title + '，' + item.place_name + '，' + item.statusText}}">
     <view class="task-card-heading"><image class="pin-icon" src="/assets/tabbar/map-selected.png" mode="aspectFit" aria-hidden="true" /><view class="title">{{item.title}}</view><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>

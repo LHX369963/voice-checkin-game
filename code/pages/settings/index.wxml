@@ -5,4 +5,12 @@
     <button class="settings-row" bindtap="openPermissions"><view><view>微信权限</view><view class="meta">定位与麦克风</view></view><text aria-hidden="true">›</text></button>
     <button class="settings-row" bindtap="openInfrastructure"><view><view>基础验证</view><view class="meta">定位、录音与语音服务</view></view><text aria-hidden="true">›</text></button>
   </view>
+  <view class="error" wx:if="{{errorAction}}" aria-role="alert">
+    <view class="error-title">{{errorAction === 'permissions' ? '未能打开微信权限' : '未能打开基础验证'}}</view>
+    <view class="error-detail">请稍后重新打开。</view>
+    <view class="error-actions">
+      <button class="button-soft" size="mini" bindtap="openPermissions" wx:if="{{errorAction === 'permissions'}}">重新打开微信权限</button>
+      <button class="button-soft" size="mini" bindtap="openInfrastructure" wx:else>重新打开基础验证</button>
+    </view>
+  </view>
 </view>

@@ -8,7 +8,7 @@ Page({
   data: { title: '', place: null, markers: [], spell: '', choosing: false, publishing: false, error: '', permissionScope: '',
     editing: false, loading: false, loaded: true, maxSuccessCount: '1', radius: String(CHECKIN_RADIUS_METERS), showRadius: false, showDeadline: false,
     hasDeadline: false, deadlineDate: '', deadlineTime: '', today: '', visibility: 'public', recipients: [], allowRepeat: false, radiusSlider: CHECKIN_RADIUS_METERS,
-    serviceReady: false, checkingService: false, serviceError: '', fieldErrors: {}, invalidField: '' },
+    serviceReady: false, checkingService: false, serviceError: '', errorArea: '', fieldErrors: {}, invalidField: '' },
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
       this.setData({ permissionScope: '', error: '' })
@@ -161,7 +161,7 @@ Page({
   async choosePlace() {
     // 使用微信原生选点界面，返回地点名、地址及 GCJ-02 坐标。
     if (this.data.choosing || this.data.publishing || !this.data.loaded) return
-    this.setData({ choosing: true, error: '', permissionScope: '' })
+    this.setData({ choosing: true, error: '', errorArea: 'place', permissionScope: '' })
     try {
       await api.authorize('scope.userLocation')
       if (this._destroyed || !this._visible) return
@@ -197,7 +197,7 @@ Page({
       }
       deadline = date.toISOString()
     }
-    this.setData({ publishing: true, error: '', invalidField: '', fieldErrors: {} })
+    this.setData({ publishing: true, error: '', errorArea: 'publish', permissionScope: '', invalidField: '', fieldErrors: {} })
     try {
       if (!await this.checkService()) return
       await api.ensurePlayer()
@@ -215,6 +215,7 @@ Page({
     } catch (error) {
       if (!this._destroyed) {
         this.setData({ error: api.errorText(error),
+          errorArea: this.data.editing && [401, 403, 409].includes(error.statusCode) ? 'edit' : 'publish',
           loaded: !this.data.editing || (this.data.loaded && ![401, 403, 409].includes(error.statusCode)) })
         const fields = { title: 'title', place_name: 'place', address: 'place', latitude: 'place', longitude: 'place',
           spell: 'spell', participant_limit: 'maxSuccessCount', radius: 'radius', deadline: 'deadline', recipient_ids: 'recipients' }

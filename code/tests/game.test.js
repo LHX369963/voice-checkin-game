@@ -1010,7 +1010,7 @@ test('停止录音同步失败后保留归属并可再次停止提交', async t 
   recorder.stop = () => { throw new Error('stop failed') }
   await page.action()
   assert.equal(page.data.phase, 'recording')
-  assert.match(page.data.error, /stop failed/)
+  assert.match(page.data.error, /停止录音失败/)
   assert.equal(timers.size, 1)
   const next = loadPage('task', { id: '1' })
   await next.loadTask()
@@ -1035,7 +1035,7 @@ test('离页停止录音同步失败后完成卸载，返回页面可重试停�
   page.onShow()
   await page.loadTask()
   assert.equal(page.data.phase, 'recording')
-  assert.match(page.data.error, /stop failed/)
+  assert.match(page.data.error, /停止录音失败/)
   recorder.stop = stop
   await page.action()
   assert.equal(page.data.phase, 'idle')
@@ -1691,7 +1691,7 @@ test('首页关闭下拉刷新，地图右下角的刷新按钮在定位按钮�
   assert.equal(config.enablePullDownRefresh ?? app.window.enablePullDownRefresh ?? false, false)
   assert.match(markup, /<view class="map-controls">\s*<button[^>]*bindtap="loadTasks"[^>]*>[\s\S]*?<\/button>\s*<button[^>]*bindtap="locate"/)
   assert.match(markup, /aria-label="\{\{locating \? '正在定位' : '回到当前位置'\}\}"/)
-  assert.equal((markup.match(/bindtap="locate"/g) || []).length, 1)
+  assert.equal((markup.match(/bindtap="locate"/g) || []).length, 2)
   assert.ok(markup.indexOf('class="map-controls"') > markup.indexOf('class="map-container"'))
   assert.ok(markup.indexOf('class="map-controls"') < markup.indexOf('class="map-sheet"'))
   assert.match(style, /\.map-tool-button\[size="mini"\]\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
@@ -1867,8 +1867,9 @@ test('个人记录追加失败保留已加载记录和游标，重试成功且�
   assert.equal(page.data.records.length, 20)
   assert.equal(page.data.hasMore, true)
   assert.equal(page.data.loading, false)
+  assert.equal(page.data.errorArea, 'records')
   fail = false
-  await page.onReachBottom()
+  await page.loadMoreRecords()
   assert.equal(page.data.records.length, 21)
   assert.equal(page.data.nickname, '未保存昵称')
 })
@@ -2553,7 +2554,7 @@ test('录音断网后保留幂等键，重试恢复原结果并避免再次上�
   assert.equal(page.data.task.canChallenge, true)
 })
 
-test('查询尚无成功结果时重传同一段音频及幂等键', async t => {
+test('查询无结果时等待用户确认，重传使用原音频与幂等键', async t => {
   const { loadPage, api } = fixture(t, { task: { creator_id: 2 } })
   await api.ensurePlayer()
   api.saveCheckin({ taskId: 1, requestId: 'saved', filePath: 'wxfile://saved', version: 3, position: { latitude: 0, longitude: 0, accuracy: 5 } })
@@ -2563,10 +2564,46 @@ test('查询尚无成功结果时重传同一段音频及幂等键', async t => 
   const uploads = []
   api.upload = async (...args) => { uploads.push(args); return { task: v2Task(), records: [], next_cursor: null } }
   await page.retryPending()
+  assert.equal(page.data.pendingState, 'ready')
+  assert.equal(uploads.length, 0)
+  await page.resubmitPending()
   assert.equal(uploads.length, 1)
   assert.equal(uploads[0][1], 'wxfile://saved')
   assert.equal(uploads[0][3], 3)
   assert.equal(uploads[0][4], 'saved')
+})
+
+test('查询不到打卡记录且原录音失效时提示状态，不发起上传', async t => {
+  const { loadPage, api, wx } = fixture(t)
+  await api.ensurePlayer()
+  api.saveCheckin({ taskId: 1, requestId: 'expired', filePath: 'wxfile://expired', version: 1, position: { latitude: 0, longitude: 0, accuracy: 5 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  wx.getFileSystemManager = () => ({ stat: options => options.fail({ errMsg: 'stat:fail file not found' }) })
+  api.request = async () => { throw Object.assign(new Error('not yet'), { statusCode: 404 }) }
+  let uploads = 0
+  api.upload = async () => { uploads += 1 }
+  await page.retryPending()
+  assert.equal(uploads, 0)
+  assert.equal(page.data.pendingState, 'expired')
+  assert.equal(page.data.pendingUpload, true)
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(api.pendingCheckin(1).requestId, 'expired')
+})
+
+test('打卡位置授权与常见微信接口错误给出面向用户的提示', async t => {
+  const { loadPage, api } = fixture(t, { wx: {
+    getSetting: options => options.success({ authSetting: { 'scope.userLocation': false } })
+  } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.locate()
+  assert.equal(page.data.errorArea, 'location')
+  assert.equal(page.data.permissionScope, 'scope.userLocation')
+  assert.match(page.data.error, /位置权限/)
+  assert.match(api.errorText({ errMsg: 'request:fail timeout' }), /请求超时/)
+  assert.match(api.errorText({ errMsg: 'requirePrivacyAuthorize:fail privacy permission is not authorized' }), /隐私保护指引/)
+  assert.match(api.errorText(Object.assign(new Error('请求失败（HTTP 502）'), { statusCode: 502 })), /服务暂时不可用/)
 })
 
 test('任务记录分页切换范围使旧页失效，本人历次在服务器分页', async t => {
