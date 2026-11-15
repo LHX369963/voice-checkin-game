@@ -8,8 +8,8 @@
   </view>
   <view class="search-field task-search"><icon type="search" size="18" color="#55665d" /><input value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" maxlength="100" placeholder="搜索标题、地点、咒语或发布者" placeholder-class="input-placeholder" aria-label="搜索任务" /><button wx:if="{{keyword}}" size="mini" class="clear-search button-link" bindtap="clearSearch" aria-label="清除搜索"><icon type="clear" size="18" color="#55665d" /></button></view>
   <view class="query-options">
-    <picker range="{{statusOptions}}" value="{{statusIndex}}" bindchange="onStatusChange" aria-label="任务状态"><view class="query-picker">{{statusOptions[statusIndex]}}<text aria-hidden="true">⌄</text></view></picker>
-    <picker range="{{sortOptions}}" value="{{sortIndex}}" bindchange="onSortChange" aria-label="任务排序"><view class="query-picker">{{sortOptions[sortIndex]}}<text aria-hidden="true">⌄</text></view></picker>
+    <picker range="{{statusOptions}}" value="{{statusIndex}}" bindchange="onStatusChange" aria-label="任务状态"><view class="query-picker"><text>{{statusOptions[statusIndex]}}</text><view class="query-chevron" aria-hidden="true" /></view></picker>
+    <picker range="{{sortOptions}}" value="{{sortIndex}}" bindchange="onSortChange" aria-label="任务排序"><view class="query-picker"><text>{{sortOptions[sortIndex]}}</text><view class="query-chevron" aria-hidden="true" /></view></picker>
     <button class="button-link locate-list" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="更新定位"><image src="/assets/tabbar/map.png" class="pin-icon" aria-hidden="true" /><text>定位</text></button>
   </view>
   <view class="setting-row" wx:if="{{mode === 'mine'}}"><text class="meta">显示已删除任务</text><switch color="#096448" checked="{{showDeleted}}" bindchange="toggleDeleted" aria-label="显示已删除任务" /></view>
@@ -36,7 +36,7 @@
     <view class="meta task-place">{{item.place_name}}</view>
     <view class="task-state"><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.statusText}}</text><text class="meta participation-note" wx:if="{{item.participationText && (!item.canChallenge || item.myCompleted)}}">{{item.participationText}}</text></view>
     <view class="task-spell"><text class="meta">咒语</text><text>{{item.spell}}</text></view>
-    <view class="task-tags" wx:if="{{item.assignmentText || item.myCompleted || item.allow_repeat}}"><text class="badge {{item.assignment_state === 'pending' ? 'pending' : 'info'}}" wx:if="{{item.assignmentText}}">{{item.assignmentText}}</text><text class="badge active" wx:if="{{item.myCompleted}}">我已成功 {{item.my_checkin_count}} 次</text><text class="meta" wx:if="{{item.allow_repeat}}">可重复打卡</text></view>
+    <view class="task-tags" wx:if="{{item.assignmentText || item.myCompleted || item.allow_repeat}}"><text class="badge {{item.assignment_state === 'pending' ? 'pending' : 'info'}}" wx:if="{{item.assignmentText}}">{{item.assignmentText}}</text><text class="badge active" wx:if="{{item.myCompleted}}">我已成功 {{item.my_checkin_count}} 次</text><text class="badge" wx:if="{{item.allow_repeat}}">可重复打卡</text></view>
     <view class="publisher"><image wx:if="{{item.creatorAvatarSrc}}" class="publisher-avatar" src="{{item.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{item.creator_name}} 发布</view><text class="task-progress">{{item.progressText}}</text></view>
     <view class="card-footer meta"><view>发布于 {{item.timeText}}</view><view wx:if="{{item.status === 'open' && item.deadline}}">截止于 {{item.deadlineText}}</view><view wx:elif="{{item.status !== 'open' && item.completedTimeText}}">{{item.statusText}} · {{item.completedTimeText}}</view></view>
   </view>

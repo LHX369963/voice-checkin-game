@@ -4,7 +4,7 @@
 .page .clear-search { display: flex; align-items: center; justify-content: center; width: 44px; padding: 0; margin-right: -12px; }
 .query-options { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .query-picker { display: flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 8px; font-size: 13px; }
-.query-picker text { color: var(--muted); }
+.query-chevron { flex: 0 0 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
 .page .locate-list { margin-left: auto; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 10px 4px; font-size: 13px; }
 .setting-row { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
 .sort-caption { margin: 0 0 10px; font-size: 12px; }

@@ -7,11 +7,7 @@
 .checkin-location { padding-top: 10px; border-top: 1px solid var(--line); }
 .location-facts { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 4px; }
 .location-control { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 12px 0; }
-.location-icon { position: relative; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 2px solid #fff; border-radius: 50%; }
-.location-icon::before, .location-icon::after { position: absolute; background: #fff; content: ""; }
-.location-icon::before { top: 50%; left: -6px; width: 6px; height: 2px; transform: translateY(-50%); box-shadow: 24px 0 #fff; }
-.location-icon::after { top: -6px; left: 50%; width: 2px; height: 6px; transform: translateX(-50%); box-shadow: 0 24px #fff; }
-.location-dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.location-icon { display: block; width: 28px; height: 28px; filter: brightness(0) invert(1); }
 .location-distance { font-size: 15px; font-weight: 600; }
 .recovery-hint { margin-bottom: 10px; }
 .checkin-step .section-heading { min-height: 44px; margin-bottom: 8px; }

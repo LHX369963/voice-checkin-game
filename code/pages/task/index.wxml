@@ -36,7 +36,7 @@
           disabled="{{locating || loading || managing || pendingUpload || phase === 'preparing' || phase === 'recording' || phase === 'submitting'}}"
           aria-label="{{locating ? '正在定位' : (distanceText ? '重新定位' : '定位')}}">
           <view wx:if="{{!locating}}" class="checkin-action-disc" aria-hidden="true">
-            <view class="location-icon"><view class="location-dot" /></view>
+            <image class="location-icon" src="/assets/tabbar/map.png" mode="aspectFit" />
           </view>
         </button>
         <view class="meta" aria-hidden="true">{{distanceText ? '重新定位' : '定位'}}</view>
