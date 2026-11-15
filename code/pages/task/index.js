@@ -14,7 +14,8 @@ Page({
   data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', permissionScope: '', phase: 'idle',
     statusText: '', seconds: 0, recordingTime: '00:00', distanceText: '', withinRadius: false, success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
     assignments: [], canManage: false, managing: false, pendingUpload: false, recordsLoading: false, recordsMore: false, recordCount: 0,
-    locating: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '', cancelling: false },
+    locating: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '', cancelling: false,
+    holdRecording: false, holdCancel: false },
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
       this.setData({ permissionScope: '', error: '' })
@@ -50,6 +51,7 @@ Page({
     this._recordsLoad += 1
     this._locate += 1
     this.setData({ locating: false, cancelling: false })
+    this.clearHoldRecording()
     this.clearTimer()
     this._discard = true
     if (this.requestRecordingStop()) {
@@ -189,6 +191,52 @@ Page({
       if (this._visible && !this._destroyed && request === this._locate) this.setData({ locating: false })
     }
   },
+  startHoldRecording(event) {
+    if (this.data.phase !== 'idle' || ['outside', 'uncertain'].includes(this.data.locationState)) return
+    const touch = (event.touches || [])[0] || (event.changedTouches || [])[0]
+    if (!touch) return
+    const recording = this.action(true)
+    if (this.data.holdRecording) {
+      this._holdTouch = touch
+      this._holdCancelEdge = null
+      wx.createSelectorQuery().select('#record-mic').boundingClientRect(rect => {
+        if (this._holdTouch === touch && rect) this._holdCancelEdge = rect.left
+      }).exec()
+    }
+    return recording
+  },
+  getHoldTouch(event) {
+    if (this._holdTouch) return event.changedTouches.find(touch => touch.identifier === this._holdTouch.identifier)
+  },
+  isHoldCancel(touch) {
+    return this._holdCancelEdge !== null && touch.clientX < this._holdCancelEdge
+  },
+  moveHoldRecording(event) {
+    const touch = this.getHoldTouch(event)
+    if (!touch) return
+    const holdCancel = this.isHoldCancel(touch)
+    if (holdCancel !== this.data.holdCancel) this.setData({ holdCancel })
+  },
+  releaseHoldRecording(event) {
+    const touch = this.getHoldTouch(event)
+    if (touch) return this.finishHoldRecording(this.isHoldCancel(touch))
+  },
+  cancelHoldRecording() { return this.finishHoldRecording(true) },
+  clearHoldRecording() {
+    this._holdTouch = null
+    if (this.data.holdRecording) this.setData({ holdRecording: false, holdCancel: false })
+  },
+  finishHoldRecording(cancel) {
+    if (!this.data.holdRecording) return
+    this.clearHoldRecording()
+    if (this.data.phase === 'recording') return cancel ? this.cancelRecording() : this.action()
+    if (this.data.phase !== 'preparing') return
+    this._operation += 1
+    this._discard = true
+    this._cancelled = true
+    this.setData(this._recordStartPending ? { statusText: '正在取消录音' }
+      : { phase: 'idle', statusText: '录音尚未开始，请再按住片刻' })
+  },
   cancelRecording() {
     if (!this._visible || this.data.phase !== 'recording' || this.data.cancelling) return
     this._discard = true
@@ -198,8 +246,8 @@ Page({
     this.setData({ cancelling: true, statusText: '正在取消录音' })
     if (!this.requestRecordingStop()) this.setData({ cancelling: false })
   },
-  async action() {
-    if (this.data.pendingUpload || this.data.managing || this.data.locating || this.data.cancelling) return
+  async action(hold = false) {
+    if (!this._visible || this.data.holdRecording || this.data.pendingUpload || this.data.managing || this.data.locating || this.data.cancelling) return
     if (this.data.phase === 'recording') {
       if (this._cancelled) return this.cancelRecording()
       this._submittedAt = Date.now()
@@ -218,7 +266,7 @@ Page({
     // 每次开始念咒分配一个操作代次，后续 await 均验证它仍属于可见页面。
     const operation = ++this._operation
     const current = () => this._visible && !this._destroyed && operation === this._operation
-    this.setData({ phase: 'preparing', error: '', permissionScope: '', statusText: '正在定位' })
+    this.setData({ phase: 'preparing', holdRecording: hold === true, error: '', permissionScope: '', statusText: '正在定位' })
     try {
       await api.ensurePlayer()
       if (!current()) return
@@ -236,15 +284,20 @@ Page({
       this._submittedAt = null
       this.setData({ elapsedText: '' })
       // 16 kHz 单声道匹配转写输入，24 kbps MP3 降低上传体积，单段上限为 60 秒。
+      this._recordStartPending = true
       startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' },
         this._recorderHandlers, () => !this._destroyed)
     } catch (error) {
+      if (!current()) return
+      this._recordStartPending = false
       this._discard = true
-      if (current()) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
+      this.clearHoldRecording()
+      this.setData({ phase: 'idle', statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
     }
   },
   onRecordStart() {
     // 以原生 onStart 为真正录音起点，按钮点击和系统开始采集之间可能存在延迟。
+    this._recordStartPending = false
     this._started = Date.now()
     if (!this._visible || this._discard) { this.requestRecordingStop(); return }
     this.setData({ phase: 'recording', seconds: 0, recordingTime: '00:00', statusText: '正在录音' })
@@ -260,6 +313,7 @@ Page({
     }, 1000)
   },
   onRecordStop(result) {
+    this._recordStartPending = false
     this._stopError = ''
     this.clearTimer()
     if (this._discard || !this._visible) {
@@ -268,11 +322,18 @@ Page({
       this._cancelled = false
       return
     }
+    if (this.data.holdRecording) {
+      this._heldAudio = result
+      this.setData({ statusText: '录音已达时限，松手完成或滑向取消' })
+      return
+    }
     // 达到录音时长上限自动停止时，从 stop 回调起计时；手动停止使用点击时间。
     if (this._submittedAt === null) this._submittedAt = Date.now()
     this._submission = this.submitRecording(result)
   },
   onRecordError(error) {
+    this._recordStartPending = false
+    this.clearHoldRecording()
     this._stopError = ''
     this.clearTimer()
     if (this._visible) this.setData({ phase: 'idle', cancelling: false, statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
@@ -281,11 +342,18 @@ Page({
   onRecordPause() { this.interruptRecording() },
   interruptRecording() {
     // 来电、系统打断或暂停使当前录音无效，不能把不完整录音自动用于打卡。
+    this.clearHoldRecording()
     this._discard = true
     this.clearTimer()
     if (this.requestRecordingStop() && this._visible) this.setData({ phase: 'idle', statusText: '录音已中断，请重新开始' })
   },
   requestRecordingStop() {
+    if (this._heldAudio) {
+      const result = this._heldAudio
+      this._heldAudio = null
+      this.onRecordStop(result)
+      return true
+    }
     if (this._stopError) this.setData({ error: '' })
     try {
       stopRecorder(this)

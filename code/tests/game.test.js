@@ -114,6 +114,66 @@ test('取消录音停止失败后可重试，离开页面清理取消状态', as
   assert.equal(calls.some(call => call.name === 'uploadFile'), false)
 })
 
+function micSelector(callback) {
+  return { select: () => ({ boundingClientRect: onRect => ({ exec: () => callback(onRect) }) }) }
+}
+
+test('长按麦克风后可来回切换，松手按最终位置取消或提交', async t => {
+  const { loadPage, calls } = fixture(t, { wx: { createSelectorQuery: () => micSelector(onRect => onRect({ left: 120 })) } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const touch = clientX => ({ identifier: 1, clientX })
+  await page.startHoldRecording({ touches: [touch(150)] })
+  assert.equal(page.data.phase, 'recording')
+  page.moveHoldRecording({ changedTouches: [touch(100)] })
+  assert.equal(page.data.holdCancel, true)
+  page.moveHoldRecording({ changedTouches: [touch(240)] })
+  assert.equal(page.data.holdCancel, false)
+  page.releaseHoldRecording({ changedTouches: [touch(100)] })
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+
+  await page.startHoldRecording({ touches: [touch(150)] })
+  page.releaseHoldRecording({ changedTouches: [touch(240)] })
+  await page._submission
+  assert.equal(calls.filter(call => call.name === 'uploadFile').length, 1)
+  assert.equal(page.data.success, true)
+})
+
+test('录音尚未开始时松手，等待中的录音会被丢弃', async t => {
+  const { loadPage, calls, recorder, emit } = fixture(t, { wx: { createSelectorQuery: () => micSelector(onRect => onRect({ left: 120 })) } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const touch = { identifier: 1, clientX: 150 }
+  const preparing = page.startHoldRecording({ touches: [touch] })
+  page.releaseHoldRecording({ changedTouches: [touch] })
+  await preparing
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(calls.some(call => call.name === 'record.start'), false)
+
+  recorder.start = () => {}
+  await page.startHoldRecording({ touches: [touch] })
+  page.releaseHoldRecording({ changedTouches: [touch] })
+  assert.equal(page.data.phase, 'preparing')
+  emit('Start')
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+})
+
+test('长按录音达到时限后仍等待手势结束', async t => {
+  const { loadPage, calls, emit } = fixture(t, { wx: { createSelectorQuery: () => micSelector(onRect => onRect({ left: 120 })) } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const touch = { identifier: 1, clientX: 150 }
+  await page.startHoldRecording({ touches: [touch] })
+  emit('Stop', { tempFilePath: 'wxfile://recording.mp3', duration: 60000 })
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+  page.releaseHoldRecording({ changedTouches: [touch] })
+  await page._submission
+  assert.equal(calls.filter(call => call.name === 'record.stop').length, 0)
+  assert.equal(calls.filter(call => call.name === 'uploadFile').length, 1)
+})
+
 test('发布校验在字段旁提示并展开定位错误项，修改对应值后清除提示', async t => {
   const { loadPage, calls } = fixture(t)
   const page = loadPage('create')

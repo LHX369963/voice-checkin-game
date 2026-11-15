@@ -19,15 +19,29 @@
         <view class="meta {{withinRadius ? 'success' : ''}}" aria-role="status">{{locationHint}}</view>
       </view>
       <view class="spell">{{task.spell}}</view>
+      <view class="mic-controls">
+        <view wx:if="{{holdRecording}}" class="mic-choice mic-choice-cancel {{holdCancel ? 'mic-choice-selected' : ''}}">取消</view>
+        <button id="record-mic" class="mic-ring {{phase === 'recording' ? 'mic-ring-recording' : ''}}"
+          bindtap="action" bindlongpress="startHoldRecording" catchtouchmove="moveHoldRecording"
+          bindtouchend="releaseHoldRecording" bindtouchcancel="cancelHoldRecording" hover-class="mic-pressed"
+          disabled="{{!holdRecording && (loading || managing || pendingUpload || locating || cancelling || phase === 'preparing' || phase === 'submitting' || (phase === 'idle' && (locationState === 'outside' || locationState === 'uncertain')))}}"
+          aria-label="{{phase === 'recording' ? (holdRecording ? '松手完成或滑向取消' : '结束录音并打卡') : '开始录音，也可长按'}}">
+          <view class="mic-disc" aria-hidden="true">
+            <view wx:if="{{phase === 'recording' && !holdRecording}}" class="mic-stop-icon" />
+            <view wx:else class="mic-icon"><view class="mic-capsule" /></view>
+          </view>
+        </button>
+        <view wx:if="{{holdRecording}}" class="mic-choice mic-choice-finish {{holdCancel ? '' : 'mic-choice-selected'}}">完成</view>
+      </view>
+      <view wx:if="{{phase === 'idle'}}" class="meta mic-hint">点按录音，或长按说话、松手完成、左滑取消</view>
+      <view wx:elif="{{phase === 'recording' && !holdRecording && !cancelling}}" class="meta mic-hint">点按圆形按钮结束并打卡</view>
       <view wx:if="{{phase === 'recording'}}" class="voice-wave" aria-hidden="true">
         <view wx:for="{{[4, 8, 13, 9, 20, 33, 17, 10, 6, 11, 16, 14, 7, 12, 23, 34, 19, 15, 3, 5]}}" wx:key="*this" style="height: {{item}}px" />
       </view>
-      <view wx:else class="mic-ring" aria-hidden="true"><view class="mic-disc"><view class="mic-icon"><view class="mic-capsule" /></view></view></view>
       <view wx:if="{{phase === 'recording'}}" class="recording-status recording-live" aria-role="status"><view class="live-dot" />{{statusText}}<text class="recording-time">{{recordingTime}}</text></view>
       <view wx:elif="{{statusText}}" class="recording-status" aria-role="status">{{statusText}}</view>
       <view class="meta device-hint" wx:if="{{isDevtools}}">语音打卡请在手机上测试</view>
-      <button class="button-primary {{phase === 'recording' ? 'recording-button' : ''}}" type="primary" bindtap="action" loading="{{phase === 'preparing' || phase === 'submitting'}}" disabled="{{loading || managing || pendingUpload || locating || cancelling || phase === 'preparing' || phase === 'submitting' || (phase === 'idle' && (locationState === 'outside' || locationState === 'uncertain'))}}">{{phase === 'recording' ? '结束并打卡' : phase === 'submitting' ? '正在验证' : phase === 'preparing' ? '正在准备' : task.myCompleted ? '再次录音' : '开始录音'}}</button>
-      <button wx:if="{{phase === 'recording'}}" class="button-link cancel-recording" bindtap="cancelRecording" loading="{{cancelling}}" disabled="{{cancelling}}">取消录音</button>
+      <button wx:if="{{phase === 'recording' && !holdRecording}}" class="button-link cancel-recording" bindtap="cancelRecording" loading="{{cancelling}}" disabled="{{cancelling}}">取消录音</button>
       <view class="meta challenge-caption">{{task.allow_repeat ? '可重复成功 · 每次独立记录' : '每人成功一次'}}</view>
     </view>
     <view class="section result-section" wx:else>

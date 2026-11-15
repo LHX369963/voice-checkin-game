@@ -13,7 +13,17 @@
 .spell { margin: 6px 0 12px; color: var(--brand); font-size: 32px; line-height: 1.24; text-align: center; font-weight: 750; overflow-wrap: anywhere; }
 .challenge-section button { width: 100%; }
 .challenge-caption { margin-top: 8px; text-align: center; }
-.mic-ring { display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; margin: 12px auto; border-radius: 50%; background: #d6ebe0; }
+.mic-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin: 12px 0; }
+.challenge-section button.mic-ring { grid-area: 1 / 2; display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; margin: 0; padding: 0; border-radius: 50%; background: #d6ebe0; }
+.challenge-section button.mic-ring[disabled] { background: var(--neutral); }
+.mic-ring[disabled] .mic-disc { background: var(--muted); box-shadow: 0 0 0 6px var(--line); }
+.mic-pressed .mic-disc { opacity: 0.8; }
+.mic-hint { margin-bottom: 8px; text-align: center; }
+.mic-choice { padding: 10px 4px; border-radius: var(--control-radius); background: var(--surface); color: var(--muted); text-align: center; font-size: 14px; }
+.mic-choice-cancel { grid-area: 1 / 1; }
+.mic-choice-finish { grid-area: 1 / 3; }
+.mic-choice-selected { color: #fff; background: var(--brand); font-weight: 650; }
+.mic-choice-cancel.mic-choice-selected { background: var(--danger); }
 .mic-disc { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 6px #c5e2d4; }
 .mic-icon { position: relative; width: 24px; height: 22px; margin-top: 5px; border: 2px solid white; border-top: 0; border-radius: 0 0 12px 12px; }
 .mic-capsule { position: absolute; left: 5px; top: -8px; width: 10px; height: 23px; border-radius: 8px; background: white; }
@@ -30,7 +40,8 @@
 .recording-live { display: flex; align-items: center; gap: 7px; color: var(--ink); }
 .live-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: #ad413b; }
 .recording-time { margin-left: auto; font-variant-numeric: tabular-nums; }
-.page .recording-button { background: #ad413b; }
+.mic-ring-recording .mic-disc { background: #ad413b; }
+.mic-stop-icon { width: 20px; height: 20px; border-radius: 3px; background: #fff; }
 .device-hint { margin-bottom: 8px; text-align: center; }
 .result-section .title { margin-top: 8px; }
 .saved-spell { margin-top: 10px; overflow-wrap: anywhere; }
