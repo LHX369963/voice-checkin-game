@@ -1,0 +1,19 @@
+# AI-created: company=Google; model=Gemini 4 Carbon; agent=Antigravity; date=2026-11-16
+[Unit]
+Description=BIT voice check-in game V2 API
+After=network-online.target spell-ai.service
+Wants=network-online.target
+
+[Service]
+Type=forking
+User=harrybit
+UMask=0077
+WorkingDirectory=/home/harrybit/voice-checkin-v2
+PIDFile=/home/harrybit/voice-checkin-v2/runtime/service.pid
+ExecStart=/home/harrybit/miniconda3/bin/python -B /home/harrybit/voice-checkin-v2/scripts/v2_service.py start
+ExecStop=/home/harrybit/miniconda3/bin/python -B /home/harrybit/voice-checkin-v2/scripts/v2_service.py stop
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
