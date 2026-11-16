@@ -10,6 +10,10 @@ const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
 const { startRecorder, stopRecorder, statRecording } = require('../../utils/recorder')
 const { assessLocation } = require('../../utils/location')
+function vibrateMic() {
+  wx.vibrateShort({ type: 'light', fail() {} })
+}
+
 Page({
   data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', permissionScope: '', errorArea: '', phase: 'idle',
     statusText: '', seconds: 0, recordingTime: '00:00', distanceText: '', withinRadius: false, success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
@@ -196,6 +200,12 @@ Page({
       if (this._visible && !this._destroyed && request === this._locate) this.setData({ locating: false })
     }
   },
+  pressMic(event) {
+    const { phase, loading, managing, pendingUpload, locating, cancelling, holdRecording, locationState } = this.data
+    if (event.touches.length !== 1 || holdRecording || loading || managing || pendingUpload || locating || cancelling) return
+    if (phase === 'idle' && ['outside', 'uncertain'].includes(locationState)) return
+    if (phase === 'idle' || phase === 'recording') vibrateMic()
+  },
   startHoldRecording(event) {
     if (this.data.phase !== 'idle' || ['outside', 'uncertain'].includes(this.data.locationState)) return
     const touch = (event.touches || [])[0] || (event.changedTouches || [])[0]
@@ -220,7 +230,10 @@ Page({
     const touch = this.getHoldTouch(event)
     if (!touch) return
     const holdCancel = this.isHoldCancel(touch)
-    if (holdCancel !== this.data.holdCancel) this.setData({ holdCancel })
+    if (holdCancel !== this.data.holdCancel) {
+      this.setData({ holdCancel })
+      vibrateMic()
+    }
   },
   releaseHoldRecording(event) {
     const touch = this.getHoldTouch(event)

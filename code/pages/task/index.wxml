@@ -77,7 +77,7 @@
       <view class="mic-controls">
         <view wx:if="{{holdRecording}}" class="mic-choice mic-choice-cancel {{holdCancel ? 'mic-choice-selected' : ''}}">取消</view>
         <button id="record-mic" class="checkin-action {{phase === 'recording' ? 'mic-ring-recording' : ''}}"
-          bindtap="action" bindlongpress="startHoldRecording" catchtouchmove="moveHoldRecording"
+          bindtouchstart="pressMic" bindtap="action" bindlongpress="startHoldRecording" catchtouchmove="moveHoldRecording"
           bindtouchend="releaseHoldRecording" bindtouchcancel="cancelHoldRecording" hover-class="checkin-action-pressed"
           disabled="{{!holdRecording && (loading || managing || pendingUpload || locating || cancelling || phase === 'preparing' || phase === 'submitting' || (phase === 'idle' && (locationState === 'outside' || locationState === 'uncertain')))}}"
           aria-label="{{phase === 'recording' ? (holdRecording ? '松手完成或滑向取消' : '结束录音并打卡') : '开始录音，也可长按'}}">
