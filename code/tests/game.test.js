@@ -114,6 +114,66 @@ test('取消录音停止失败后可重试，离开页面清理取消状态', as
   assert.equal(calls.some(call => call.name === 'uploadFile'), false)
 })
 
+function micSelector(callback) {
+  return { select: () => ({ boundingClientRect: onRect => ({ exec: () => callback(onRect) }) }) }
+}
+
+test('长按麦克风后可来回切换，松手按最终位置取消或提交', async t => {
+  const { loadPage, calls } = fixture(t, { wx: { createSelectorQuery: () => micSelector(onRect => onRect({ left: 120 })) } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const touch = clientX => ({ identifier: 1, clientX })
+  await page.startHoldRecording({ touches: [touch(150)] })
+  assert.equal(page.data.phase, 'recording')
+  page.moveHoldRecording({ changedTouches: [touch(100)] })
+  assert.equal(page.data.holdCancel, true)
+  page.moveHoldRecording({ changedTouches: [touch(240)] })
+  assert.equal(page.data.holdCancel, false)
+  page.releaseHoldRecording({ changedTouches: [touch(100)] })
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+
+  await page.startHoldRecording({ touches: [touch(150)] })
+  page.releaseHoldRecording({ changedTouches: [touch(240)] })
+  await page._submission
+  assert.equal(calls.filter(call => call.name === 'uploadFile').length, 1)
+  assert.equal(page.data.success, true)
+})
+
+test('录音尚未开始时松手，等待中的录音会被丢弃', async t => {
+  const { loadPage, calls, recorder, emit } = fixture(t, { wx: { createSelectorQuery: () => micSelector(onRect => onRect({ left: 120 })) } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const touch = { identifier: 1, clientX: 150 }
+  const preparing = page.startHoldRecording({ touches: [touch] })
+  page.releaseHoldRecording({ changedTouches: [touch] })
+  await preparing
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(calls.some(call => call.name === 'record.start'), false)
+
+  recorder.start = () => {}
+  await page.startHoldRecording({ touches: [touch] })
+  page.releaseHoldRecording({ changedTouches: [touch] })
+  assert.equal(page.data.phase, 'preparing')
+  emit('Start')
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+})
+
+test('长按录音达到时限后仍等待手势结束', async t => {
+  const { loadPage, calls, emit } = fixture(t, { wx: { createSelectorQuery: () => micSelector(onRect => onRect({ left: 120 })) } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  const touch = { identifier: 1, clientX: 150 }
+  await page.startHoldRecording({ touches: [touch] })
+  emit('Stop', { tempFilePath: 'wxfile://recording.mp3', duration: 60000 })
+  assert.equal(calls.some(call => call.name === 'uploadFile'), false)
+  page.releaseHoldRecording({ changedTouches: [touch] })
+  await page._submission
+  assert.equal(calls.filter(call => call.name === 'record.stop').length, 0)
+  assert.equal(calls.filter(call => call.name === 'uploadFile').length, 1)
+})
+
 test('发布校验在字段旁提示并展开定位错误项，修改对应值后清除提示', async t => {
   const { loadPage, calls } = fixture(t)
   const page = loadPage('create')
@@ -492,7 +552,7 @@ test('原生页面路由、tabBar与基础验证设置入口完整', t => {
     assert.ok(fs.existsSync(path.join(__dirname, '..', route + '.js')))
     const markup = fs.readFileSync(path.join(__dirname, '..', route + '.wxml'), 'utf8')
     assert.doesNotMatch(markup, /<(web-view|canvas)\b/)
-    if (route !== 'pages/recipients/index') assert.doesNotMatch(markup, /<checkbox\b/)
+    if (!['pages/recipients/index', 'pages/index/index'].includes(route)) assert.doesNotMatch(markup, /<checkbox\b/)
   }
   const { loadPage, calls } = fixture(t)
   loadPage('settings').openInfrastructure()
@@ -950,7 +1010,7 @@ test('停止录音同步失败后保留归属并可再次停止提交', async t 
   recorder.stop = () => { throw new Error('stop failed') }
   await page.action()
   assert.equal(page.data.phase, 'recording')
-  assert.match(page.data.error, /stop failed/)
+  assert.match(page.data.error, /停止录音失败/)
   assert.equal(timers.size, 1)
   const next = loadPage('task', { id: '1' })
   await next.loadTask()
@@ -975,7 +1035,7 @@ test('离页停止录音同步失败后完成卸载，返回页面可重试停�
   page.onShow()
   await page.loadTask()
   assert.equal(page.data.phase, 'recording')
-  assert.match(page.data.error, /stop failed/)
+  assert.match(page.data.error, /停止录音失败/)
   recorder.stop = stop
   await page.action()
   assert.equal(page.data.phase, 'idle')
@@ -1386,7 +1446,7 @@ test('首页推荐最近的待打卡任务，距离更近的已结束任务不�
   assert.equal(page.data.recommended, false)
 })
 
-test('首页下拉同步更新定位、推荐任务与距离，返回首页重新定位', async t => {
+test('首页手动刷新更新任务并保留地图中心，重新定位恢复就近推荐', async t => {
   let latitude = 0
   const tasks = [
     { id: 2, latitude: 1, longitude: 0, status: 'open', place_name: '北侧' },
@@ -1399,11 +1459,17 @@ test('首页下拉同步更新定位、推荐任务与距离，返回首页重�
   await page.onShow()
   assert.equal(page.data.selected.id, 1)
   latitude = 1
-  await page.onPullDownRefresh()
+  const previousTaskRequests = calls.filter(call => call.name === 'request' && call.options.url.endsWith('/tasks')).length
+  await page.loadTasks()
+  assert.equal(calls.filter(call => call.name === 'request' && call.options.url.endsWith('/tasks')).length, previousTaskRequests + 1)
+  assert.equal(calls.filter(call => call.name === 'getLocation').length, 1)
+  assert.equal(calls.filter(call => call.name === 'moveToLocation').length, 1)
+  assert.equal(page.data.selected.id, 1)
+  assert.equal(page.data.latitude, 0)
+  await page.locate()
   assert.equal(page.data.selected.id, 2)
   assert.equal(page.data.latitude, 1)
   assert.equal(page.data.selected.distanceText, '0 米')
-  assert.equal(calls.at(-1).name, 'stopPullDownRefresh')
   page.onHide()
   latitude = 0
   await page.onShow()
@@ -1411,14 +1477,14 @@ test('首页下拉同步更新定位、推荐任务与距离，返回首页重�
   assert.equal(calls.filter(call => call.name === 'getLocation').length, 3)
 })
 
-test('定位未返回时再次下拉，以新请求结果更新并等待新定位结束', async t => {
+test('定位未返回时重新显示首页或下拉任务页，采用最新定位结果', async t => {
   for (const name of ['index', 'tasks']) {
     const pending = []
     const { loadPage, calls } = fixture(t, { wx: { getLocation: options => pending.push(options) } })
     const page = loadPage(name)
     const first = page.locate()
     await new Promise(resolve => setImmediate(resolve))
-    const refresh = page.onPullDownRefresh()
+    const refresh = name === 'index' ? page.onShow() : page.onPullDownRefresh()
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(pending.length, 2)
     pending[0].success({ latitude: 1, longitude: 0, accuracy: 5 })
@@ -1429,7 +1495,7 @@ test('定位未返回时再次下拉，以新请求结果更新并等待新定�
     await refresh
     assert.equal(page.data.locating, false)
     assert.equal(page.data.tasks[0].distanceText, '0 米')
-    assert.equal(calls.at(-1).name, 'stopPullDownRefresh')
+    assert.equal(calls.some(call => call.name === 'stopPullDownRefresh'), name === 'tasks')
   }
 })
 
@@ -1617,19 +1683,43 @@ test('提交期间刷新详情不能重新开启打卡入口', async t => {
   assert.equal(page.data.error, '请稍后重试')
 })
 
-test('首页定位入口使用地图右下角的原生按钮', () => {
+test('首页关闭下拉刷新，地图右下角的刷新按钮在定位按钮上方', () => {
   const markup = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
   const style = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
-  assert.match(markup, /<view class="map-container">/)
-  assert.match(markup, /<button class="locate-button"[^>]*bindtap="locate"/)
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../pages/index/index.json'), 'utf8'))
+  const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../app.json'), 'utf8'))
+  assert.equal(config.enablePullDownRefresh ?? app.window.enablePullDownRefresh ?? false, false)
+  assert.match(markup, /<view class="map-controls">\s*<button[^>]*bindtap="loadTasks"[^>]*>[\s\S]*?<\/button>\s*<button[^>]*bindtap="locate"/)
   assert.match(markup, /aria-label="\{\{locating \? '正在定位' : '回到当前位置'\}\}"/)
-  assert.equal((markup.match(/bindtap="locate"/g) || []).length, 1)
-  assert.ok(markup.indexOf('class="locate-button"') > markup.indexOf('class="map-container"'))
-  assert.ok(markup.indexOf('class="locate-button"') < markup.indexOf('class="map-sheet"'))
-  assert.match(style, /\.locate-button\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
-  assert.match(style, /\.locate-button\s*\{[^}]*position: absolute;[^}]*right:[^;]+;[^}]*bottom:/)
+  assert.equal((markup.match(/bindtap="locate"/g) || []).length, 2)
+  assert.ok(markup.indexOf('class="map-controls"') > markup.indexOf('class="map-container"'))
+  assert.ok(markup.indexOf('class="map-controls"') < markup.indexOf('class="map-sheet"'))
+  assert.match(style, /\.map-tool-button\[size="mini"\]\s*\{[^}]*width: 44px;[^}]*height: 44px;/)
+  assert.match(style, /\.map-controls\s*\{[^}]*position: absolute;[^}]*right:[^;]+;[^}]*bottom:/)
   assert.match(markup, /locate-crosshair-horizontal/)
   assert.match(markup, /locate-crosshair-vertical/)
+})
+
+test('地图按标签显示可打卡标点，筛选时保留附近任务', async t => {
+  const { loadPage, calls } = fixture(t, { tasks: [
+    { id: 1, latitude: 0, status: 'open', can_checkin: true },
+    { id: 2, latitude: 0, status: 'open', can_checkin: false },
+    { id: 3, latitude: 2, status: 'completed' },
+    { id: 4, latitude: 3, status: 'expired' }
+  ] })
+  const page = loadPage('index')
+  await page.loadTasks()
+  const visibleIds = () => Array.from(page.data.markers, marker => marker.id).sort()
+  assert.deepEqual(visibleIds(), [1])
+  page.changeMarkerFilters({ detail: { value: ['checkable', 'open', 'completed'] } })
+  assert.deepEqual(visibleIds(), [1, 2, 3])
+  page.changeMarkerFilters({ detail: { value: ['expired'] } })
+  assert.deepEqual(visibleIds(), [4])
+  assert.equal(page.data.selected.id, 4)
+  page.changeMarkerFilters({ detail: { value: [] } })
+  assert.deepEqual(visibleIds(), [])
+  assert.equal(page.data.tasks.length, 4)
+  assert.equal(calls.some(call => call.name === 'getLocation' || call.name === 'moveToLocation'), false)
 })
 
 test('地图任务卡片标题单行省略，整卡可打开详情并使用地点副标题', () => {
@@ -1777,8 +1867,9 @@ test('个人记录追加失败保留已加载记录和游标，重试成功且�
   assert.equal(page.data.records.length, 20)
   assert.equal(page.data.hasMore, true)
   assert.equal(page.data.loading, false)
+  assert.equal(page.data.errorArea, 'records')
   fail = false
-  await page.onReachBottom()
+  await page.loadMoreRecords()
   assert.equal(page.data.records.length, 21)
   assert.equal(page.data.nickname, '未保存昵称')
 })
@@ -2028,6 +2119,8 @@ for (const pageName of ['index', 'tasks']) {
     if (pageName === 'index') {
       assert.equal(page.data.selected.id, 2)
       assert.equal(page.data.recommended, true)
+      assert.equal(page.data.markers.some(marker => marker.id === 1), false)
+      page.changeMarkerFilters({ detail: { value: ['checkable', 'expired'] } })
       assert.match(page.data.markers.find(marker => marker.id === 1).callout.content, /已截止/)
     } else {
       assert.deepEqual(Array.from(page.data.tasks, task => task.id), [2, 1, 3])
@@ -2461,7 +2554,7 @@ test('录音断网后保留幂等键，重试恢复原结果并避免再次上�
   assert.equal(page.data.task.canChallenge, true)
 })
 
-test('查询尚无成功结果时重传同一段音频及幂等键', async t => {
+test('查询无结果时等待用户确认，重传使用原音频与幂等键', async t => {
   const { loadPage, api } = fixture(t, { task: { creator_id: 2 } })
   await api.ensurePlayer()
   api.saveCheckin({ taskId: 1, requestId: 'saved', filePath: 'wxfile://saved', version: 3, position: { latitude: 0, longitude: 0, accuracy: 5 } })
@@ -2471,10 +2564,46 @@ test('查询尚无成功结果时重传同一段音频及幂等键', async t => 
   const uploads = []
   api.upload = async (...args) => { uploads.push(args); return { task: v2Task(), records: [], next_cursor: null } }
   await page.retryPending()
+  assert.equal(page.data.pendingState, 'ready')
+  assert.equal(uploads.length, 0)
+  await page.resubmitPending()
   assert.equal(uploads.length, 1)
   assert.equal(uploads[0][1], 'wxfile://saved')
   assert.equal(uploads[0][3], 3)
   assert.equal(uploads[0][4], 'saved')
+})
+
+test('查询不到打卡记录且原录音失效时提示状态，不发起上传', async t => {
+  const { loadPage, api, wx } = fixture(t)
+  await api.ensurePlayer()
+  api.saveCheckin({ taskId: 1, requestId: 'expired', filePath: 'wxfile://expired', version: 1, position: { latitude: 0, longitude: 0, accuracy: 5 } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  wx.getFileSystemManager = () => ({ stat: options => options.fail({ errMsg: 'stat:fail file not found' }) })
+  api.request = async () => { throw Object.assign(new Error('not yet'), { statusCode: 404 }) }
+  let uploads = 0
+  api.upload = async () => { uploads += 1 }
+  await page.retryPending()
+  assert.equal(uploads, 0)
+  assert.equal(page.data.pendingState, 'expired')
+  assert.equal(page.data.pendingUpload, true)
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(api.pendingCheckin(1).requestId, 'expired')
+})
+
+test('打卡位置授权与常见微信接口错误给出面向用户的提示', async t => {
+  const { loadPage, api } = fixture(t, { wx: {
+    getSetting: options => options.success({ authSetting: { 'scope.userLocation': false } })
+  } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.locate()
+  assert.equal(page.data.errorArea, 'location')
+  assert.equal(page.data.permissionScope, 'scope.userLocation')
+  assert.match(page.data.error, /位置权限/)
+  assert.match(api.errorText({ errMsg: 'request:fail timeout' }), /请求超时/)
+  assert.match(api.errorText({ errMsg: 'requirePrivacyAuthorize:fail privacy permission is not authorized' }), /隐私保护指引/)
+  assert.match(api.errorText(Object.assign(new Error('请求失败（HTTP 502）'), { statusCode: 502 })), /服务暂时不可用/)
 })
 
 test('任务记录分页切换范围使旧页失效，本人历次在服务器分页', async t => {

@@ -61,8 +61,15 @@ view, text, input, textarea, button, picker, map { box-sizing: border-box; }
 .pending { color: var(--warning); background: #fff3d6; }
 .info { color: var(--info); background: #eaf3fb; }
 .success { color: var(--brand); }
-.error { margin: 12px 0; padding: 12px; color: var(--danger); background: #fff1f0; border-radius: var(--control-radius); overflow-wrap: anywhere; }
+.error { margin: 10px 0; padding: 12px; color: var(--ink); background: #fff7f5; border: 1px solid #efdcd7; border-radius: var(--control-radius); line-height: 1.5; overflow-wrap: anywhere; }
+.error-title { display: flex; align-items: flex-start; gap: 8px; color: var(--danger); font-size: 14px; font-weight: 700; }
+.error-title::before { content: "!"; flex: 0 0 18px; height: 18px; margin-top: 1px; border: 1px solid currentColor; border-radius: 50%; font-size: 12px; line-height: 16px; text-align: center; }
+.error-detail { margin-top: 4px; color: var(--ink); font-size: 14px; }
+.error-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .error button { margin-top: 8px; }
+.error-actions button { margin-top: 0; }
+.error-diagnostic { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.notice { margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--canvas); }
 .loading { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 58px; color: var(--muted); font-size: 13px; }
 .empty { padding: 26px 12px; text-align: center; }
 .empty .title { margin-top: 10px; }

@@ -14,13 +14,15 @@ Page({
   },
   onUnload() { this.onHide() },
   onPullDownRefresh() { return this.loadProfile().finally(() => wx.stopPullDownRefresh()) },
-  onReachBottom() { if (this.data.hasMore && !this.data.loading) return this.loadProfile(true) },
+  onReachBottom() { if (this.data.hasMore && !this.data.loading && !this.data.recordsFailed) return this.loadProfile(true) },
+  returnToFriends() { wx.navigateBack() },
+  loadMoreRecords() { return this.loadProfile(true) },
   async loadProfile(append = false) {
     // 模板事件对象不能作为追加标志；新一轮读取使旧请求失效。
     append = append === true
     if (!this._visible || (append && (this.data.loading || !this._cursor))) return
     const generation = ++this._generation
-    this.setData({ loading: true, error: '', ...(!append ? { profile: null, records: [], hasMore: false } : {}) })
+    this.setData({ loading: true, error: '', profileUnavailable: false, recordsFailed: false, ...(!append ? { profile: null, records: [], hasMore: false } : {}) })
     try {
       if (!Number.isSafeInteger(this._friendId) || this._friendId <= 0) throw new Error('好友信息无效，请返回好友列表')
       await api.ensurePlayer()
@@ -35,7 +37,8 @@ Page({
       records: append ? this.data.records.concat(records) : records, hasMore: result.next_cursor !== null })
     } catch (error) {
       if (!this._visible || generation !== this._generation) return
-      this.setData({ error: error.statusCode === 404 ? '好友主页服务尚未更新，请联系管理员' : api.errorText(error),
+      this.setData({ error: error.statusCode === 404 ? '好友主页暂不可用，请返回好友列表。' : api.errorText(error),
+        profileUnavailable: [403, 404].includes(error.statusCode), recordsFailed: append && ![401, 403, 404].includes(error.statusCode),
         ...([401, 403, 404].includes(error.statusCode) ? { profile: null, records: [], hasMore: false } : {}) })
     } finally {
       if (this._visible && generation === this._generation) this.setData({ loading: false })

@@ -3,7 +3,7 @@ const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
 Page({
-  data: { loading: false, busy: false, error: '', keyword: '', friendTab: 'friends', searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [] },
+  data: { loading: false, busy: false, error: '', searchError: '', searchUnavailable: false, keyword: '', friendTab: 'friends', searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [] },
   onLoad() { this._destroyed = false; this._load = 0; this._search = 0 },
   onShow() { theme.applyTheme(this); return this.refresh() },
   onUnload() { this._destroyed = true; this._load += 1; this._search += 1 },
@@ -17,14 +17,14 @@ Page({
   setFriendTab(event) { this.setData({ friendTab: event.currentTarget.dataset.tab }) },
   onSearchInput(event) {
     this._search += 1
-    this.setData({ keyword: event.detail.value, results: [], searching: false, searched: false, hasMore: false })
+    this.setData({ keyword: event.detail.value, searchError: '', results: [], searching: false, searched: false, hasMore: false })
   },
   async searchPlayers() {
     if (this.data.busy || this.data.loading || this.data.searching || this._destroyed) return
     const keyword = this.data.keyword.trim()
-    if (!keyword) { this.setData({ error: '请输入玩家昵称' }); return }
+    if (!keyword) { this.setData({ searchError: '请输入玩家昵称' }); return }
     const generation = ++this._search
-    this.setData({ searching: true, searched: false, error: '', results: [] })
+    this.setData({ searching: true, searched: false, searchError: '', searchUnavailable: false, results: [] })
     try {
       await api.ensurePlayer()
       if (this._destroyed || generation !== this._search) return
@@ -37,8 +37,8 @@ Page({
     } catch (error) {
       if (!this._destroyed && generation === this._search) {
         if (error.statusCode === 401) this.clearRelationships()
-        this.setData({ error: error.statusCode === 404
-          ? '当前服务器未提供玩家搜索接口，请更新后端服务后重试'
+        this.setData({ searchUnavailable: error.statusCode === 404, searchError: error.statusCode === 404
+          ? '玩家搜索暂不可用。你仍可以查看已有好友和收到的申请。'
           : api.errorText(error) })
       }
     } finally {
@@ -49,7 +49,7 @@ Page({
     if (this.data.busy || this._destroyed) return
     const generation = ++this._load
     this._search += 1
-    this.setData({ loading: true, error: '', results: [], searched: false, searching: false, hasMore: false })
+    this.setData({ loading: true, error: '', searchError: '', results: [], searched: false, searching: false, hasMore: false })
     try {
       await api.ensurePlayer()
       if (this._destroyed || generation !== this._load) return

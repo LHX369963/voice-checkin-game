@@ -7,6 +7,14 @@
     <view wx:if="{{place}}" class="chosen-place"><view class="place-name">{{place.name}}</view><view class="meta">{{place.address}}</view></view>
     <view wx:else class="place-empty"><icon type="info" size="20" color="#55665d" /><text>尚未选择地点</text></view>
     <view class="field-error" wx:if="{{fieldErrors.place}}" aria-role="alert">{{fieldErrors.place}}</view>
+    <view class="error" wx:if="{{error && errorArea === 'place'}}" aria-role="alert">
+      <view class="error-title">{{permissionScope ? '位置权限未开启' : '未能选择地点'}}</view>
+      <view class="error-detail">{{error}}</view>
+      <view class="error-actions">
+        <button wx:if="{{permissionScope}}" class="button-soft" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button>
+        <button class="button-soft" size="mini" bindtap="choosePlace" wx:else disabled="{{choosing || publishing}}">重新选择地点</button>
+      </view>
+    </view>
     <map wx:if="{{place}}" class="map map-preview place-preview" latitude="{{place.latitude}}" longitude="{{place.longitude}}" scale="17" markers="{{markers}}" bindtap="choosePlace" />
     <view class="field spell-field" id="field-spell"><view class="section-heading"><view class="title">打卡咒语</view><text class="meta">{{spell.length}} / 20</text></view><input class="input" value="{{spell}}" bindinput="onSpellInput" maxlength="20" disabled="{{publishing || !loaded}}" placeholder="例如：芝麻开门" placeholder-class="input-placeholder" aria-label="打卡咒语" /><view class="field-error" wx:if="{{fieldErrors.spell}}" aria-role="alert">{{fieldErrors.spell}}</view></view>
   </view>
@@ -44,8 +52,20 @@
       <view class="field-error" wx:if="{{fieldErrors.deadline}}" aria-role="alert">{{fieldErrors.deadline}}</view>
     </view>
   </view>
-  <view class="error" wx:if="{{serviceError || (error && !invalidField)}}" aria-role="alert">{{serviceError || error}}<button wx:if="{{permissionScope}}" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button></view>
-  <button wx:if="{{!serviceReady && !checkingService}}" bindtap="checkService">重新检查服务</button>
-  <button wx:if="{{editing && !loaded && !loading}}" bindtap="loadTask">重新加载任务</button>
+  <view class="error" wx:if="{{serviceError}}" aria-role="alert">
+    <view class="error-title">暂时无法连接发布服务</view>
+    <view class="error-detail">{{serviceError}}</view>
+    <view class="error-actions">
+      <button class="button-soft" size="mini" bindtap="checkService" disabled="{{checkingService}}">重新检查服务</button>
+    </view>
+  </view>
+  <view class="error" wx:if="{{error && !invalidField && errorArea !== 'place' && !serviceError}}" aria-role="alert">
+    <view class="error-title">{{editing ? '未能完成任务编辑' : '未能完成任务发布'}}</view>
+    <view class="error-detail">{{error}}</view>
+    <view class="error-actions">
+      <button class="button-soft" size="mini" bindtap="loadTask" wx:if="{{editing && !loaded}}" disabled="{{loading}}">查看最新任务</button>
+      <button class="button-soft" size="mini" bindtap="publish" wx:elif="{{loaded && serviceReady}}" disabled="{{publishing || choosing || checkingService}}">{{editing ? '重新保存' : '重新发布'}}</button>
+    </view>
+  </view>
   <view class="submit-bar"><view class="meta submit-hint" wx:if="{{!publishing && !checkingService && (!place || !spell || (visibility === 'directed' && !recipients.length))}}">{{!place ? '请选择任务地点' : !spell ? '请填写打卡咒语' : '请选择接收好友'}}</view><button class="button-primary" type="primary" bindtap="publish" loading="{{publishing || checkingService}}" disabled="{{publishing || checkingService || !serviceReady || choosing || !loaded || !place || !spell}}">{{checkingService ? '正在检查服务' : publishing ? (editing ? '正在保存' : '正在发布') : editing ? '保存修改' : visibility === 'directed' ? '发布定向任务' : '发布公开任务'}}</button></view>
 </view>

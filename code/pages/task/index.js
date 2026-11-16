@@ -10,11 +10,16 @@ const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
 const { startRecorder, stopRecorder, statRecording } = require('../../utils/recorder')
 const { assessLocation } = require('../../utils/location')
+function vibrateMic() {
+  wx.vibrateShort({ type: 'light', fail() {} })
+}
+
 Page({
-  data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', permissionScope: '', phase: 'idle',
+  data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', permissionScope: '', errorArea: '', phase: 'idle',
     statusText: '', seconds: 0, recordingTime: '00:00', distanceText: '', withinRadius: false, success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
-    assignments: [], canManage: false, managing: false, pendingUpload: false, recordsLoading: false, recordsMore: false, recordCount: 0,
-    locating: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '', cancelling: false },
+    assignments: [], canManage: false, managing: false, pendingUpload: false, pendingState: '', recordsError: '', assignmentsError: '', recordsLoading: false, recordsMore: false, recordCount: 0,
+    locating: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '', cancelling: false,
+    holdRecording: false, holdCancel: false },
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
       this.setData({ permissionScope: '', error: '' })
@@ -50,10 +55,12 @@ Page({
     this._recordsLoad += 1
     this._locate += 1
     this.setData({ locating: false, cancelling: false })
+    this.clearHoldRecording()
     this.clearTimer()
     this._discard = true
     if (this.requestRecordingStop()) {
-      this.setData({ phase: this.data.task && !this.data.task.canChallenge ? 'completed' : 'idle', seconds: 0 })
+      this.setData({ phase: this.data.task && !this.data.task.canChallenge ? 'completed' : 'idle', seconds: 0,
+        ...(this.data.phase === 'submitting' ? { statusText: '' } : {}) })
     }
   },
   onUnload() { this.onHide(); this._destroyed = true },
@@ -61,19 +68,20 @@ Page({
     if (!this._visible || this._destroyed || (allowBusy !== true && ['preparing', 'recording', 'submitting'].includes(this.data.phase))) return
     // 详情刷新也使用请求代次，返回编辑页后可以安全读取新版本任务。
     const request = ++this._load
-    this.setData({ loading: true, error: this._stopError || (this.data.permissionScope ? this.data.error : '') })
+    this.setData({ loading: true, error: this._stopError || (this.data.permissionScope ? this.data.error : ''),
+      errorArea: this._stopError ? 'voice' : this.data.permissionScope ? this.data.errorArea : '' })
     try {
       await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
       const result = await api.request('/tasks/' + this._taskId)
       if (!this._visible || request !== this._load) return
       this.applyResult(result)
-      this.setData({ pendingUpload: !!api.pendingCheckin(this._taskId) })
+      this.setData({ pendingUpload: !!api.pendingCheckin(this._taskId), pendingState: '' })
       if (this.data.canManage && this.data.task.visibility === 'directed') await this.loadAssignments(request)
       if (!this._visible || request !== this._load) return
       this.setData({ distanceText: '', withinRadius: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '' })
     } catch (error) {
-      if (this._visible && request === this._load) this.setData({ error: api.errorText(error),
+      if (this._visible && request === this._load) this.setData({ error: api.errorText(error), errorArea: '',
         ...([401, 403, 404].includes(error.statusCode) ? { task: null, records: [], visibleRecords: [], assignments: [], canManage: false, canEdit: false } : {}) })
     } finally {
       if (this._visible && request === this._load) this.setData({ loading: false })
@@ -91,20 +99,22 @@ Page({
       canEdit: typeof task.can_edit === 'boolean' ? task.can_edit : !!(player && player.id === task.creator_id && task.status === 'open' && task.success_count === 0),
       canManage: !!(player && player.id === task.creator_id && task.status !== 'deleted'),
       recordCount: result.visible_record_count === undefined ? records.length : result.visible_record_count,
-      recordsMore: !!result.next_cursor, recordsLoading: false,
+      recordsMore: !!result.next_cursor, recordsLoading: false, recordsError: '',
       ...(this._pagedRecords ? { recordScope: 'task' } : {}),
       visibleRecords: this._pagedRecords || this.data.recordScope === 'place' ? records : records.filter(record => record.task_id === task.id),
       markers: [{ id: task.id, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45 }] })
   },
   async loadAssignments(request = this._load) {
+    this.setData({ assignmentsError: '' })
     try {
       const result = await api.request('/tasks/' + this._taskId + '/assignments')
       if (this._visible && request === this._load) this.setData({ assignments: (result.assignments || []).map(item => ({ ...item,
         stateText: ({ pending: '待接受', accepted: '已接受', rejected: '已拒绝', cancelled: '已取消' })[item.state] })) })
     } catch (error) {
-      if (this._visible && request === this._load) this.setData({ error: api.errorText(error) })
+      if (this._visible && request === this._load) this.setData({ assignmentsError: api.errorText(error) })
     }
   },
+  retryAssignments() { return this.loadAssignments() },
   setRecordScope(event) {
     const recordScope = event.currentTarget.dataset.scope
     if (this._pagedRecords) {
@@ -118,7 +128,7 @@ Page({
     append = append === true
     if (!this._visible || (append && (this.data.recordsLoading || !this._recordsCursor))) return
     const request = ++this._recordsLoad
-    this.setData({ recordsLoading: true, error: '', ...(!append ? { visibleRecords: [], recordsMore: false } : {}) })
+    this.setData({ recordsLoading: true, recordsError: '', ...(!append ? { visibleRecords: [], recordsMore: false } : {}) })
     try {
       const result = await api.request('/tasks/' + this._taskId + '/records?scope=' + this.data.recordScope + (append ? '&before=' + this._recordsCursor : ''))
       if (!this._visible || request !== this._recordsLoad) return
@@ -126,13 +136,14 @@ Page({
       this.setData({ visibleRecords: append ? this.data.visibleRecords.concat(result.records.map(presentation.recordView)) : result.records.map(presentation.recordView),
         recordsMore: !!result.next_cursor, recordCount: result.visible_record_count })
     } catch (error) {
-      if (this._visible && request === this._recordsLoad) this.setData({ error: api.errorText(error) })
+      if (this._visible && request === this._recordsLoad) this.setData({ recordsError: api.errorText(error) })
     } finally {
       if (this._visible && request === this._recordsLoad) this.setData({ recordsLoading: false })
     }
   },
-  onReachBottom() { if (this.data.recordsMore) return this.loadRecords(true) },
+  onReachBottom() { if (this.data.recordsMore && !this.data.recordsError) return this.loadRecords(true) },
   loadMoreRecords() { return this.loadRecords(true) },
+  retryRecords() { return this.loadRecords(this.data.recordsMore) },
   async decideAssignment(event) {
     if (this.data.managing || !this._visible) return
     this.setData({ managing: true, error: '' })
@@ -141,7 +152,7 @@ Page({
         decision: event.currentTarget.dataset.decision, version: this.data.task.version } })
       if (this._visible) await this.loadTask()
     } catch (error) {
-      if (this._visible) { await this.loadTask(); this.setData({ error: api.errorText(error) }) }
+      if (this._visible) { await this.loadTask(); this.setData({ error: api.errorText(error), errorArea: 'invitation' }) }
     } finally { if (!this._destroyed) this.setData({ managing: false }) }
   },
   async manageTask(event) {
@@ -156,7 +167,7 @@ Page({
         method: action === 'delete' ? 'DELETE' : 'POST', ...(action === 'delete' ? {} : { data: { version } }) })
       if (this._visible) await this.loadTask()
     } catch (error) {
-      if (this._visible && !this._destroyed) { await this.loadTask(); this.setData({ error: api.errorText(error) }) }
+      if (this._visible && !this._destroyed) { await this.loadTask(); this.setData({ error: api.errorText(error), errorArea: 'management' }) }
     } finally { if (!this._destroyed) this.setData({ managing: false }) }
   },
   updatePosition(position) {
@@ -178,16 +189,71 @@ Page({
     if (!this._visible || !this.data.task || this.data.locating || this.data.loading || this.data.managing
       || this.data.pendingUpload || ['preparing', 'recording', 'submitting'].includes(this.data.phase)) return
     const request = ++this._locate
-    this.setData({ locating: true, error: '', permissionScope: '', locationHint: '正在获取当前位置' })
+    this.setData({ locating: true, error: '', errorArea: 'location', permissionScope: '', locationHint: '正在获取当前位置' })
     try {
       const position = await api.location()
       if (this._visible && !this._destroyed && request === this._locate) this.updatePosition(position)
     } catch (error) {
       if (this._visible && !this._destroyed && request === this._locate) this.setData({ locationState: 'unknown',
-        withinRadius: false, distanceText: '', locationAccuracyText: '', locationHint: '定位失败，请重试', error: api.errorText(error), permissionScope: error.permissionScope || '' })
+        withinRadius: false, distanceText: '', locationAccuracyText: '', locationHint: '定位失败，请重试', errorArea: 'location', error: api.errorText(error), permissionScope: error.permissionScope || '' })
     } finally {
       if (this._visible && !this._destroyed && request === this._locate) this.setData({ locating: false })
     }
+  },
+  pressMic(event) {
+    const { phase, loading, managing, pendingUpload, locating, cancelling, holdRecording, locationState } = this.data
+    if (event.touches.length !== 1 || holdRecording || loading || managing || pendingUpload || locating || cancelling) return
+    if (phase === 'idle' && ['outside', 'uncertain'].includes(locationState)) return
+    if (phase === 'idle' || phase === 'recording') vibrateMic()
+  },
+  startHoldRecording(event) {
+    if (this.data.phase !== 'idle' || ['outside', 'uncertain'].includes(this.data.locationState)) return
+    const touch = (event.touches || [])[0] || (event.changedTouches || [])[0]
+    if (!touch) return
+    const recording = this.action(true)
+    if (this.data.holdRecording) {
+      this._holdTouch = touch
+      this._holdCancelEdge = null
+      wx.createSelectorQuery().select('#record-mic').boundingClientRect(rect => {
+        if (this._holdTouch === touch && rect) this._holdCancelEdge = rect.left
+      }).exec()
+    }
+    return recording
+  },
+  getHoldTouch(event) {
+    if (this._holdTouch) return event.changedTouches.find(touch => touch.identifier === this._holdTouch.identifier)
+  },
+  isHoldCancel(touch) {
+    return this._holdCancelEdge !== null && touch.clientX < this._holdCancelEdge
+  },
+  moveHoldRecording(event) {
+    const touch = this.getHoldTouch(event)
+    if (!touch) return
+    const holdCancel = this.isHoldCancel(touch)
+    if (holdCancel !== this.data.holdCancel) {
+      this.setData({ holdCancel })
+      vibrateMic()
+    }
+  },
+  releaseHoldRecording(event) {
+    const touch = this.getHoldTouch(event)
+    if (touch) return this.finishHoldRecording(this.isHoldCancel(touch))
+  },
+  cancelHoldRecording() { return this.finishHoldRecording(true) },
+  clearHoldRecording() {
+    this._holdTouch = null
+    if (this.data.holdRecording) this.setData({ holdRecording: false, holdCancel: false })
+  },
+  finishHoldRecording(cancel) {
+    if (!this.data.holdRecording) return
+    this.clearHoldRecording()
+    if (this.data.phase === 'recording') return cancel ? this.cancelRecording() : this.action()
+    if (this.data.phase !== 'preparing') return
+    this._operation += 1
+    this._discard = true
+    this._cancelled = true
+    this.setData(this._recordStartPending ? { statusText: '正在取消录音' }
+      : { phase: 'idle', statusText: '录音尚未开始，请再按住片刻' })
   },
   cancelRecording() {
     if (!this._visible || this.data.phase !== 'recording' || this.data.cancelling) return
@@ -198,8 +264,8 @@ Page({
     this.setData({ cancelling: true, statusText: '正在取消录音' })
     if (!this.requestRecordingStop()) this.setData({ cancelling: false })
   },
-  async action() {
-    if (this.data.pendingUpload || this.data.managing || this.data.locating || this.data.cancelling) return
+  async action(hold = false) {
+    if (!this._visible || this.data.holdRecording || this.data.pendingUpload || this.data.managing || this.data.locating || this.data.cancelling) return
     if (this.data.phase === 'recording') {
       if (this._cancelled) return this.cancelRecording()
       this._submittedAt = Date.now()
@@ -218,13 +284,16 @@ Page({
     // 每次开始念咒分配一个操作代次，后续 await 均验证它仍属于可见页面。
     const operation = ++this._operation
     const current = () => this._visible && !this._destroyed && operation === this._operation
-    this.setData({ phase: 'preparing', error: '', permissionScope: '', statusText: '正在定位' })
+    this.setData({ phase: 'preparing', holdRecording: hold === true, error: '', permissionScope: '', statusText: '正在定位', errorArea: 'voice' })
+    let errorArea = 'voice'
     try {
       await api.ensurePlayer()
       if (!current()) return
+      errorArea = 'location'
       const position = await api.location()
       if (!current()) return
       this.checkPosition(position)
+      errorArea = 'voice'
       await api.authorize('scope.record')
       if (!current()) return
       this._discard = false
@@ -236,15 +305,20 @@ Page({
       this._submittedAt = null
       this.setData({ elapsedText: '' })
       // 16 kHz 单声道匹配转写输入，24 kbps MP3 降低上传体积，单段上限为 60 秒。
+      this._recordStartPending = true
       startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' },
         this._recorderHandlers, () => !this._destroyed)
     } catch (error) {
+      if (!current()) return
+      this._recordStartPending = false
       this._discard = true
-      if (current()) this.setData({ phase: 'idle', statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
+      this.clearHoldRecording()
+      this.setData({ phase: 'idle', statusText: '', errorArea, error: api.errorText(error), permissionScope: error.permissionScope || '' })
     }
   },
   onRecordStart() {
     // 以原生 onStart 为真正录音起点，按钮点击和系统开始采集之间可能存在延迟。
+    this._recordStartPending = false
     this._started = Date.now()
     if (!this._visible || this._discard) { this.requestRecordingStop(); return }
     this.setData({ phase: 'recording', seconds: 0, recordingTime: '00:00', statusText: '正在录音' })
@@ -260,6 +334,7 @@ Page({
     }, 1000)
   },
   onRecordStop(result) {
+    this._recordStartPending = false
     this._stopError = ''
     this.clearTimer()
     if (this._discard || !this._visible) {
@@ -268,24 +343,38 @@ Page({
       this._cancelled = false
       return
     }
+    if (this.data.holdRecording) {
+      this._heldAudio = result
+      this.setData({ statusText: '录音已达时限，松手完成或滑向取消' })
+      return
+    }
     // 达到录音时长上限自动停止时，从 stop 回调起计时；手动停止使用点击时间。
     if (this._submittedAt === null) this._submittedAt = Date.now()
     this._submission = this.submitRecording(result)
   },
   onRecordError(error) {
+    this._recordStartPending = false
+    this.clearHoldRecording()
     this._stopError = ''
     this.clearTimer()
-    if (this._visible) this.setData({ phase: 'idle', cancelling: false, statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
+    if (this._visible) this.setData({ phase: 'idle', cancelling: false, statusText: '', errorArea: 'voice', error: api.errorText(error), permissionScope: error.permissionScope || '' })
   },
   onRecordInterruptionBegin() { this.interruptRecording() },
   onRecordPause() { this.interruptRecording() },
   interruptRecording() {
     // 来电、系统打断或暂停使当前录音无效，不能把不完整录音自动用于打卡。
+    this.clearHoldRecording()
     this._discard = true
     this.clearTimer()
     if (this.requestRecordingStop() && this._visible) this.setData({ phase: 'idle', statusText: '录音已中断，请重新开始' })
   },
   requestRecordingStop() {
+    if (this._heldAudio) {
+      const result = this._heldAudio
+      this._heldAudio = null
+      this.onRecordStop(result)
+      return true
+    }
     if (this._stopError) this.setData({ error: '' })
     try {
       stopRecorder(this)
@@ -293,7 +382,7 @@ Page({
       return true
     } catch (error) {
       this._stopError = api.errorText(error)
-      this.setData({ phase: 'recording', statusText: '停止录音失败，请再次停止', error: this._stopError })
+      this.setData({ phase: 'recording', statusText: '停止录音失败，请再次停止', errorArea: 'voice', error: this._stopError })
       if (this._visible) this.startTimer()
       return false
     }
@@ -303,6 +392,7 @@ Page({
     const operation = this._operation
     const current = () => this._visible && !this._destroyed && operation === this._operation
     this.setData({ phase: 'submitting', error: '', statusText: '正在检查录音和位置' })
+    let errorArea = 'voice'
     try {
       if (!result.tempFilePath || !Number.isFinite(result.duration) || result.duration <= 0) throw new Error('录音为空，请重新念咒')
       // 文件存在性检查与最终定位并行；校验通过后才发起上传。
@@ -311,14 +401,16 @@ Page({
         statRecording(result.tempFilePath)
       ])
       if (!current()) return
+      errorArea = 'location'
       if (location.error) throw location.error
       const position = location.position
       this.checkPosition(position)
-      this.setData({ statusText: '正在识别咒语' })
+      errorArea = 'voice'
+      this.setData({ statusText: '正在上传录音并验证咒语' })
       // 上传音频和位置证据，成功名额与个人重复校验由服务器事务决定。
       const pending = { taskId: this._taskId, filePath: result.tempFilePath, position, version: this._recordingVersion, requestId: this._requestId }
       api.saveCheckin(pending)
-      this.setData({ pendingUpload: true })
+      this.setData({ pendingUpload: true, pendingState: '' })
       const response = await api.upload(this._taskId, result.tempFilePath, position, this._recordingVersion, this._requestId)
       api.clearCheckin(pending.requestId)
       if (!current()) return
@@ -331,52 +423,75 @@ Page({
       if (!current()) return
       // 名额用完、重复完成或任务变化时，刷新服务器状态后恢复对应界面。
       if (error.statusCode === 409) await this.loadTask(true)
-      if (current()) this.setData({ phase: this.data.task && this.data.task.canChallenge ? 'idle' : 'completed',
-        pendingUpload: !!api.pendingCheckin(this._taskId), statusText: '', error: api.errorText(error), permissionScope: error.permissionScope || '' })
+      if (current()) {
+        const pendingUpload = !!api.pendingCheckin(this._taskId)
+        this.setData({ phase: this.data.task && this.data.task.canChallenge ? 'idle' : 'completed', pendingUpload, statusText: '',
+          errorArea: pendingUpload ? 'recovery' : errorArea, error: api.errorText(error), permissionScope: error.permissionScope || '' })
+      }
     }
   },
-  async retryPending() {
+  async retryPending(resubmit = false) {
     if (!this._visible || this.data.phase === 'submitting') return
+    resubmit = resubmit === true
     const pending = api.pendingCheckin(this._taskId)
-    if (!pending) { this.setData({ pendingUpload: false }); return }
+    if (!pending) { this.setData({ pendingUpload: false, pendingState: '', error: '', statusText: '' }); return }
     const operation = ++this._operation
     const current = () => this._visible && !this._destroyed && operation === this._operation
-    this.setData({ phase: 'submitting', error: '', statusText: '正在确认上次结果' })
+    const idlePhase = this.data.task && this.data.task.canChallenge ? 'idle' : 'completed'
+    this.setData({ phase: 'submitting', error: '', errorArea: 'recovery', statusText: '正在确认上次结果' })
     try {
       await api.ensurePlayer()
       if (!current()) return
-      let result
       if (pending.playerId !== api.player().id) {
-        const error = new Error('玩家身份已变化，请重新加载任务')
+        const error = new Error('当前微信账号与录音所属账号不同，请重新加载任务。')
         error.statusCode = 409
         throw error
       }
+      let result
       try { result = await api.request('/checkins/by-request/' + pending.requestId) } catch (error) {
         if (error.statusCode !== 404) throw error
         if (!current()) return
-        try { await statRecording(pending.filePath) } catch (error) { throw new Error('原录音已失效，稍后查询结果或放弃重试') }
+        let pendingState = 'ready'
+        try { await statRecording(pending.filePath) } catch { pendingState = 'expired' }
         if (!current()) return
+        if (!resubmit || pendingState === 'expired') {
+          this.setData({ phase: idlePhase, pendingState, statusText: '' })
+          return
+        }
+        this.setData({ statusText: '正在上传录音并验证咒语' })
         result = await api.upload(pending.taskId, pending.filePath, pending.position, pending.version, pending.requestId)
       }
       api.clearCheckin(pending.requestId)
       if (!current()) return
       this.applyResult(result)
-      this.setData({ pendingUpload: false, statusText: '打卡成功' })
+      this.setData({ pendingUpload: false, pendingState: '', statusText: '打卡成功' })
     } catch (error) {
       if ([400, 409, 413, 422].includes(error.statusCode)) api.clearCheckin(pending.requestId)
       if (current()) {
         if (error.statusCode === 409) await this.loadTask(true)
-        if (current()) this.setData({ error: api.errorText(error), phase: this.data.task && this.data.task.canChallenge ? 'idle' : 'completed', pendingUpload: !!api.pendingCheckin(this._taskId) })
+        if (!current()) return
+        const pendingUpload = !!api.pendingCheckin(this._taskId)
+        this.setData({ error: api.errorText(error), errorArea: pendingUpload ? 'recovery' : 'voice', statusText: '',
+          phase: this.data.task && this.data.task.canChallenge ? 'idle' : 'completed', pendingUpload })
       }
     }
   },
+  resubmitPending() { return this.retryPending(true) },
   async discardPending() {
     if (this.data.phase === 'submitting') return
     const pending = api.pendingCheckin(this._taskId)
-    const { confirm } = await api.invoke('showModal', { title: '放弃重试', content: '上次请求仍可能成功并保留记录。确认放弃这段录音的重试？' })
+    const expired = this.data.pendingState === 'expired'
+    let confirm
+    try {
+      ({ confirm } = await api.invoke('showModal', { title: expired ? '结束查询' : '放弃重试',
+        content: expired ? '如果原请求稍后成功，成功记录仍会保留。现在结束查询？' : '上次请求仍可能成功并保留记录。确认放弃这段录音的重试？' }))
+    } catch (error) {
+      if (!this._destroyed) this.setData({ error: api.errorText(error), errorArea: 'recovery' })
+      return
+    }
     if (confirm && pending && this._visible && !this._destroyed) {
       api.clearCheckin(pending.requestId)
-      this.setData({ pendingUpload: false })
+      this.setData({ pendingUpload: false, pendingState: '', statusText: '' })
       await this.loadTask()
     }
   },
@@ -388,6 +503,7 @@ Page({
   openLocation() {
     // 查看任务地点使用微信内置地图，复用发布者选定的 GCJ-02 坐标。
     const task = this.data.task
-    if (task) wx.openLocation({ latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address })
+    if (task) wx.openLocation({ latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address,
+      fail: error => { if (!this._destroyed) this.setData({ error: api.errorText(error), errorArea: 'map', permissionScope: '' }) } })
   }
 })
