@@ -2,19 +2,39 @@
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
+function filterFriends(friends, value) {
+  const keyword = value.trim().toLowerCase()
+  return keyword ? friends.filter(friend => friend.nickname.toLowerCase().includes(keyword)) : friends
+}
 Page({
-  data: { loading: false, busy: false, error: '', searchError: '', searchUnavailable: false, keyword: '', friendTab: 'friends', searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [] },
-  onLoad() { this._destroyed = false; this._load = 0; this._search = 0 },
-  onShow() { theme.applyTheme(this); return this.refresh() },
+  data: { loading: false, busy: false, error: '', searchError: '', searchUnavailable: false, keyword: '', friendKeyword: '', view: 'friends', friendTab: 'incoming', visibleFriends: [], searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [] },
+  onLoad(options = {}) {
+    this._destroyed = false
+    this._load = 0
+    this._search = 0
+    this.setData({ view: ['add', 'requests'].includes(options.view) ? options.view : 'friends' })
+  },
+  async onShow() {
+    theme.applyTheme(this)
+    wx.setNavigationBarTitle({ title: { friends: '我的好友', add: '添加好友', requests: '好友申请' }[this.data.view] })
+    await this.refresh()
+    if (this.data.view === 'add' && this.data.keyword.trim()) return this.searchPlayers()
+  },
   onUnload() { this._destroyed = true; this._load += 1; this._search += 1 },
   onPullDownRefresh() { return this.refresh().finally(() => wx.stopPullDownRefresh()) },
   clearRelationships() {
     this._load += 1
     this._search += 1
-    this.setData({ friends: [], incoming: [], outgoing: [], results: [],
+    this.setData({ friends: [], visibleFriends: [], incoming: [], outgoing: [], results: [],
       loading: false, searching: false, searched: false, hasMore: false })
   },
+  openAddFriend() { wx.navigateTo({ url: '/pages/friends/index?view=add' }) },
+  openRequests() { wx.navigateTo({ url: '/pages/friends/index?view=requests' }) },
   setFriendTab(event) { this.setData({ friendTab: event.currentTarget.dataset.tab }) },
+  onFriendSearchInput(event) {
+    const friendKeyword = event.detail.value
+    this.setData({ friendKeyword, visibleFriends: filterFriends(this.data.friends, friendKeyword) })
+  },
   onSearchInput(event) {
     this._search += 1
     this.setData({ keyword: event.detail.value, searchError: '', results: [], searching: false, searched: false, hasMore: false })
@@ -32,13 +52,13 @@ Page({
       if (this._destroyed || generation !== this._search) return
       this.setData({ results: result.players.map(item => ({ ...item,
         avatarSrc: presentation.avatarUrl(item.avatar_url),
-        actionText: { friends: '已是好友', incoming: '请处理收到的申请', outgoing: '已发送申请', none: '添加' }[item.relationship] })),
+        actionText: { friends: '已是好友', incoming: '待处理', outgoing: '已申请', none: '添加' }[item.relationship] })),
       searched: true, hasMore: result.has_more })
     } catch (error) {
       if (!this._destroyed && generation === this._search) {
         if (error.statusCode === 401) this.clearRelationships()
         this.setData({ searchUnavailable: error.statusCode === 404, searchError: error.statusCode === 404
-          ? '玩家搜索暂不可用。你仍可以查看已有好友和收到的申请。'
+          ? '添加好友暂不可用，请稍后重试。'
           : api.errorText(error) })
       }
     } finally {
@@ -56,7 +76,8 @@ Page({
       const result = await api.request('/friends')
       if (this._destroyed || generation !== this._load) return
       const view = items => items.map(item => ({ ...item, avatarSrc: presentation.avatarUrl(item.avatar_url) }))
-      this.setData({ friends: view(result.friends), incoming: view(result.incoming), outgoing: view(result.outgoing) })
+      const friends = view(result.friends)
+      this.setData({ friends, visibleFriends: filterFriends(friends, this.data.friendKeyword), incoming: view(result.incoming), outgoing: view(result.outgoing) })
     } catch (error) {
       if (!this._destroyed && generation === this._load) {
         if (error.statusCode === 401) this.clearRelationships()
@@ -91,6 +112,7 @@ Page({
       this.setData({ results: [], searched: false, searching: false, hasMore: false })
       if (succeeded) wx.showToast({ title: '操作成功', icon: 'success' })
       await this.refresh()
+      if (this.data.view === 'add' && this.data.keyword.trim()) await this.searchPlayers()
       if (conflict && !this._destroyed && !this.data.error) this.setData({ error: conflict })
     }
   },
@@ -108,11 +130,10 @@ Page({
   },
   async remove(event) {
     if (this.data.busy || this.data.loading || this._confirming || this._destroyed) return
-    const { id, pending } = event.currentTarget.dataset
+    const { id } = event.currentTarget.dataset
     this._confirming = true
     try {
-      const result = await api.invoke('showModal', { title: pending ? '撤回申请' : '解除好友',
-        content: pending ? '确认撤回这条好友申请？' : '确认解除与该玩家的好友关系？' })
+      const result = await api.invoke('showModal', { title: '撤回申请', content: '确认撤回这条好友申请？' })
       if (result.confirm && !this._destroyed) return this.mutate('/friends/' + id, 'DELETE')
     } catch (error) {
       if (!this._destroyed) this.setData({ error: api.errorText(error) })

@@ -8,14 +8,16 @@
 .friend-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .friend-name .meta { margin-top: 4px; }
 .friend-row button { flex-shrink: 0; }
-.friend-link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 44px; }
 .friend-pressed { background: var(--brand-soft); }
-.page .remove-friend { color: var(--danger); }
 .request-item { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .request-item:last-child { padding-bottom: 0; border-bottom: 0; }
 .request-item .friend-row { padding-bottom: 8px; border-bottom: 0; }
 .request-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
-.friend-search { padding: 0; border: 0; background: transparent; }
+.friend-search { margin-bottom: 12px; }
+.friends-toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+.friends-toolbar button { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; min-width: 0; }
+.friends-request-button { position: relative; }
+.friend-request-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 .friends-page .tabs { margin-bottom: 12px; }
 .friend-tab-count { margin-left: 4px; font-size: 12px; }

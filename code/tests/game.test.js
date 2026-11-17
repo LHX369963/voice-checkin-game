@@ -1810,10 +1810,10 @@ test('个人成功记录按游标触底加载，统计总数与页面长度分�
     options.success({ statusCode: 200, data: { id: 1, nickname: '甲', published_count: 1, completed_count: 23,
       records: append ? personalRecords(3) : personalRecords(20, 23), next_cursor: append ? null : 4 } })
   }
-  const page = loadPage('profile')
+  const page = loadPage('friend-profile', { owner: 'me', view: 'records' })
   await page.loadProfile()
   assert.equal(page.data.records.length, 20)
-  assert.equal(page.data.player.completed_count, 23)
+  assert.equal(page.data.profile.completed_count, 23)
   await page.onReachBottom()
   assert.equal(page.data.records.length, 23)
   assert.equal(page.data.hasMore, false)
@@ -1836,7 +1836,7 @@ test('个人记录旧分页不能覆盖刷新结果，追加期间禁止重复�
     options.success({ statusCode: 200, data: { id: 1, nickname: '甲', completed_count: 21,
       records: personalRecords(20, 21), next_cursor: 2 } })
   }
-  const page = loadPage('profile')
+  const page = loadPage('friend-profile', { owner: 'me', view: 'records' })
   await page.loadProfile()
   const append = page.onReachBottom()
   await new Promise(resolve => setImmediate(resolve))
@@ -1846,11 +1846,11 @@ test('个人记录旧分页不能覆盖刷新结果，追加期间禁止重复�
   pending.success({ statusCode: 200, data: { id: 1, nickname: '旧资料', records: personalRecords(1), next_cursor: null } })
   await append
   assert.equal(page.data.records.length, 20)
-  assert.equal(page.data.player.nickname, '甲')
+  assert.equal(page.data.profile.nickname, '甲')
   assert.equal(page.data.hasMore, true)
 })
 
-test('个人记录追加失败保留已加载记录和游标，重试成功且昵称草稿保留', async t => {
+test('全部记录追加失败保留已加载记录和游标，允许重试', async t => {
   const { loadPage, wx } = fixture(t)
   const request = wx.request
   let fail = true
@@ -1861,19 +1861,16 @@ test('个人记录追加失败保留已加载记录和游标，重试成功且�
     options.success({ statusCode: 200, data: { id: 1, nickname: '甲', completed_count: 21,
       records: append ? personalRecords(1) : personalRecords(20, 21), next_cursor: append ? null : 2 } })
   }
-  const page = loadPage('profile')
+  const page = loadPage('friend-profile', { owner: 'me', view: 'records' })
   await page.loadProfile()
-  page.editNickname()
-  page.onNicknameInput({ detail: { value: '未保存昵称' } })
   await page.onReachBottom()
   assert.equal(page.data.records.length, 20)
   assert.equal(page.data.hasMore, true)
   assert.equal(page.data.loading, false)
-  assert.equal(page.data.errorArea, 'records')
+  assert.equal(page.data.recordsFailed, true)
   fail = false
   await page.loadMoreRecords()
   assert.equal(page.data.records.length, 21)
-  assert.equal(page.data.nickname, '未保存昵称')
 })
 
 test('任务搜索按标题地点地址咒语和发布者字面匹配，清空后恢复完整集合', async t => {
@@ -2860,4 +2857,76 @@ test('定向任务的接收者响应在隐藏、卸载或新详情加载后失�
     assert.equal(page.data.assignments.length, action === 'refresh' ? 1 : 0)
     if (action === 'refresh') assert.equal(page.data.assignments[0].player_id, 3)
   }
+})
+
+test('个人主页展示最近两条记录，三个统计项进入对应详情且保留昵称离开确认', async t => {
+  const { loadPage, api, calls, wx } = fixture(t)
+  api.request = async () => ({ id: 1, nickname: '甲', checkin_count: 5, records: personalRecords(5), next_cursor: null })
+  const page = loadPage('profile')
+  await page.loadProfile()
+  assert.deepEqual(Array.from(page.data.records, record => record.id), [5, 4])
+  assert.equal(page.data.player.checkin_count, 5)
+  await page.openPublishedTasks()
+  assert.equal(calls.at(-1).options.url, '/pages/friend-profile/index?owner=me&view=published')
+  await page.openCompletedTasks()
+  assert.equal(calls.at(-1).options.url, '/pages/friend-profile/index?owner=me&view=completed')
+  await page.openAllRecords()
+  assert.equal(calls.at(-1).options.url, '/pages/friend-profile/index?owner=me&view=records')
+  await page.editNickname()
+  page.onNicknameInput({ detail: { value: '昵称草稿' } })
+  wx.showModal = options => options.success({ confirm: false })
+  const navigationCount = calls.filter(call => call.name === 'navigateTo').length
+  await page.openCompletedTasks()
+  assert.equal(calls.filter(call => call.name === 'navigateTo').length, navigationCount)
+  assert.equal(page.data.nickname, '昵称草稿')
+})
+
+test('发布任务详情使用本人范围并包含删除任务，任务可进入详情', async t => {
+  const { loadPage, calls } = fixture(t, { tasks: [{ id: 5, title: '发布任务详情' }] })
+  const page = loadPage('friend-profile', { owner: 'me', view: 'published' })
+  await page.onShow()
+  assert.equal(page.data.tasks.length, 1)
+  assert.equal(page.data.tasks[0].title, '发布任务详情')
+  assert.ok(calls.some(call => call.name === 'request' && call.options.url.endsWith('/tasks?scope=mine&deleted=true')))
+  assert.ok(calls.some(call => call.name === 'setNavigationBarTitle' && call.options.title === '发布任务'))
+  page.openTask({ currentTarget: { dataset: { id: 5 } } })
+  assert.equal(calls.at(-1).options.url, '/pages/task/index?id=5')
+  await page.removeFriend()
+  assert.equal(calls.some(call => call.name === 'showModal'), false)
+})
+
+test('完成任务详情跨页去重并保留最近打卡信息，打卡次数详情保留每次记录', async t => {
+  const { loadPage, api } = fixture(t)
+  api.request = async url => ({ id: 1, nickname: '甲', checkin_count: 5, completed_task_count: 3,
+    records: url.includes('?')
+      ? [{ id: 2, task_id: 2, created_at: '2026-01-01' }, { id: 1, task_id: 1, created_at: '2026-01-01' }]
+      : [{ id: 5, task_id: 3, created_at: '2026-01-03' }, { id: 4, task_id: 3, created_at: '2026-01-02' }, { id: 3, task_id: 2, created_at: '2026-01-02' }],
+    next_cursor: url.includes('?') ? null : 3 })
+  const completed = loadPage('friend-profile', { owner: 'me', view: 'completed' })
+  await completed.onShow()
+  assert.deepEqual(Array.from(completed.data.records, record => record.id), [5, 3])
+  await completed.onReachBottom()
+  assert.deepEqual(Array.from(completed.data.records, record => record.id), [5, 3, 1])
+  assert.equal(completed.data.hasMore, false)
+  const records = loadPage('friend-profile', { owner: 'me', view: 'records' })
+  await records.onShow()
+  await records.onReachBottom()
+  assert.deepEqual(Array.from(records.data.records, record => record.id), [5, 4, 3, 2, 1])
+})
+
+test('发布任务详情合并未删除与已删除任务，按最新发布排序并去重', async t => {
+  const { loadPage, api } = fixture(t)
+  const active = Array.from({ length: 9 }, (_, index) => ({ id: index + 3, title: '任务' + (index + 3), created_at: '2026-01-01', status: 'open' }))
+  const deleted = [2, 1].map(id => ({ id, title: '删除任务' + id, created_at: '2026-01-01', status: 'deleted' }))
+  const paths = []
+  api.request = async url => {
+    paths.push(url)
+    return { tasks: url.endsWith('deleted=true') ? deleted.concat(active[0]) : active }
+  }
+  const page = loadPage('friend-profile', { owner: 'me', view: 'published' })
+  await page.loadProfile()
+  assert.deepEqual(paths.sort(), ['/tasks?scope=mine', '/tasks?scope=mine&deleted=true'])
+  assert.equal(page.data.tasks.length, 11)
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+  assert.equal(page.data.tasks.filter(task => task.status === 'deleted').length, 2)
 })

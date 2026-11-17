@@ -10,7 +10,7 @@
 .nickname-editor .input { flex: 1; min-width: 0; }
 .nickname-editor button { flex-shrink: 0; }
 .profile-counts { display: flex; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; }
-.profile-counts > view { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.page .profile-counts .profile-count { flex: 1; min-width: 0; padding: 0; background: transparent; border-radius: 0; }
 .profile-counts .meta { margin-top: 4px; font-size: 12px; }
 .count-value { font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
 .profile-navigation { padding-top: 0; padding-bottom: 0; }
@@ -24,10 +24,12 @@
 .history-spell { margin: 3px 0 2px; }
 .history-pressed { background: var(--brand-soft); }
 
-.profile-counts > view + view { border-left: 1px solid var(--line); }
+.profile-counts > button + button { border-left: 1px solid var(--line); }
 .navigation-label { display: flex; align-items: center; gap: 9px; }
 .settings-icon { width: 20px; color: var(--brand); font-size: 20px; line-height: 1; text-align: center; }
 .rank-icon { display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 19px; height: 16px; color: var(--brand); }
 .rank-icon > view { width: 4px; height: 7px; border: 1px solid currentColor; border-radius: 1px; }
 .rank-icon > view:nth-child(2) { height: 11px; }
 .rank-icon > view:nth-child(3) { height: 15px; }
+.history-section-heading { justify-content: flex-start; gap: 8px; }
+.page .history-all { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 8px; }

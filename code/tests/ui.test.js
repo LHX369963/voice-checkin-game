@@ -12,11 +12,11 @@ const required = {
   tasks: ['setMode', 'toggleDeleted', 'onSearchInput', 'clearSearch', 'onStatusChange', 'onSortChange', 'openTask', 'createTask'],
   create: ['choosePlace', 'onTitleInput', 'onSpellInput', 'onVisibility', 'chooseRecipients', 'onCountInput', 'onRepeatSwitch', 'onRadiusInput', 'onRadiusSlide', 'onDeadlineSwitch', 'onDeadlineDate', 'onDeadlineTime', 'publish', 'checkService', 'loadTask'],
   task: ['action', 'locate', 'cancelRecording', 'openLocation', 'editTask', 'manageTask', 'decideAssignment', 'retryPending', 'discardPending', 'setRecordScope', 'loadMoreRecords', 'loadTask'],
-  friends: ['searchPlayers', 'addFriend', 'decide', 'remove', 'openFriend', 'refresh'],
-  'friend-profile': ['loadProfile', 'openTask'],
+  friends: ['onFriendSearchInput', 'openAddFriend', 'openRequests', 'searchPlayers', 'addFriend', 'decide', 'remove', 'openFriend', 'refresh'],
+  'friend-profile': ['loadProfile', 'openTask', 'removeFriend', 'openAllRecords'],
   recipients: ['onSelection', 'confirm', 'loadFriends'],
   rankings: ['setMetric', 'loadRankings', 'openTasks'],
-  profile: ['openSettings', 'openFriends', 'openRankings', 'onChooseAvatar', 'editNickname', 'saveNickname', 'openTask', 'loadProfile'],
+  profile: ['openAllRecords', 'openPublishedTasks', 'openCompletedTasks', 'openSettings', 'openFriends', 'openRankings', 'onChooseAvatar', 'editNickname', 'saveNickname', 'openTask', 'loadProfile'],
   settings: ['openPermissions', 'openInfrastructure'],
   infrastructure: ['chooseTarget', 'locate', 'startRecording', 'stopRecording', 'playRecording', 'stopPlayback', 'checkAiService', 'transcribeRecording', 'judgeTranscript', 'openSettings', 'openPrivacyContract']
 }
@@ -52,6 +52,7 @@ test('个人页设置入口排列在打卡排行之后，编号使用 ID 格式'
   assert.match(markup, /class="navigation-row" bindtap="openSettings"/)
   assert.ok(markup.indexOf('bindtap="openSettings"') > markup.indexOf('bindtap="openRankings"'))
   assert.match(markup, /ID：\{\{player.id\}\}/)
+  assert.ok(markup.includes("editingNickname ? '取消' : '编辑昵称'"))
   assert.doesNotMatch(markup + style, /profile-toolbar|玩家 #/)
 })
 
@@ -149,4 +150,67 @@ test('原生导航和页面引用的本地图标存在且可解码为有尺寸�
     assert.equal(image.subarray(1, 4).toString(), 'PNG', asset)
     assert.ok(image.readUInt32BE(16) > 0 && image.readUInt32BE(20) > 0, asset)
   }
+})
+
+test('好友整行进入主页，解除好友位于主页底部', () => {
+  const list = fs.readFileSync(path.join(root, 'pages/friends/index.wxml'), 'utf8')
+  const profile = fs.readFileSync(path.join(root, 'pages/friend-profile/index.wxml'), 'utf8')
+  assert.match(list, /<view class="friend-row" wx:for="{{visibleFriends}}"[^>]*bindtap="openFriend"/)
+  assert.doesNotMatch(list, /remove-friend|friend-link|>解除</)
+  assert.ok(profile.indexOf('bindtap="removeFriend"') > profile.indexOf('成功打卡记录'))
+  assert.match(profile, /class="button-danger remove-friend" bindtap="removeFriend"[^>]*>解除好友<\/button>/)
+})
+
+test('好友筛选、添加好友和申请标签分别展示在对应页面', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/friends/index.wxml'), 'utf8')
+  const main = markup.slice(markup.indexOf('<block'), markup.indexOf('</block>'))
+  assert.ok(main.includes('wx:if="{{view === \'friends\'}}"'))
+  assert.ok(main.includes('placeholder="搜索好友昵称"'))
+  assert.ok(main.includes('bindtap="openAddFriend"'))
+  assert.ok(main.includes('bindtap="openRequests"'))
+  const toolbar = main.slice(main.indexOf('<view class="friends-toolbar">'), main.indexOf('<view class="friend-search'))
+  assert.ok(toolbar.includes('bindtap="openRequests"'))
+  assert.ok(toolbar.includes('bindtap="openAddFriend"'))
+  assert.ok(toolbar.includes('class="badge pending"'))
+  assert.doesNotMatch(markup, /request-entry/)
+  assert.doesNotMatch(main, /bindtap="searchPlayers"|class="tabs"/)
+  assert.ok(markup.includes('<view class="friend-search" wx:if="{{view === \'add\'}}">'))
+  assert.ok(markup.includes('placeholder="输入玩家昵称"'))
+  assert.ok(markup.includes('<view class="tabs" wx:if="{{view === \'requests\'}}">'))
+  assert.doesNotMatch(markup, /data-tab="friends"|搜索玩家昵称|>我的好友</)
+  assert.ok(markup.includes('>处理申请</button>'))
+})
+
+test('好友申请红点固定在按钮右上角并由收到的待处理申请控制', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/friends/index.wxml'), 'utf8')
+  const style = fs.readFileSync(path.join(root, 'pages/friends/index.wxss'), 'utf8')
+  assert.ok(markup.includes('class="button-outline friends-request-button"'))
+  assert.ok(markup.includes('<view class="friend-request-dot" wx:if="{{incoming.length}}" aria-hidden="true"></view></button>'))
+  assert.ok(style.includes('.friends-request-button { position: relative; }'))
+  assert.ok(style.includes('.friend-request-dot { position: absolute; top: 6px; right: 6px;'))
+  assert.ok(style.includes('background: var(--danger);'))
+})
+
+test('个人和好友主页提供全部记录入口，次数紧邻标题且解除按钮铺满宽度', () => {
+  for (const name of ['profile', 'friend-profile']) {
+    const markup = fs.readFileSync(path.join(root, 'pages', name, 'index.wxml'), 'utf8')
+    const style = fs.readFileSync(path.join(root, 'pages', name, 'index.wxss'), 'utf8')
+    assert.ok(markup.includes('class="section-heading history-section-heading"'))
+    assert.ok(markup.includes('bindtap="openAllRecords"'))
+    assert.ok(markup.includes('查看全部记录'))
+    assert.ok(style.includes('.history-section-heading { justify-content: flex-start; gap: 8px; }'))
+  }
+  const friend = fs.readFileSync(path.join(root, 'pages/friend-profile/index.wxml'), 'utf8')
+  const style = fs.readFileSync(path.join(root, 'pages/friend-profile/index.wxss'), 'utf8')
+  assert.ok(friend.includes('ID：{{profile.id}}'))
+  assert.doesNotMatch(friend, /page-title|完成任务数|累计打卡次数/)
+  assert.ok(style.includes('.page .remove-friend { display: block; width: 100%; }'))
+  const profile = fs.readFileSync(path.join(root, 'pages/profile/index.wxml'), 'utf8')
+  assert.ok(profile.includes('bindtap="openPublishedTasks"'))
+  assert.ok(profile.includes('bindtap="openCompletedTasks"'))
+})
+
+test('发布任务详情按进行中、已结束、已截止和已删除使用不同状态配色', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/friend-profile/index.wxml'), 'utf8')
+  assert.ok(markup.includes("class=\"badge {{item.status === 'open' ? 'active' : item.status === 'completed' ? 'info' : item.status === 'expired' ? 'pending' : ''}}\">{{item.statusText}}"))
 })

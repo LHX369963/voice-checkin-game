@@ -5,9 +5,10 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-function fixture(request, pageFile = '../pages/friends/index.js') {
+function fixture(request, pageFile = '../pages/friends/index.js', options = { id: '2' }) {
   let definition
   const calls = []
+  const titles = []
   const api = { applyTheme() {}, ensurePlayer: async () => ({ id: 1 }),
     errorText: error => error.message, avatarUrl: value => value ? 'https://test' + value : '', formatTime: value => '时间:' + value,
     SERVICE_URL: 'https://test',
@@ -18,11 +19,11 @@ function fixture(request, pageFile = '../pages/friends/index.js') {
       return request ? request(url, options) : { friends: [], incoming: [], outgoing: [] }
     } }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, pageFile), 'utf8'), {
-    require: () => api, Page: value => { definition = value }, wx: { showToast() {}, stopPullDownRefresh() {}, navigateTo: options => calls.push(options) }
+    require: () => api, Page: value => { definition = value }, wx: { setNavigationBarTitle: options => titles.push(options.title), showToast() {}, stopPullDownRefresh() {}, navigateTo: options => calls.push(options), navigateBack: () => calls.push({ navigateBack: true }) }
   })
   const page = { ...definition, data: { ...definition.data }, setData(value) { Object.assign(this.data, value) } }
-  page.onLoad({ id: '2' })
-  return { page, calls, api }
+  page.onLoad(options)
+  return { page, calls, api, titles }
 }
 
 test('好友列表展示最新资料和头像，申请由本人身份发送', async () => {
@@ -38,7 +39,7 @@ test('好友列表展示最新资料和头像，申请由本人身份发送', as
   assert.equal(page.data.results.length, 0)
 })
 
-test('未选择搜索结果及已有好友无法申请，接受拒绝及解除使用对应接口', async () => {
+test('未选择搜索结果及已有好友无法申请，接受拒绝及撤回使用对应接口', async () => {
   const { page, calls } = fixture()
   await page.onShow()
   await page.addFriend({ currentTarget: { dataset: { id: 99 } } })
@@ -101,7 +102,7 @@ test('搜索列出同名玩家并区分关系，空输入不请求', async () =>
   await page.searchPlayers()
   assert.equal(page.data.results.length, 2)
   assert.equal(page.data.results[0].avatarSrc, 'https://test/avatar')
-  assert.equal(page.data.results[1].actionText, '已发送申请')
+  assert.equal(page.data.results[1].actionText, '已申请')
   assert.equal(page.data.hasMore, true)
 })
 
@@ -138,11 +139,11 @@ test('刷新好友后先前搜索的延迟结果失效', async () => {
   assert.equal(page.data.hasMore, false)
 })
 
-test('搜索不可用时提示其他可用操作，避免误认为没有玩家', async () => {
+test('添加好友搜索暂不可用时提示稍后重试', async () => {
   const { page } = fixture(async () => { throw Object.assign(new Error('Not Found'), { statusCode: 404 }) })
   page.setData({ keyword: '小明' })
   await page.searchPlayers()
-  assert.equal(page.data.searchError, '玩家搜索暂不可用。你仍可以查看已有好友和收到的申请。')
+  assert.equal(page.data.searchError, '添加好友暂不可用，请稍后重试。')
   assert.equal(page.data.searched, false)
   assert.equal(page.data.searching, false)
 })
@@ -154,7 +155,7 @@ test('好友主页加载资料、分页记录并进入任务，返回时重新�
     return { nickname: '朋友', avatar_url: '/avatar', completed_count: 2,
       records: [{ id: url.includes('?') ? 1 : 2, task_id: 10, place_name: '地点', spell: '咒语', created_at: 'today' }],
       next_cursor: url.includes('?') ? null : 2 }
-  }, '../pages/friend-profile/index.js')
+  }, '../pages/friend-profile/index.js', { id: '2', view: 'records' })
   await page.onShow()
   assert.equal(page.data.profile.avatarSrc, 'https://test/avatar')
   assert.equal(page.data.records[0].timeText, '时间:today')
@@ -238,7 +239,7 @@ test('会话失效清空好友资料并阻止并行旧搜索恢复数据', async
   assert.equal(page.data.loading || page.data.searching, false)
 })
 
-test('解除好友确认框互斥，取消后可再次打开', async () => {
+test('撤回申请确认框互斥，取消后可再次打开', async () => {
   const pending = []
   let confirmations = 0
   const { page, api, calls } = fixture()
@@ -255,4 +256,194 @@ test('解除好友确认框互斥，取消后可再次打开', async () => {
   assert.equal(confirmations, 2)
   pending.splice(0).forEach(done => done({ confirm: false }))
   await second
+})
+
+test('好友主页解除好友确认互斥，取消后可重试并返回列表', async () => {
+  const { page, api, calls } = fixture(async () => ({ nickname: '朋友', records: [], next_cursor: null }), '../pages/friend-profile/index.js')
+  await page.onShow()
+  let resolveModal
+  let confirmations = 0
+  api.invoke = async (method, options) => {
+    assert.equal(method, 'showModal')
+    assert.equal(options.title, '解除好友')
+    assert.ok(options.content.includes('朋友'))
+    confirmations += 1
+    return new Promise(resolve => { resolveModal = resolve })
+  }
+  const first = page.removeFriend()
+  await page.removeFriend()
+  assert.equal(confirmations, 1)
+  resolveModal({ confirm: false })
+  await first
+  assert.equal(calls.length, 1)
+  assert.ok(page.data.profile)
+  const second = page.removeFriend()
+  resolveModal({ confirm: true })
+  await second
+  assert.equal(calls[1].url, '/friends/2')
+  assert.equal(calls[1].options.method, 'DELETE')
+  assert.equal(calls[2].navigateBack, true)
+  assert.equal(page.data.profile, null)
+  assert.equal(page.data.records.length, 0)
+  assert.equal(page.data.busy, false)
+})
+
+test('好友主页解除失败可重试，提交期间阻止重复操作和分页', async () => {
+  let rejectRemoval
+  const { page, api, calls } = fixture(async (url, options) => options
+    ? new Promise((resolve, reject) => { rejectRemoval = reject })
+    : { nickname: '朋友', records: [{ task_id: 10 }], next_cursor: 2 }, '../pages/friend-profile/index.js')
+  await page.onShow()
+  const removal = page.removeFriend()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.data.busy, true)
+  await page.removeFriend()
+  await page.loadProfile()
+  await page.onReachBottom()
+  page.openTask({ currentTarget: { dataset: { id: 10 } } })
+  assert.equal(calls.length, 2)
+  rejectRemoval(new Error('网络失败'))
+  await removal
+  assert.equal(page.data.error, '网络失败')
+  assert.equal(page.data.busy, false)
+  assert.equal(page.data.profile.nickname, '朋友')
+  api.request = async () => ({})
+  await page.removeFriend()
+  assert.equal(page.data.profile, null)
+  assert.equal(calls.at(-1).navigateBack, true)
+})
+
+test('好友主页离开后确认结果失效，解除期间返回主页会重新加载', async () => {
+  const { page, api, calls } = fixture(async () => ({ nickname: '朋友', records: [], next_cursor: null }), '../pages/friend-profile/index.js')
+  await page.onShow()
+  let resolveModal
+  api.invoke = () => new Promise(resolve => { resolveModal = resolve })
+  const confirming = page.removeFriend()
+  page.onHide()
+  resolveModal({ confirm: true })
+  await confirming
+  assert.equal(calls.length, 1)
+  await page.onShow()
+  let resolveRemoval
+  api.invoke = async () => ({ confirm: true })
+  api.request = async (url, options) => options
+    ? new Promise(resolve => { resolveRemoval = resolve })
+    : { nickname: '朋友', records: [], next_cursor: null }
+  const removal = page.removeFriend()
+  await new Promise(resolve => setImmediate(resolve))
+  page.onHide()
+  await page.onShow()
+  resolveRemoval({})
+  await removal
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.data.busy, false)
+  assert.equal(page.data.profile.nickname, '朋友')
+  assert.equal(calls.some(call => call.navigateBack), false)
+})
+
+test('好友页面入口使用独立原生导航，返回后恢复主页面标题', async () => {
+  const { page, calls, titles } = fixture()
+  await page.onShow()
+  assert.equal(page.data.view, 'friends')
+  assert.equal(titles.at(-1), '我的好友')
+  page.openAddFriend()
+  page.openRequests()
+  assert.equal(calls[1].url, '/pages/friends/index?view=add')
+  assert.equal(calls[2].url, '/pages/friends/index?view=requests')
+  for (const [view, title] of [['add', '添加好友'], ['requests', '好友申请'], ['invalid', '我的好友']]) {
+    const child = fixture(undefined, '../pages/friends/index.js', { view })
+    await child.page.onShow()
+    assert.equal(child.titles.at(-1), title)
+    assert.equal(child.page.data.friendTab, 'incoming')
+  }
+  await page.onShow()
+  assert.equal(titles.at(-1), '我的好友')
+})
+
+test('搜索好友在本地筛选昵称，保留完整好友关系及刷新后的筛选', async () => {
+  let friends = [{ id: 2, nickname: '朋友 Alice', avatar_url: '/avatar' }, { id: 3, nickname: '朋友 小明' }]
+  const { page, calls } = fixture(async () => ({ friends, incoming: [], outgoing: [] }))
+  await page.onShow()
+  page.onFriendSearchInput({ detail: { value: ' ALICE ' } })
+  assert.equal(calls.length, 1)
+  assert.equal(page.data.visibleFriends.length, 1)
+  assert.equal(page.data.visibleFriends[0].id, 2)
+  assert.equal(page.data.visibleFriends[0].avatarSrc, 'https://test/avatar')
+  assert.equal(page.data.friends.length, 2)
+  friends = [{ id: 4, nickname: 'Alice 新朋友' }, { id: 3, nickname: '朋友 小明' }]
+  await page.refresh()
+  assert.equal(page.data.visibleFriends.length, 1)
+  assert.equal(page.data.visibleFriends[0].id, 4)
+  page.onFriendSearchInput({ detail: { value: '不存在' } })
+  assert.equal(page.data.visibleFriends.length, 0)
+  page.onFriendSearchInput({ detail: { value: '' } })
+  assert.equal(page.data.visibleFriends.length, 2)
+})
+
+test('添加好友后搜索结果更新为已申请，返回添加页面时重新读取关系', async () => {
+  let relationship = 'none'
+  const { page, calls } = fixture(async (url, options) => {
+    if (options) { relationship = 'outgoing'; return {} }
+    if (url.startsWith('/players/search')) return { players: [{ id: 2, nickname: '朋友', relationship }], has_more: false }
+    return { friends: [], incoming: [], outgoing: relationship === 'outgoing' ? [{ id: 2, nickname: '朋友' }] : [] }
+  }, '../pages/friends/index.js', { view: 'add' })
+  await page.onShow()
+  page.onSearchInput({ detail: { value: '朋友' } })
+  await page.searchPlayers()
+  await page.addFriend({ currentTarget: { dataset: { id: 2 } } })
+  assert.equal(page.data.results[0].relationship, 'outgoing')
+  assert.equal(page.data.results[0].actionText, '已申请')
+  assert.equal(page.data.outgoing.length, 1)
+  relationship = 'incoming'
+  await page.onShow()
+  assert.equal(page.data.results[0].relationship, 'incoming')
+  page.openRequests()
+  assert.equal(calls.at(-1).url, '/pages/friends/index?view=requests')
+})
+
+test('会话失效同时清空筛选好友列表', async () => {
+  const { page } = fixture(async () => { throw Object.assign(new Error('请重新登录'), { statusCode: 401 }) })
+  page.setData({ friends: [{ id: 2, nickname: '朋友' }], visibleFriends: [{ id: 2, nickname: '朋友' }] })
+  await page.refresh()
+  assert.equal(page.data.visibleFriends.length, 0)
+  assert.equal(page.data.friends.length, 0)
+})
+
+test('打开和反复进入申请页保留收到的申请，接受或拒绝后同步数量', async () => {
+  let incoming = [{ id: 2, nickname: '朋友甲' }, { id: 3, nickname: '朋友乙' }]
+  const request = async (url, options) => {
+    if (options) { incoming = incoming.filter(item => url !== '/friends/' + item.id); return {} }
+    return { friends: [], incoming, outgoing: [{ id: 4, nickname: '朋友丙' }] }
+  }
+  const main = fixture(request).page
+  await main.onShow()
+  assert.equal(main.data.incoming.length, 2)
+  main.openRequests()
+  assert.equal(main.data.incoming.length, 2)
+  const requests = fixture(request, '../pages/friends/index.js', { view: 'requests' }).page
+  await requests.onShow()
+  requests.setFriendTab({ currentTarget: { dataset: { tab: 'outgoing' } } })
+  await requests.onShow()
+  await main.onShow()
+  assert.equal(main.data.incoming.length, 2)
+  await requests.decide({ currentTarget: { dataset: { id: 2, accept: 'yes' } } })
+  await main.onShow()
+  assert.equal(main.data.incoming.length, 1)
+  await requests.decide({ currentTarget: { dataset: { id: 3, accept: 'no' } } })
+  await main.onShow()
+  assert.equal(main.data.incoming.length, 0)
+  assert.equal(main.data.outgoing.length, 1)
+})
+
+test('好友主页展示 ID 与最近两条记录，全部记录使用独立入口和关系校验', async () => {
+  const { page, calls } = fixture(async () => ({ id: 2, nickname: '朋友', checkin_count: 4, visible_record_count: 4,
+    records: [4, 3, 2, 1].map(id => ({ id, task_id: id, created_at: 'today' })), next_cursor: 1 }), '../pages/friend-profile/index.js')
+  await page.onShow()
+  assert.equal(page.data.profile.id, 2)
+  assert.equal(page.data.records.length, 2)
+  assert.equal(page.data.records[0].id, 4)
+  await page.onReachBottom()
+  assert.equal(calls.length, 1)
+  page.openAllRecords()
+  assert.equal(calls[1].url, '/pages/friend-profile/index?id=2&view=records')
 })

@@ -9,7 +9,7 @@
     </view>
   </view>
   <view class="section profile-identity" wx:if="{{player}}">
-    <view class="profile-heading"><button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{avatarSaving || saving || loading}}" aria-label="更换头像"><image wx:if="{{avatarSrc}}" class="avatar-image" src="{{avatarSrc}}" mode="aspectFill" /><view wx:else class="avatar-placeholder">BIT</view></button><view class="profile-name"><view class="title">{{player.nickname}}</view><view class="meta">ID：{{player.id}}</view><view class="meta" wx:if="{{avatarSaving}}">正在保存头像</view></view><button class="button-outline" size="mini" bindtap="editNickname" disabled="{{saving || loading || avatarSaving}}">{{editingNickname ? '取消' : '编辑'}}</button></view>
+    <view class="profile-heading"><button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{avatarSaving || saving || loading}}" aria-label="更换头像"><image wx:if="{{avatarSrc}}" class="avatar-image" src="{{avatarSrc}}" mode="aspectFill" /><view wx:else class="avatar-placeholder">BIT</view></button><view class="profile-name"><view class="title">{{player.nickname}}</view><view class="meta">ID：{{player.id}}</view><view class="meta" wx:if="{{avatarSaving}}">正在保存头像</view></view><button class="button-outline" size="mini" bindtap="editNickname" disabled="{{saving || loading || avatarSaving}}">{{editingNickname ? '取消' : '编辑昵称'}}</button></view>
     <view class="error" wx:if="{{error && errorArea === 'avatar'}}" aria-role="alert">
       <view class="error-title">头像未能保存</view>
       <view class="error-detail">{{error}}</view>
@@ -25,23 +25,16 @@
         <button class="button-soft" size="mini" bindtap="saveNickname" disabled="{{saving || loading || avatarSaving || !nickname}}">重新保存昵称</button>
       </view>
     </view>
-    <view class="profile-counts"><view><view class="count-value">{{player.published_count}}</view><view class="meta">发布任务</view></view><view><view class="count-value">{{player.completed_task_count}}</view><view class="meta">完成任务</view></view><view><view class="count-value">{{player.checkin_count}}</view><view class="meta">打卡次数</view></view></view>
+    <view class="profile-counts"><button class="profile-count" bindtap="openPublishedTasks" disabled="{{saving || avatarSaving || loading}}"><view class="count-value">{{player.published_count}}</view><view class="meta">发布任务</view></button><button class="profile-count" bindtap="openCompletedTasks" disabled="{{saving || avatarSaving || loading}}"><view class="count-value">{{player.completed_task_count}}</view><view class="meta">完成任务</view></button><button class="profile-count" bindtap="openAllRecords" disabled="{{saving || avatarSaving || loading}}"><view class="count-value">{{player.checkin_count}}</view><view class="meta">打卡次数</view></button></view>
   </view>
   <view class="section profile-navigation">
     <button class="navigation-row" bindtap="openFriends"><view class="navigation-label"><image class="pin-icon" src="/assets/tabbar/profile-selected.png" mode="aspectFit" aria-hidden="true" />我的好友</view><text class="chevron">›</text></button>
     <button class="navigation-row" bindtap="openRankings"><view class="navigation-label"><view class="rank-icon" aria-hidden="true"><view /><view /><view /></view>打卡排行</view><text class="chevron">›</text></button>
     <button class="navigation-row" bindtap="openSettings"><view class="navigation-label"><text class="settings-icon" aria-hidden="true">⚙︎</text>设置</view><text class="chevron">›</text></button>
   </view>
-  <view class="section history-section"><view class="section-heading"><view class="title">我的打卡记录</view><text class="meta" wx:if="{{player}}">{{player.checkin_count}} 次</text></view>
+  <view class="section history-section"><view class="section-heading history-section-heading"><view class="title">我的打卡记录</view><text class="meta" wx:if="{{player}}">{{player.checkin_count}} 次</text></view>
     <view class="empty" wx:if="{{!loading && !records.length && (!error || errorArea === 'avatar' || errorArea === 'nickname')}}"><view class="title">暂无打卡记录</view></view>
     <view class="record history-link" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask" hover-class="history-pressed" aria-role="button"><image class="pin-icon" src="/assets/tabbar/map-selected.png" mode="aspectFit" aria-hidden="true" /><view class="history-main"><view class="history-heading"><view class="history-title">{{item.title}}</view><text class="badge active">第 {{item.ordinal}} 次</text></view><view class="meta history-place">{{item.place_name}}</view><view class="meta history-spell">{{item.spell}}</view><view class="meta">{{item.timeText}}<text wx:if="{{item.deleted_at}}"> · 任务已删除</text></view></view><text class="chevron">›</text></view>
-    <view class="error" wx:if="{{error && errorArea === 'records'}}" aria-role="alert">
-      <view class="error-title">未能加载更多打卡记录</view>
-      <view class="error-detail">{{error}}</view>
-      <view class="error-actions">
-        <button class="button-soft" size="mini" bindtap="loadMoreRecords" disabled="{{loading}}">重试加载记录</button>
-      </view>
-    </view>
-    <view class="list-footer" wx:if="{{records.length && errorArea !== 'records'}}">{{loading ? '正在加载记录' : hasMore ? '还有更多记录' : '已显示全部记录'}}</view>
+    <button wx:if="{{player}}" class="button-link history-all" bindtap="openAllRecords">查看全部记录<text class="chevron" aria-hidden="true">›</text></button>
   </view>
 </view>
