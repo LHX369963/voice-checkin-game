@@ -142,7 +142,7 @@ class V2Tests(unittest.TestCase):
         for scope in ('public', 'available'):
             response = self.client.get('/api/tasks?scope=' + scope, headers=self.header_for(third)).json()
             self.assertNotIn(task['id'], [t['id'] for t in response['tasks']])
-        place = self.client.get(f"/api/tasks/{self.task['id']}/records?scope=place", headers=self.header_for(third)).json()
+        place = self.client.get(f"/api/tasks/{self.task['id']}/records?scope=task", headers=self.header_for(third)).json()
         self.assertEqual((place['records'], place['visible_record_count'], place['next_cursor']), ([], 0, None))
         self.client.post('/api/friends', headers=self.bob_header, json={'player_id': third['id']})
         self.client.patch('/api/friends/' + str(self.bob['id']), headers=self.header_for(third), json={'accept': True})
@@ -266,7 +266,7 @@ class V2Tests(unittest.TestCase):
         for metric in ('completed_tasks', 'checkins'):
             ranking = self.client.get('/api/rankings?metric=' + metric, headers=self.header_for(self.bob)).json()
             self.assertEqual(ranking['my_rank']['score'], 1)
-        place = self.client.get(f"/api/tasks/{other['id']}/records?scope=place", headers=self.header_for(self.bob)).json()
+        place = self.client.get(f"/api/tasks/{other['id']}/records?scope=task", headers=self.header_for(self.bob)).json()
         self.assertEqual([row['task_id'] for row in place['records']], [other['id']])
         self.assertEqual(self.client.get('/api/checkins/by-request/first', headers=self.header_for(self.bob)).status_code, 404)
         self.assertEqual(self.client.delete(path + '?version=2', headers=self.header_for()).status_code, 404)
@@ -402,10 +402,14 @@ class V2Tests(unittest.TestCase):
         self.assertIsNone(cursor)
         self.assertEqual(len(set(ids)), 300)
         self.assertEqual(ids, sorted(ids, reverse=True))
-        place = self.client.get(f"/api/tasks/{self.task['id']}/records?scope=place", headers=self.header_for(third)).json()
-        self.assertEqual(place['visible_record_count'], 300)
-        self.assertEqual(len(place['records']), 20)
-        self.assertEqual(len(self.client.get('/api/tasks?scope=available', headers=self.header_for(third)).json()['tasks']), 61)
+        available = self.client.get('/api/tasks?scope=available', headers=self.header_for(third)).json()['tasks']
+        self.assertEqual(len(available), 61)
+        task = next(item for item in available if item['id'] != self.task['id'])
+        records = self.client.get(f"/api/tasks/{task['id']}/records?scope=task", headers=self.header_for(third)).json()
+        self.assertEqual(records['visible_record_count'], 5)
+        self.assertEqual(len(records['records']), 5)
+        mine = self.client.get(f"/api/tasks/{task['id']}/records?scope=mine", headers=self.header_for(third)).json()
+        self.assertEqual((mine['records'], mine['visible_record_count']), ([], 0))
 
 
 class V2ConcurrencyTests(unittest.TestCase):

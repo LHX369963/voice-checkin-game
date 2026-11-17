@@ -5,7 +5,7 @@
     <view class="section task-overview">
       <view class="task-heading"><view class="page-title">{{task.title}}</view><text class="badge {{task.statusClass}}">{{task.statusText}}</text><text class="badge {{task.completionClass}}">{{task.completionText}}</text></view>
       <view class="meta task-place">{{task.place_name}}</view>
-      <view class="publisher"><image wx:if="{{task.creatorAvatarSrc}}" class="publisher-avatar" src="{{task.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{task.creator_name}} 发布</view><text class="badge {{task.visibility === 'directed' ? 'info' : ''}}">{{task.visibility === 'directed' ? '好友定向' : '公开任务'}}</text></view>
+      <view class="publisher"><image wx:if="{{task.creatorAvatarSrc}}" class="publisher-avatar" src="{{task.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{task.creator_name}} 发布</view><text class="badge {{task.visibility === 'directed' ? 'pending' : 'public-task'}}">{{task.visibility === 'directed' ? '好友定向' : '公开任务'}}</text></view>
       <view class="meta published-time"><text>发布于 {{task.timeText}}</text></view>
       <view class="participation-note" wx:if="{{task.participationText}}" aria-role="status">{{task.participationText}}</view>
     </view>
@@ -25,50 +25,53 @@
     </view>
     <view class="section location-section {{task.canChallenge ? 'checkin-step' : ''}}">
       <view class="section-heading">
-        <view class="title step-title" wx:if="{{task.canChallenge}}"><text class="step-label">第 1 步</text><text>定位</text></view>
+        <view class="title step-title" wx:if="{{task.canChallenge}}"><text class="step-label">第 1 步</text><text>校验定位</text><view class="location-success" wx:if="{{withinRadius}}"><icon type="success" size="14" color="#096448" /><text>定位成功</text></view></view>
         <view class="title" wx:else>任务地点</view>
-        <button class="button-link" size="mini" bindtap="openLocation">查看地点</button>
+        <button class="button-link" size="mini" wx:if="{{task.canChallenge && withinRadius}}" bindtap="toggleLocation" aria-expanded="{{locationExpanded}}">{{locationExpanded ? '收起' : '展开'}}</button>
       </view>
-      <view class="meta location-address">{{task.address || task.place_name}}</view>
-      <map class="map map-preview task-map" latitude="{{task.latitude}}" longitude="{{task.longitude}}" scale="17" markers="{{markers}}" />
-      <view wx:if="{{task.canChallenge}}" class="location-control">
-        <button class="checkin-action" bindtap="locate" loading="{{locating}}" hover-class="checkin-action-pressed"
-          disabled="{{locating || loading || managing || pendingUpload || phase === 'preparing' || phase === 'recording' || phase === 'submitting'}}"
-          aria-label="{{locating ? '正在定位' : (distanceText ? '重新定位' : '定位')}}">
-          <view wx:if="{{!locating}}" class="checkin-action-disc" aria-hidden="true">
-            <image class="location-icon" src="/assets/tabbar/map.png" mode="aspectFit" />
+      <view wx:if="{{!task.canChallenge || locationExpanded}}">
+        <view class="location-address-row"><view class="meta location-address">{{task.address || task.place_name}}</view><button class="button-link" size="mini" bindtap="openLocation">查看地点</button></view>
+        <map class="map map-preview task-map" latitude="{{task.latitude}}" longitude="{{task.longitude}}" scale="17" markers="{{markers}}" />
+        <view class="meta" wx:if="{{!task.canChallenge}}">打卡半径 {{task.radius}} 米</view>
+        <view wx:if="{{task.canChallenge}}" class="location-control">
+          <button class="checkin-action" bindtap="locate" loading="{{locating}}" hover-class="checkin-action-pressed"
+            disabled="{{locating || loading || managing || pendingUpload || phase === 'preparing' || phase === 'recording' || phase === 'submitting'}}"
+            aria-label="{{locating ? '正在校验定位' : '重新定位'}}">
+            <view wx:if="{{!locating}}" class="checkin-action-disc" aria-hidden="true">
+              <image class="location-icon" src="/assets/tabbar/map.png" mode="aspectFit" />
+            </view>
+          </button>
+          <view class="meta" aria-hidden="true">{{locating ? '正在校验定位' : '重新定位'}}</view>
+        </view>
+        <view wx:if="{{task.canChallenge}}" class="checkin-location">
+          <view class="location-facts">
+            <view class="location-distance">{{distanceText || '尚未定位'}}</view>
+            <view class="meta">打卡半径 {{task.radius}} 米<text wx:if="{{locationAccuracyText}}"> · {{locationAccuracyText}}</text></view>
           </view>
-        </button>
-        <view class="meta" aria-hidden="true">{{distanceText ? '重新定位' : '定位'}}</view>
-      </view>
-      <view wx:if="{{task.canChallenge}}" class="checkin-location">
-        <view class="location-facts">
-          <view class="location-distance">{{distanceText || '尚未定位'}}</view>
-          <view class="meta">打卡半径 {{task.radius}} 米<text wx:if="{{locationAccuracyText}}"> · {{locationAccuracyText}}</text></view>
+          <view wx:if="{{!error || errorArea !== 'location'}}" class="{{locationState === 'outside' || locationState === 'uncertain' ? 'notice' : 'meta'}} {{withinRadius ? 'success' : ''}}" aria-role="status">{{locationHint}}</view>
         </view>
-        <view wx:if="{{!error || errorArea !== 'location'}}" class="{{locationState === 'outside' || locationState === 'uncertain' ? 'notice' : 'meta'}} {{withinRadius ? 'success' : ''}}" aria-role="status">{{locationHint}}</view>
-      </view>
-      <view class="error" wx:if="{{error && errorArea === 'location'}}" aria-role="alert">
-        <view class="error-title">{{permissionScope ? '位置权限未开启' : '未能确认当前位置'}}</view>
-        <view class="error-detail">{{error}}</view>
-        <view class="error-actions">
-          <button wx:if="{{permissionScope}}" class="button-soft" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button>
-          <button class="button-soft" size="mini" bindtap="locate" wx:elif="{{task.canChallenge}}" disabled="{{locating || phase !== 'idle'}}">重新定位</button>
-          <button class="button-soft" size="mini" bindtap="openLocation" wx:else>重新打开地图</button>
+        <view class="error" wx:if="{{error && errorArea === 'location'}}" aria-role="alert">
+          <view class="error-title">{{permissionScope ? '位置权限未开启' : '未能确认当前位置'}}</view>
+          <view class="error-detail">{{error}}</view>
+          <view class="error-actions">
+            <button wx:if="{{permissionScope}}" class="button-soft" size="mini" open-type="openSetting" bindopensetting="onPermissionSettings">权限设置</button>
+            <button class="button-soft" size="mini" bindtap="locate" wx:elif="{{task.canChallenge}}" disabled="{{locating || phase !== 'idle'}}">重新定位</button>
+            <button class="button-soft" size="mini" bindtap="openLocation" wx:else>重新打开地图</button>
+          </view>
         </view>
-      </view>
-      <view class="error" wx:if="{{error && errorArea === 'map'}}" aria-role="alert">
-        <view class="error-title">未能打开任务地点</view>
-        <view class="error-detail">{{error}}</view>
-        <view class="error-actions">
-          <button class="button-soft" size="mini" bindtap="openLocation" >重新打开地图</button>
+        <view class="error" wx:if="{{error && errorArea === 'map'}}" aria-role="alert">
+          <view class="error-title">未能打开任务地点</view>
+          <view class="error-detail">{{error}}</view>
+          <view class="error-actions">
+            <button class="button-soft" size="mini" bindtap="openLocation" >重新打开地图</button>
+          </view>
         </view>
       </view>
     </view>
     <view class="section checkin-step challenge-section" wx:if="{{task.canChallenge}}">
       <view class="section-heading">
         <view class="title step-title"><text class="step-label">第 2 步</text><text>语音打卡</text></view>
-        <text class="badge active" wx:if="{{task.myCompleted}}">已成功 {{task.my_checkin_count}} 次</text>
+        <text class="badge info" wx:if="{{task.myCompleted}}">已成功 {{task.my_checkin_count}} 次</text>
       </view>
       <view class="spell-panel">
         <view class="meta">打卡咒语</view>
@@ -88,7 +91,7 @@
         </button>
         <view wx:if="{{holdRecording}}" class="mic-choice mic-choice-finish {{holdCancel ? '' : 'mic-choice-selected'}}">完成</view>
       </view>
-      <view wx:if="{{phase === 'idle'}}" class="meta mic-hint">点按录音，或长按说话、松手完成、左滑取消（最长 {{maxSeconds}} 秒）</view>
+      <view wx:if="{{phase === 'idle'}}" class="meta mic-hint"><view>可点按 · 可长按</view><view>本任务最长录音 {{maxSeconds}} 秒</view></view>
       <view wx:elif="{{phase === 'recording' && !holdRecording && !cancelling}}" class="meta mic-hint">点按圆形按钮结束并打卡</view>
       <view wx:if="{{phase === 'recording'}}" class="voice-wave" aria-hidden="true">
         <view wx:for="{{[4, 8, 13, 9, 20, 33, 17, 10, 6, 11, 16, 14, 7, 12, 23, 34, 19, 15, 3, 5]}}" wx:key="*this" style="height: {{item}}px" />
@@ -98,9 +101,7 @@
       <view wx:if="{{phase === 'submitting'}}" class="verification-progress" aria-hidden="true">
         <view class="verification-progress-segment" />
       </view>
-      <view class="meta device-hint" wx:if="{{isDevtools}}">语音打卡请在手机上测试</view>
       <button wx:if="{{phase === 'recording' && !holdRecording}}" class="button-link cancel-recording" bindtap="cancelRecording" loading="{{cancelling}}" disabled="{{cancelling}}">取消录音</button>
-      <view class="meta challenge-caption">{{task.allow_repeat ? '可重复成功 · 每次独立记录' : '每人成功一次'}}</view>
       <view class="error" wx:if="{{error && errorArea === 'voice'}}" aria-role="alert">
         <view class="error-title">{{permissionScope ? '麦克风权限未开启' : (phase === 'recording' ? '未能结束录音' : '语音打卡未完成')}}</view>
         <view class="error-detail">{{error}}</view>
@@ -130,9 +131,9 @@
         <button class="button-soft" size="mini" bindtap="loadTask" wx:else disabled="{{loading || managing || phase === 'recording' || phase === 'submitting'}}">重新加载任务</button>
       </view>
     </view>
-    <view class="section">
-      <view class="rules-summary"><view><view class="rule-value">{{task.success_count}} / {{task.max_success_count}}</view><view class="meta">首次打卡人数</view></view><view wx:if="{{!task.canChallenge}}"><view class="rule-value">{{task.radius}} 米</view><view class="meta">打卡范围</view></view></view>
-      <view class="meta deadline-caption">{{task.deadline ? task.deadlineText + ' 截止' : '不限时间'}}</view>
+    <view class="section rules-summary">
+      <view><view class="meta">首次打卡人数</view><view class="rule-value">{{task.success_count}} / {{task.max_success_count}}</view></view>
+      <view><view class="meta">截止时间</view><view class="rule-value rule-deadline">{{task.deadline ? task.deadlineText : '不限时间'}}</view></view>
     </view>
     <view class="section" wx:if="{{canManage}}"><view class="section-heading"><view class="title">任务管理</view><button wx:if="{{canEdit}}" class="button-link" size="mini" bindtap="editTask" disabled="{{phase === 'preparing' || phase === 'recording' || phase === 'submitting' || loading || managing}}">编辑任务</button></view><view class="management"><button wx:if="{{task.status === 'open'}}" size="mini" data-action="close" bindtap="manageTask" disabled="{{managing || phase === 'recording' || phase === 'preparing' || phase === 'submitting'}}">结束任务</button><button class="button-danger" size="mini" data-action="delete" bindtap="manageTask" disabled="{{managing || phase === 'recording' || phase === 'preparing' || phase === 'submitting'}}">删除任务</button></view>
       <view class="error" wx:if="{{error && errorArea === 'management'}}" aria-role="alert">
@@ -153,13 +154,13 @@
       </view>
     </view>
     <view class="section history-section">
-      <view class="section-heading"><view class="title">成功记录</view><text class="meta">{{recordCount}} 条</text></view>
-      <view class="tabs record-filters"><button size="mini" class="tab {{recordScope === 'task' ? 'selected' : ''}}" data-scope="task" bindtap="setRecordScope">本任务</button><button size="mini" class="tab {{recordScope === 'place' ? 'selected' : ''}}" data-scope="place" bindtap="setRecordScope">同地点</button><button size="mini" class="tab {{recordScope === 'mine' ? 'selected' : ''}}" data-scope="mine" bindtap="setRecordScope">我的历次</button></view>
+      <view class="section-heading"><view class="title">打卡记录</view><text class="meta">{{recordCount}} 条</text></view>
+      <view class="tabs record-filters"><button size="mini" class="tab {{recordScope === 'task' ? 'selected' : ''}}" data-scope="task" bindtap="setRecordScope">全部记录</button><button size="mini" class="tab {{recordScope === 'mine' ? 'selected' : ''}}" data-scope="mine" bindtap="setRecordScope">我的记录</button></view>
       <view class="loading" wx:if="{{recordsLoading}}"><icon type="waiting" size="18" color="#55665d" />正在读取记录</view>
-      <view class="hint" wx:if="{{!visibleRecords.length && !recordsLoading && !recordsError}}">暂无可见的成功记录</view>
-      <view class="record record-player" wx:for="{{visibleRecords}}" wx:key="id"><image wx:if="{{item.avatarSrc}}" class="publisher-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="成功玩家头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="record-info"><view class="record-heading"><text class="record-name">{{item.nickname}}</text><text class="badge active">第 {{item.ordinal}} 次</text></view><view class="meta">{{item.timeText}}<text wx:if="{{recordScope === 'place'}}"> · {{item.spell}}</text></view></view></view>
+      <view class="hint" wx:if="{{!visibleRecords.length && !recordsLoading && !recordsError}}">暂无打卡记录</view>
+      <view class="record record-player" wx:for="{{visibleRecords}}" wx:key="id"><image wx:if="{{item.avatarSrc}}" class="publisher-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="成功玩家头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="record-info"><view class="record-heading"><text class="record-name">{{item.nickname}}</text><text class="badge info">第 {{item.ordinal}} 次</text></view><view class="meta">{{item.timeText}}</view></view></view>
       <view class="error" wx:if="{{recordsError}}" aria-role="alert">
-        <view class="error-title">未能加载成功记录</view>
+        <view class="error-title">未能加载打卡记录</view>
         <view class="error-detail">{{recordsError}}</view>
         <view class="error-actions">
           <button class="button-soft" size="mini" bindtap="retryRecords" >重试加载</button>

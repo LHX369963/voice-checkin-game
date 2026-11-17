@@ -11,7 +11,7 @@ const required = {
   index: ['locate', 'createTask', 'selectTask', 'openTask', 'toggleFilters', 'changeFilters'],
   tasks: ['toggleFilter', 'closeFilters', 'setMode', 'onSearchInput', 'clearSearch', 'onFilterChange', 'onSortChange', 'openTask', 'createTask'],
   create: ['choosePlace', 'onTitleInput', 'onSpellInput', 'onVisibility', 'chooseRecipients', 'onCountInput', 'onRepeatSwitch', 'onRadiusInput', 'onRadiusSlide', 'onDeadlineSwitch', 'onDeadlineDate', 'onDeadlineTime', 'publish', 'checkService', 'loadTask'],
-  task: ['action', 'locate', 'cancelRecording', 'openLocation', 'editTask', 'manageTask', 'decideAssignment', 'retryPending', 'discardPending', 'setRecordScope', 'loadMoreRecords', 'loadTask'],
+  task: ['action', 'locate', 'toggleLocation', 'cancelRecording', 'openLocation', 'editTask', 'manageTask', 'decideAssignment', 'retryPending', 'discardPending', 'setRecordScope', 'loadMoreRecords', 'loadTask'],
   friends: ['onFriendSearchInput', 'openAddFriend', 'openRequests', 'searchPlayers', 'addFriend', 'decide', 'remove', 'openFriend', 'refresh'],
   'friend-profile': ['loadProfile', 'openTask', 'removeFriend', 'openAllRecords'],
   recipients: ['onSelection', 'confirm', 'loadFriends'],
@@ -86,7 +86,7 @@ test('本人和好友打卡记录分别显示单行任务标题与地点', () =>
 
 test('地图和定位按钮位于第1步，录音和取消入口位于第2步', () => {
   const markup = fs.readFileSync(path.join(root, 'pages/task/index.wxml'), 'utf8')
-  const stepOne = markup.indexOf('第 1 步</text><text>定位')
+  const stepOne = markup.indexOf('第 1 步</text><text>校验定位')
   const preview = markup.indexOf('class="map map-preview task-map"')
   const stepTwo = markup.indexOf('第 2 步</text><text>语音打卡')
   assert.ok(stepOne >= 0 && stepOne < preview && preview < stepTwo)
@@ -298,4 +298,24 @@ test('两个榜单共用前三名奖牌底图，列表移除人数和指标表�
   for (const rank of [1, 2, 3]) assert.ok(css.includes('.rank-medal-' + rank + ' {'))
   assert.ok(css.includes('.rank-medal::before'))
   assert.ok(css.includes('.rank-medal::after'))
+})
+
+test('打卡页精简提示、使用两类记录，并统一参与类型和次数标签配色', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/task/index.wxml'), 'utf8')
+  const css = fs.readFileSync(path.join(root, 'pages/task/index.wxss'), 'utf8')
+  assert.ok(markup.includes("task.visibility === 'directed' ? 'pending' : 'public-task'"))
+  assert.ok(css.includes('.public-task { color: #7042a0; background: #f2eafa; }'))
+  assert.doesNotMatch(markup, /√定位成功/)
+  assert.ok(markup.includes('<icon type="success" size="14" color="#096448" /><text>定位成功</text>'))
+  assert.ok(markup.includes('aria-expanded="{{locationExpanded}}"'))
+  assert.ok(markup.includes('wx:if="{{!task.canChallenge || locationExpanded}}"'))
+  assert.ok(markup.includes('<view>可点按 · 可长按</view><view>本任务最长录音 {{maxSeconds}} 秒</view>'))
+  assert.doesNotMatch(markup + css, /challenge-caption|device-hint|可重复成功|每次独立记录/)
+  assert.ok(markup.includes('<view class="section rules-summary">'))
+  assert.match(css, /\.rules-summary \{ display: grid; grid-template-columns: repeat\(2,/)
+  assert.ok(markup.includes('<view class="title">打卡记录</view>'))
+  assert.ok(markup.includes('>全部记录</button>'))
+  assert.ok(markup.includes('>我的记录</button>'))
+  assert.doesNotMatch(markup, /data-scope="place"|同地点|我的历次/)
+  assert.ok(markup.includes('<text class="badge info">第 {{item.ordinal}} 次</text>'))
 })

@@ -1,7 +1,7 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 /**
  * 任务详情与声控打卡状态机：idle → preparing → recording → submitting → completed。
- * 开始前确认玩家与位置；停止录音时获取新位置；服务器核对音频并分配成功名额。
+ * 第一步确认位置；录音启动复用通过的校验；停止录音时获取新位置供服务器核对。
  * completed 表示当前玩家操作结束，任务仍可向其他玩家开放。
  * _operation 使离开页面前发起的授权、定位和上传结果失效，防止延迟回调继续操作。
  */
@@ -21,7 +21,7 @@ Page({
   data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', permissionScope: '', errorArea: '', phase: 'idle',
     statusText: '', seconds: 0, recordingTime: '00:00', maxSeconds: 5, maxRecordingTime: '00:05', distanceText: '', withinRadius: false, success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
     assignments: [], canManage: false, managing: false, pendingUpload: false, pendingState: '', recordsError: '', assignmentsError: '', recordsLoading: false, recordsMore: false, recordCount: 0,
-    locating: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '', cancelling: false,
+    locating: false, locationExpanded: true, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '', cancelling: false,
     holdRecording: false, holdCancel: false },
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
@@ -44,11 +44,14 @@ Page({
     }
     this.setData({ isDevtools: wx.getDeviceInfo().platform === 'devtools' })
   },
-  onShow() {
+  async onShow() {
     theme.applyTheme(this)
     this._visible = true
     if (this._stopError) this.startTimer()
-    this.loadTask()
+    const loading = this.loadTask()
+    const request = this._load
+    const loaded = await loading
+    if (loaded && this._visible && !this._destroyed && request === this._load && this.data.task.canChallenge) await this.locate()
   },
   onHide() {
     // 离开页面终止本次操作，录音停止回调可以到达，但该段录音会被丢弃。
@@ -82,7 +85,8 @@ Page({
       this.setData({ pendingUpload: !!api.pendingCheckin(this._taskId), pendingState: '' })
       if (this.data.canManage && this.data.task.visibility === 'directed') await this.loadAssignments(request)
       if (!this._visible || request !== this._load) return
-      this.setData({ distanceText: '', withinRadius: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '' })
+      this.setData({ distanceText: '', withinRadius: false, locationExpanded: true, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '' })
+      return true
     } catch (error) {
       if (this._visible && request === this._load && [401, 403, 404].includes(error.statusCode)) this._recordsLoad += 1
       if (this._visible && request === this._load && error.statusCode === 404) {
@@ -103,15 +107,17 @@ Page({
     this._recordsLoad += 1
     this._pagedRecords = Object.prototype.hasOwnProperty.call(result, 'next_cursor')
     this._recordsCursor = result.next_cursor
+    const visibleRecords = this._pagedRecords ? records : records.filter(record => record.task_id === task.id
+      && (this.data.recordScope !== 'mine' || record.player_id === (player && player.id)))
     this.setData({ task, records, maxSeconds, maxRecordingTime: formatClock(maxSeconds),
       phase: this._stopError ? 'recording' : task.canChallenge ? 'idle' : 'completed', success: task.myCompleted,
       completedAt: task.myCompletedAt,
       canEdit: typeof task.can_edit === 'boolean' ? task.can_edit : !!(player && player.id === task.creator_id && task.status === 'open' && task.success_count === 0),
       canManage: !!(player && player.id === task.creator_id),
-      recordCount: result.visible_record_count === undefined ? records.length : result.visible_record_count,
+      recordCount: this._pagedRecords && result.visible_record_count !== undefined ? result.visible_record_count : visibleRecords.length,
       recordsMore: !!result.next_cursor, recordsLoading: false, recordsError: '',
       ...(this._pagedRecords ? { recordScope: 'task' } : {}),
-      visibleRecords: this._pagedRecords || this.data.recordScope === 'place' ? records : records.filter(record => record.task_id === task.id),
+      visibleRecords,
       markers: [{ id: task.id, latitude: task.latitude, longitude: task.longitude, width: 30, height: 45 }] })
   },
   async loadAssignments(request = this._load) {
@@ -127,12 +133,15 @@ Page({
   retryAssignments() { return this.loadAssignments() },
   setRecordScope(event) {
     const recordScope = event.currentTarget.dataset.scope
+    if (!['task', 'mine'].includes(recordScope) || !this.data.task) return
     if (this._pagedRecords) {
       this.setData({ recordScope })
       return this.loadRecords()
     }
-    this.setData({ recordScope, visibleRecords: recordScope === 'place' ? this.data.records
-      : this.data.records.filter(record => record.task_id === this.data.task.id) })
+    const player = api.player()
+    const visibleRecords = this.data.records.filter(record => record.task_id === this.data.task.id
+      && (recordScope !== 'mine' || record.player_id === (player && player.id)))
+    this.setData({ recordScope, visibleRecords, recordCount: visibleRecords.length })
   },
   async loadRecords(append = false) {
     append = append === true
@@ -193,7 +202,7 @@ Page({
   updatePosition(position) {
     // 客户端先给出到达提示，服务器还会基于上传坐标与精度再次判定。
     const check = assessLocation(position, this.data.task)
-    this.setData({ distanceText: '距任务地点 ' + Math.round(check.distance) + ' 米', withinRadius: check.withinRadius,
+    this.setData({ locationExpanded: !check.withinRadius, distanceText: '距任务地点 ' + Math.round(check.distance) + ' 米', withinRadius: check.withinRadius,
       locationAccuracyText: check.accuracy === null ? '' : '定位误差约 ' + Math.round(check.accuracy) + ' 米',
       locationState: check.status, locationHint: check.status === 'inside' ? '已进入打卡范围，可以开始录音'
         : check.status === 'uncertain' ? '定位精度不足，请重新定位' : '请靠近任务地点后重新定位' })
@@ -205,6 +214,9 @@ Page({
       ? '未提供有效定位精度，请重新定位' : '尚未到达任务地点，请靠近后再打卡')
     return check
   },
+  toggleLocation() {
+    if (this.data.withinRadius) this.setData({ locationExpanded: !this.data.locationExpanded })
+  },
   async locate() {
     if (!this._visible || !this.data.task || this.data.locating || this.data.loading || this.data.managing
       || this.data.pendingUpload || ['preparing', 'recording', 'submitting'].includes(this.data.phase)) return
@@ -215,7 +227,7 @@ Page({
       if (this._visible && !this._destroyed && request === this._locate) this.updatePosition(position)
     } catch (error) {
       if (this._visible && !this._destroyed && request === this._locate) this.setData({ locationState: 'unknown',
-        withinRadius: false, distanceText: '', locationAccuracyText: '', locationHint: '定位失败，请重试', errorArea: 'location', error: api.errorText(error), permissionScope: error.permissionScope || '' })
+        withinRadius: false, locationExpanded: true, distanceText: '', locationAccuracyText: '', locationHint: '定位失败，请重试', errorArea: 'location', error: api.errorText(error), permissionScope: error.permissionScope || '' })
     } finally {
       if (this._visible && !this._destroyed && request === this._locate) this.setData({ locating: false })
     }
@@ -304,15 +316,17 @@ Page({
     // 每次开始念咒分配一个操作代次，后续 await 均验证它仍属于可见页面。
     const operation = ++this._operation
     const current = () => this._visible && !this._destroyed && operation === this._operation
-    this.setData({ phase: 'preparing', holdRecording: hold === true, error: '', permissionScope: '', statusText: '正在定位', errorArea: 'voice' })
+    this.setData({ phase: 'preparing', holdRecording: hold === true, error: '', permissionScope: '', statusText: this.data.withinRadius ? '正在准备录音' : '正在定位', errorArea: 'voice' })
     let errorArea = 'voice'
     try {
       await api.ensurePlayer()
       if (!current()) return
-      errorArea = 'location'
-      const position = await api.location()
-      if (!current()) return
-      this.checkPosition(position)
+      if (!this.data.withinRadius) {
+        errorArea = 'location'
+        const position = await api.location()
+        if (!current()) return
+        this.checkPosition(position)
+      }
       errorArea = 'voice'
       await api.authorize('scope.record')
       if (!current()) return

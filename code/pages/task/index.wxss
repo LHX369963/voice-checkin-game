@@ -16,7 +16,6 @@
 .spell-panel { padding: 12px; border-radius: var(--control-radius); background: var(--brand-soft); text-align: center; }
 .spell { margin-top: 4px; color: var(--ink); font-size: 26px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
 .challenge-section > button { width: 100%; }
-.challenge-caption { margin-top: 8px; text-align: center; }
 .mic-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin: 12px 0 8px; }
 .page button.checkin-action { display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--canvas); }
 .mic-controls .checkin-action { grid-area: 1 / 2; }
@@ -53,18 +52,25 @@
 .recording-time { margin-left: auto; font-variant-numeric: tabular-nums; }
 .mic-ring-recording .checkin-action-disc { background: #ad413b; }
 .mic-stop-icon { width: 20px; height: 20px; border-radius: 3px; background: #fff; }
-.device-hint { margin-bottom: 8px; text-align: center; }
 .result-section .title { margin-top: 8px; }
 .saved-spell { margin-top: 10px; overflow-wrap: anywhere; }
 .decision-actions, .management, .recovery-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .decision-actions button { flex: 1; min-width: 96px; }
 .recovery-actions button:first-child { flex: 1; min-width: 148px; }
-.location-address { margin-bottom: 8px; }
+.public-task { color: #7042a0; background: #f2eafa; }
+.location-success { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 999px; color: var(--brand); background: var(--brand-soft); font-size: 12px; font-weight: 500; animation: location-confirm .18s ease-out; }
+.location-success icon { display: flex; }
+@keyframes location-confirm { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .location-success { animation: none; } }
+.location-address-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.location-address { flex: 1; min-width: 0; }
+.location-address-row button { flex-shrink: 0; }
 .task-map { display: block; width: 100%; height: 132px; }
-.rules-summary { display: flex; gap: 12px; padding: 10px 0; }
-.rules-summary > view { flex: 1; min-width: 0; }
+.rules-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rules-summary > view { min-width: 0; }
+.rules-summary > view + view { border-left: 1px solid var(--line); padding-left: 12px; }
 .rule-value { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
-.deadline-caption { border-top: 1px solid var(--line); padding-top: 8px; }
+.rule-deadline { font-size: 15px; }
 .participant-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .participant-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .participant-row > view:last-child { text-align: right; }

@@ -636,7 +636,7 @@ def task_detail(task_id: ResourceId, protocol=Depends(client_protocol), player=D
 
 
 @app.get('/api/tasks/{task_id}/records')
-def task_records(task_id: ResourceId, scope: Literal['task', 'place', 'mine'] = 'task',
+def task_records(task_id: ResourceId, scope: Literal['task', 'mine'] = 'task',
                  before: int | None = Query(default=None, gt=0, le=9007199254740991),
                  player=Depends(current_player)):
     task = find_task(task_id, player['id'], 2)

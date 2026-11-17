@@ -2389,20 +2389,23 @@ test('无效名额半径和截止时间在提交前提示，不发起发布请�
   assert.equal(calls.some(call => call.name === 'request' && call.options.url.endsWith('/tasks')), false)
 })
 
-test('详情按本任务和同地点切换多人记录，展示玩家当前头像', async t => {
+test('详情在全部和本人记录之间切换，展示当前任务玩家头像', async t => {
   const { loadPage, api } = fixture(t)
   const page = loadPage('task', { id: '1' })
   await page.loadTask()
   const records = [
-    { id: 3, task_id: 2, nickname: '丙', created_at: '2026-01-01T00:00:00Z', spell: '一路顺风' },
-    { id: 2, task_id: 1, nickname: '乙', created_at: '2026-01-01T00:00:00Z', spell: '芝麻开门', avatar_url: '/api/players/2/avatar?version=1' },
-    { id: 1, task_id: 1, nickname: '甲', created_at: '2026-01-01T00:00:00Z', spell: '芝麻开门' }
+    { id: 3, task_id: 2, player_id: 1, nickname: '丙', created_at: '2026-01-01T00:00:00Z', spell: '一路顺风' },
+    { id: 2, task_id: 1, player_id: 2, nickname: '乙', created_at: '2026-01-01T00:00:00Z', spell: '芝麻开门', avatar_url: '/api/players/2/avatar?version=1' },
+    { id: 1, task_id: 1, player_id: 1, nickname: '甲', created_at: '2026-01-01T00:00:00Z', spell: '芝麻开门' }
   ]
   page.applyResult({ task: page.data.task, records })
   assert.deepEqual(Array.from(page.data.visibleRecords, record => record.id), [2, 1])
   assert.equal(page.data.visibleRecords[0].avatarSrc, api.SERVICE_URL + records[1].avatar_url)
-  page.setRecordScope({ currentTarget: { dataset: { scope: 'place' } } })
-  assert.equal(page.data.visibleRecords.length, 3)
+  page.setRecordScope({ currentTarget: { dataset: { scope: 'mine' } } })
+  assert.deepEqual(Array.from(page.data.visibleRecords, record => record.id), [1])
+  assert.equal(page.data.recordCount, 1)
+  page.setRecordScope({ currentTarget: { dataset: { scope: 'task' } } })
+  assert.deepEqual(Array.from(page.data.visibleRecords, record => record.id), [2, 1])
 })
 
 test('地图推荐跳过本人已完成的开放任务', async t => {
@@ -2671,7 +2674,7 @@ test('任务记录分页切换范围使旧页失效，本人历次在服务器�
     : path.endsWith('/assignments') ? { assignments: [] } : { task: v2Task(), records: [], next_cursor: null }
   const page = loadPage('task', { id: '1' })
   await page.loadTask()
-  const old = page.setRecordScope({ currentTarget: { dataset: { scope: 'place' } } })
+  const old = page.setRecordScope({ currentTarget: { dataset: { scope: 'task' } } })
   const current = page.setRecordScope({ currentTarget: { dataset: { scope: 'mine' } } })
   assert.equal(pending[1].path, '/tasks/1/records?scope=mine')
   pending[1].resolve({ records: [{ id: 8, ordinal: 3, created_at: '2026-01-01T00:00:00Z' }], next_cursor: 8, visible_record_count: 22 })
@@ -3109,5 +3112,77 @@ test('两个榜单接收服务端有效人数上限，页面统一显示前十�
       assert.equal(page.data.myRank.rank, 25)
       assert.equal(page.data.totalCount, 25)
     }
+  }
+})
+
+test('进入可打卡任务自动定位一次，成功折叠定位区且可手动展开', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('task', { id: '1' })
+  await page.onShow()
+  assert.equal(calls.filter(call => call.name === 'getLocation').length, 1)
+  assert.equal(page.data.withinRadius, true)
+  assert.equal(page.data.locationExpanded, false)
+  page.toggleLocation()
+  assert.equal(page.data.locationExpanded, true)
+  page.toggleLocation()
+  assert.equal(page.data.locationExpanded, false)
+})
+
+test('自动定位失败或范围不符时展开定位区，重新定位成功后折叠', async t => {
+  const { loadPage, wx } = fixture(t, { wx: { getLocation: options => options.fail({ errMsg: '定位失败' }) } })
+  const page = loadPage('task', { id: '1' })
+  await page.onShow()
+  assert.equal(page.data.errorArea, 'location')
+  assert.equal(page.data.error, '定位失败')
+  assert.equal(page.data.locationExpanded, true)
+  wx.getLocation = options => options.success({ latitude: 1, longitude: 0, accuracy: 5 })
+  await page.locate()
+  assert.equal(page.data.locationState, 'outside')
+  assert.equal(page.data.locationExpanded, true)
+  page.toggleLocation()
+  assert.equal(page.data.locationExpanded, true)
+  wx.getLocation = options => options.success({ latitude: 0, longitude: 0, accuracy: 5 })
+  await page.locate()
+  assert.equal(page.data.error, '')
+  assert.equal(page.data.withinRadius, true)
+  assert.equal(page.data.locationExpanded, false)
+})
+
+test('自动定位返回时页面已退出，位置结果不会更新或启动录音', async t => {
+  let callback
+  const { loadPage, calls } = fixture(t, { wx: { getLocation: options => { callback = options } } })
+  const page = loadPage('task', { id: '1' })
+  const showing = page.onShow()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.data.locating, true)
+  page.onHide()
+  callback.success({ latitude: 0, longitude: 0, accuracy: 5 })
+  await showing
+  assert.equal(page.data.withinRadius, false)
+  assert.equal(page.data.locationExpanded, true)
+  assert.equal(page.data.locating, false)
+  assert.equal(calls.some(call => call.name === 'record.start'), false)
+})
+
+test('第一步校验成功后，点按和长按直接开始录音且不再请求启动定位', async t => {
+  for (const hold of [false, true]) {
+    const { loadPage, wx, calls } = fixture(t)
+    const page = loadPage('task', { id: '1' })
+    await page.onShow()
+    assert.equal(page.data.withinRadius, true)
+    const locationCount = calls.filter(call => call.name === 'getLocation').length
+    wx.getLocation = () => { throw new Error('录音启动重复请求定位') }
+    wx.createSelectorQuery = () => ({
+      select: () => ({
+        boundingClientRect: callback => ({ exec: () => callback({ left: 100 }) })
+      })
+    })
+    if (hold) await page.startHoldRecording({ touches: [{ identifier: 1, clientX: 120 }] })
+    else await page.action()
+    assert.equal(page.data.error, '')
+    assert.equal(page.data.phase, 'recording')
+    assert.equal(page.data.holdRecording, hold)
+    assert.equal(calls.filter(call => call.name === 'getLocation').length, locationCount)
+    assert.equal(calls.filter(call => call.name === 'record.start').length, 1)
   }
 })
