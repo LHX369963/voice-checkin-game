@@ -529,7 +529,11 @@ function fixture(t, overrides = {}) {
       vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { wx, Date: overrides.Date || Date,
         Page: value => { definition = value },
         require: name => loadModule(path.resolve(path.dirname(filename), name + '.js')),
-        setInterval: callback => { timers.add(callback); return callback },
+        setInterval: (callback, interval) => {
+          callback.interval = interval
+          timers.add(callback)
+          return callback
+        },
         clearInterval: callback => timers.delete(callback)
       }, { filename })
       cache.set(filename, definition)
@@ -3185,4 +3189,30 @@ test('第一步校验成功后，点按和长按直接开始录音且不再请�
     assert.equal(calls.filter(call => call.name === 'getLocation').length, locationCount)
     assert.equal(calls.filter(call => call.name === 'record.start').length, 1)
   }
+})
+
+test('录音计时以本地时间差跨秒刷新，同一秒内不重复更新界面', async t => {
+  let now = 10000
+  const { loadPage, timers } = fixture(t, { Date: class extends Date { static now() { return now } } })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.action()
+  const timer = Array.from(timers)[0]
+  assert.equal(timer.interval, 100)
+  const updates = []
+  const setData = page.setData.bind(page)
+  page.setData = value => { updates.push(value); setData(value) }
+  const start = now
+  for (const offset of [0, 995, 1005, 1100, 1990, 2005, 2100, 2990, 3005]) {
+    now = start + offset
+    timer()
+  }
+  assert.deepEqual(updates.map(value => value.recordingTime), ['00:01', '00:02', '00:03'])
+  assert.equal(page.data.seconds, 3)
+  now = start + 5200
+  timer()
+  assert.equal(page.data.seconds, 5)
+  assert.equal(page.data.recordingTime, '00:05')
+  page.onHide()
+  assert.equal(timers.size, 0)
 })

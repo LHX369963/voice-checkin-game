@@ -364,8 +364,9 @@ Page({
     this._timer = setInterval(() => {
       if (!this._visible) return
       const seconds = Math.floor((Date.now() - this._started) / 1000)
+      if (seconds === this.data.seconds) return
       this.setData({ seconds, recordingTime: formatClock(seconds) })
-    }, 1000)
+    }, 100)
   },
   onRecordStop(result) {
     this._recordStartPending = false
