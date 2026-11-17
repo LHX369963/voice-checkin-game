@@ -8,6 +8,12 @@ from fastapi import HTTPException
 
 MAX_AUDIO_BYTES = 2 * 1024 * 1024
 MAX_AUDIO_SECONDS = 60
+MIN_AUDIO_SECONDS = 5
+MAX_SPELL_LENGTH = 20
+
+
+def recording_limit_seconds(spell: str) -> int:
+    return min(MAX_SPELL_LENGTH, max(MIN_AUDIO_SECONDS, len((spell or "").strip())))
 
 
 def run_audio_tool(command, raw):
@@ -28,7 +34,7 @@ def check_audio_tools():
             raise RuntimeError("录音处理程序未正常启动")
 
 
-def decode_audio(raw):
+def decode_audio(raw, max_seconds=MAX_AUDIO_SECONDS):
     if not raw:
         raise HTTPException(status_code=400, detail="录音为空")
     if len(raw) > MAX_AUDIO_BYTES:
@@ -51,9 +57,10 @@ def decode_audio(raw):
             or str(stream.get("sample_rate")) != "16000" or type(stream.get("channels")) is not int
             or stream["channels"] != 1 or str(stream.get("bit_rate")) != "24000"):
         raise HTTPException(status_code=400, detail="录音须为 16 kHz 单声道、24 kbps MP3，请重新录制")
+    decode_window = MAX_AUDIO_SECONDS if max_seconds >= MAX_AUDIO_SECONDS else min(MAX_AUDIO_SECONDS, max_seconds + 2)
     decoded = run_audio_tool([
         "ffmpeg", "-nostdin", "-loglevel", "error", "-f", "mp3", "-i", "pipe:0",
-        "-t", str(MAX_AUDIO_SECONDS), "-ar", "16000", "-ac", "1", "-f", "f32le", "pipe:1"
+        "-t", str(decode_window), "-ar", "16000", "-ac", "1", "-f", "f32le", "pipe:1"
     ], raw)
     if not decoded:
         raise HTTPException(status_code=400, detail="录音格式无法解码，请重新录制")
@@ -63,4 +70,6 @@ def decode_audio(raw):
         raise HTTPException(status_code=502, detail="录音解码结果无效，请重试") from None
     if not np.isfinite(audio).all():
         raise HTTPException(status_code=502, detail="录音解码结果无效，请重试")
+    if max_seconds < MAX_AUDIO_SECONDS and len(audio) > (max_seconds + 1) * 16000:
+        raise HTTPException(status_code=400, detail=f"录音超过 {max_seconds} 秒上限，请重新录制")
     return audio

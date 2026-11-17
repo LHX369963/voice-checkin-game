@@ -1,7 +1,7 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-27
 const BUILD_TARGET = 'v2'
 const V1_URL = 'https://spell.haarry.top'
-const V2_URL = 'https://spell-v2-test.haarry.top'
+const V2_URL = 'https://direct-v2.haarry.top:28443'
 const PROFILES = Object.freeze({ v1: V1_URL, v2: V2_URL })
 
 function resolveService(platform, target = BUILD_TARGET) {

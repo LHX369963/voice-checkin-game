@@ -202,5 +202,20 @@ class SpeechApiTests(unittest.TestCase):
             loader.assert_not_called()
 
 
+    def test_spell_duration_limit_accepts_within_bound_and_rejects_overlong_audio(self):
+        self.assertEqual(audio.recording_limit_seconds("开门"), 5)
+        self.assertEqual(audio.recording_limit_seconds("北京理工大学良乡校区东区"), 12)
+        self.assertEqual(audio.recording_limit_seconds("字" * 25), 20)
+        self.decoder.return_value.stdout = np.zeros(6 * 16000, dtype="<f4").tobytes()
+        ok = self.client.post("/v1/audio/transcriptions", data={"max_seconds": "5"},
+                              files={"file": ("recording.mp3", b"recorded-mp3", "audio/mpeg")})
+        self.assertEqual(ok.status_code, 200)
+        self.decoder.return_value.stdout = np.zeros(7 * 16000, dtype="<f4").tobytes()
+        over = self.client.post("/v1/audio/transcriptions", data={"max_seconds": "5"},
+                                files={"file": ("recording.mp3", b"recorded-mp3", "audio/mpeg")})
+        self.assertEqual(over.status_code, 400)
+        self.transcriber.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

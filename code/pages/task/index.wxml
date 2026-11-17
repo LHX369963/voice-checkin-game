@@ -88,12 +88,12 @@
         </button>
         <view wx:if="{{holdRecording}}" class="mic-choice mic-choice-finish {{holdCancel ? '' : 'mic-choice-selected'}}">完成</view>
       </view>
-      <view wx:if="{{phase === 'idle'}}" class="meta mic-hint">点按录音，或长按说话、松手完成、左滑取消</view>
+      <view wx:if="{{phase === 'idle'}}" class="meta mic-hint">点按录音，或长按说话、松手完成、左滑取消（最长 {{maxSeconds}} 秒）</view>
       <view wx:elif="{{phase === 'recording' && !holdRecording && !cancelling}}" class="meta mic-hint">点按圆形按钮结束并打卡</view>
       <view wx:if="{{phase === 'recording'}}" class="voice-wave" aria-hidden="true">
         <view wx:for="{{[4, 8, 13, 9, 20, 33, 17, 10, 6, 11, 16, 14, 7, 12, 23, 34, 19, 15, 3, 5]}}" wx:key="*this" style="height: {{item}}px" />
       </view>
-      <view wx:if="{{phase === 'recording'}}" class="recording-status recording-live" aria-role="status"><view class="live-dot" />{{statusText}}<text class="recording-time">{{recordingTime}}</text></view>
+      <view wx:if="{{phase === 'recording'}}" class="recording-status recording-live" aria-role="status"><view class="live-dot" />{{statusText}}<text class="recording-time">{{recordingTime}} / {{maxRecordingTime}}</text></view>
       <view wx:elif="{{statusText}}" class="recording-status" aria-role="status">{{statusText}}</view>
       <view wx:if="{{phase === 'submitting'}}" class="verification-progress" aria-hidden="true">
         <view class="verification-progress-segment" />

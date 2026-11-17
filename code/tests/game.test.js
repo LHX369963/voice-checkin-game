@@ -373,13 +373,13 @@ test('集成地址限开发版本并隔离玩家与待确认记录存储', t => 
       getAccountInfoSync: () => ({ miniProgram: { envVersion } }),
       getStorageSync: key => key === 'game.integrationServiceUrl' ? local : undefined
     } })
-    assert.equal(api.SERVICE_URL, envVersion === 'develop' ? local : 'https://spell-v2-test.haarry.top')
+    assert.equal(api.SERVICE_URL, envVersion === 'develop' ? local : 'https://direct-v2.haarry.top:28443')
     api.savePlayer({ id: 1, token: 'local-test' })
     assert.equal(storage.has('game.player@' + api.SERVICE_URL), true)
   }
   const { api } = fixture(t, { wx: { getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
     getStorageSync: () => 'http://untrusted.example' } })
-  assert.equal(api.SERVICE_URL, 'https://spell-v2-test.haarry.top')
+  assert.equal(api.SERVICE_URL, 'https://direct-v2.haarry.top:28443')
 })
 
 test('旧服务阻止V2任务提交，公开与定向均保留完整配置', async t => {
@@ -400,7 +400,7 @@ test('旧服务阻止V2任务提交，公开与定向均保留完整配置', asy
   }
 })
 
-test('能力探测匿名合并并发请求，失败后重试重新读取', async t => {
+test('能力探测匿名合并并发请求并复用本机缓存，失败或新能力重新读取', async t => {
   const { api, wx } = fixture(t)
   let pending
   let count = 0
@@ -409,12 +409,14 @@ test('能力探测匿名合并并发请求，失败后重试重新读取', async
   const second = api.requireCapabilities(['rankings'])
   assert.equal(count, 1)
   assert.equal(pending.header.Authorization, undefined)
-  pending.success({ statusCode: 200, data: { ok: true, protocols: [1, 2], capabilities: ['task_management', 'rankings'] } })
-  await Promise.all([first, second])
-  const retry = api.requireCapabilities(['rankings'])
-  assert.equal(count, 2)
   pending.fail({ errMsg: 'request:fail timeout' })
-  await assert.rejects(retry, /无法确认服务器版本/)
+  await assert.rejects(Promise.all([first, second]), /无法确认服务器版本/)
+  const retry = api.requireCapabilities(['task_management', 'rankings'])
+  assert.equal(count, 2)
+  pending.success({ statusCode: 200, data: { ok: true, protocols: [1, 2], capabilities: ['task_management', 'rankings'] } })
+  await retry
+  await api.requireCapabilities(['rankings'])
+  assert.equal(count, 2)
 })
 
 function fixture(t, overrides = {}) {
@@ -2159,14 +2161,47 @@ test('分批展示先排完待打卡，再显示按完成时间倒序的已结�
   assert.equal(page.data.hasMore, false)
 })
 
-test('微信登录请求提交临时凭证，不携带本机缓存会话', async t => {
-  const { api, calls, storage } = fixture(t)
+test('完整缓存身份直接复用，失效后重新登录不携带旧会话', async t => {
+  const { api, calls, wx, storage } = fixture(t)
   storage.set('game.player@' + api.SERVICE_URL, { id: 2, nickname: '缓存昵称', token: 'cached-token', identity_mode: 'wechat' })
+  const cached = await api.ensurePlayer()
+  assert.equal(cached.id, 2)
+  assert.equal(calls.some(call => call.name === 'login'), false)
+  const original = wx.request
+  wx.request = options => options.url.endsWith('/me')
+    ? options.success({ statusCode: 401, data: { detail: '身份失效' } }) : original(options)
+  await assert.rejects(api.request('/me'), /身份失效/)
+  wx.request = original
   const player = await api.ensurePlayer()
   const login = calls.find(call => call.name === 'request' && call.options.url.endsWith('/login'))
   assert.equal(login.options.header.Authorization, undefined)
   assert.equal(player.identity_mode, 'wechat')
   assert.equal(api.player().id, 1)
+})
+
+test('录音时长按每字 1 秒、最少 5 秒、最多 20 秒计算，发布校验限制咒语最多 20 字', async t => {
+  const short = fixture(t, { task: { spell: '芝麻开门' } })
+  const shortPage = short.loadPage('task', { id: '1' })
+  await shortPage.loadTask()
+  assert.equal(shortPage.data.maxSeconds, 5)
+  assert.equal(shortPage.data.maxRecordingTime, '00:05')
+  await shortPage.action()
+  assert.equal(short.calls.find(call => call.name === 'record.start').options.duration, 5000)
+
+  const medium = fixture(t, { task: { spell: '北京理工大学良乡校区东区' } })
+  const mediumPage = medium.loadPage('task', { id: '1' })
+  await mediumPage.loadTask()
+  assert.equal(mediumPage.data.maxSeconds, 12)
+  await mediumPage.action()
+  assert.equal(medium.calls.find(call => call.name === 'record.start').options.duration, 12000)
+
+  const createFixture = fixture(t)
+  const createPage = createFixture.loadPage('create')
+  await createPage.onShow()
+  await createPage.choosePlace()
+  createPage.onSpellInput({ detail: { value: '一二三四五六七八九十一二三四五六七八九十多' } })
+  await createPage.publish()
+  assert.match(createPage.data.fieldErrors.spell, /20/)
 })
 
 test('微信登录失败后重试使用新的原生登录凭证', async t => {

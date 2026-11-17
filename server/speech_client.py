@@ -2,12 +2,16 @@
 """游戏与语音服务的 HTTP 契约；所有必需验证通过后才返回可保存的结果。"""
 import httpx
 from fastapi import HTTPException
+from audio import recording_limit_seconds
 
 
 def verify_audio(raw, spell, speech_url):
+    max_seconds = recording_limit_seconds(spell)
     try:
         with httpx.Client(base_url=speech_url, timeout=60, trust_env=False) as speech:
-            response = speech.post("/v1/audio/transcriptions", files={"file": ("recording.mp3", raw, "audio/mpeg")})
+            response = speech.post("/v1/audio/transcriptions",
+                                   data={"max_seconds": str(max_seconds)},
+                                   files={"file": ("recording.mp3", raw, "audio/mpeg")})
             response.raise_for_status()
             payload = response.json()
             if not isinstance(payload, dict) or not isinstance(payload.get("text"), str):

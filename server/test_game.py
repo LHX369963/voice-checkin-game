@@ -296,7 +296,8 @@ class GameTests(unittest.TestCase):
         image_response = self.client.get(url)
         self.assertEqual(image_response.status_code, 200)
         self.assertEqual(image_response.headers["content-type"], "image/jpeg")
-        self.assertEqual(image_response.headers["cache-control"], "no-store")
+        self.assertEqual(image_response.headers["cache-control"], "public, max-age=31536000, immutable")
+        self.assertEqual(self.client.get(f"/api/players/{self.alice['id']}/avatar").headers["cache-control"], "no-store")
         self.assertEqual(image_response.headers["x-content-type-options"], "nosniff")
         with Image.open(BytesIO(image_response.content)) as image:
             self.assertEqual(image.size, (12, 12))

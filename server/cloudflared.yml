@@ -1,6 +1,7 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 tunnel: 9eb4e42c-f67c-4d60-a8ba-0709a0a12c44
 credentials-file: /home/harrybit/.cloudflared/9eb4e42c-f67c-4d60-a8ba-0709a0a12c44.json
+protocol: http2
 ingress:
   # 游戏 API 路由优先匹配；头像地址也位于 /api 下，复用同一公网入口。
   - hostname: spell.haarry.top

@@ -52,4 +52,12 @@ function statRecording(filePath) {
   })
 }
 
-module.exports = { startRecorder, stopRecorder, statRecording }
+const MAX_SPELL_LENGTH = 20
+const MIN_RECORDING_SECONDS = 5
+
+function recordingLimitSeconds(spell) {
+  const length = Array.from(String(spell || '').trim()).length
+  return Math.min(MAX_SPELL_LENGTH, Math.max(MIN_RECORDING_SECONDS, length))
+}
+
+module.exports = { MAX_SPELL_LENGTH, MIN_RECORDING_SECONDS, recordingLimitSeconds, startRecorder, stopRecorder, statRecording }

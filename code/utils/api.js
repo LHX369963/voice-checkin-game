@@ -8,11 +8,14 @@ const { BUILD_TARGET, V1_URL, resolveService } = require('./service-config')
 const SERVICE_URL = resolveService(wx)
 const PLAYER_KEY = 'game.player' + (SERVICE_URL === V1_URL ? '' : '@' + SERVICE_URL)
 const CHECKIN_KEY = 'game.pendingCheckin' + (SERVICE_URL === V1_URL ? '' : '@' + SERVICE_URL)
+const CAPABILITIES_KEY = 'game.capabilities' + (SERVICE_URL === V1_URL ? '' : '@' + SERVICE_URL)
 const { isCoordinate, locationAccuracy } = require('./location')
-// 一个运行周期共用登录 Promise，避免多个页面同时用不同 code 重复创建登录请求。
+// 共用登录、能力检测与并发读取 Promise，优先复用本机缓存以减少网络往返。
 let pendingPlayer
 let loggedIn = false
 let pendingCapabilities
+let cachedCapabilities = null
+let privacyAuthorized = false
 function errorText(error) {
   const message = String(error?.errMsg || error?.message || '')
   if (/requirePrivacyAuthorize:/i.test(message)) return '请阅读并同意小程序隐私保护指引，再重新操作。'
@@ -63,9 +66,15 @@ function response(result, authorization) {
     const unsupported = Array.isArray(detail) && detail.some(item => item && item.type === 'extra_forbidden'
       && Array.isArray(item.loc) && ['title', 'participant_limit', 'visibility', 'recipient_ids', 'allow_repeat'].includes(item.loc[item.loc.length - 1]))
     if (unsupported) {
+      cachedCapabilities = null
+      wx.removeStorageSync(CAPABILITIES_KEY)
       const error = responseError('服务器版本较旧，暂不支持此功能，请联系管理员升级', result.statusCode)
       error.code = 'UPGRADE_REQUIRED'
       throw error
+    }
+    if (body.code === 'UPGRADE_REQUIRED') {
+      cachedCapabilities = null
+      wx.removeStorageSync(CAPABILITIES_KEY)
     }
     const messages = Array.isArray(detail) ? [...new Set(detail.filter(item => item && typeof item.msg === 'string')
       .map(item => /[\u3400-\u9fff]/.test(item.msg) ? item.msg : '输入参数有误，请检查后重试'))].join('；') : ''
@@ -85,7 +94,16 @@ function call(name, options) {
   }))
 }
 /** 游戏 API 统一挂在 /api 下；登录提交微信 code，其余身份请求携带游戏 Bearer 会话。 */
+function validCapabilities(health, required) {
+  return !!(health && health.ok === true && Array.isArray(health.protocols) && health.protocols.includes(2)
+    && Array.isArray(health.capabilities) && required.every(name => health.capabilities.includes(name)))
+}
 async function requireCapabilities(required) {
+  const saved = cachedCapabilities || wx.getStorageSync(CAPABILITIES_KEY) || null
+  if (validCapabilities(saved, required)) {
+    cachedCapabilities = saved
+    return saved
+  }
   if (!pendingCapabilities) {
     pendingCapabilities = call('request', { url: SERVICE_URL + '/api/health', method: 'GET', timeout: 10000,
       header: { 'X-Client-Protocol': '2' } }).catch(() => { throw responseError('无法确认服务器版本，请检查网络后重试', 503) })
@@ -93,8 +111,11 @@ async function requireCapabilities(required) {
   }
   const health = await pendingCapabilities
   if (!health || health.ok !== true) throw responseError('无法确认服务器版本，请稍后重试', 503)
-  if (!Array.isArray(health.protocols) || !health.protocols.includes(2) || !Array.isArray(health.capabilities)
-    || required.some(name => !health.capabilities.includes(name))) {
+  if (Array.isArray(health.protocols) && health.protocols.includes(2) && Array.isArray(health.capabilities)) {
+    cachedCapabilities = health
+    wx.setStorageSync(CAPABILITIES_KEY, health)
+  }
+  if (!validCapabilities(health, required)) {
     const error = responseError('服务器版本较旧，暂不支持此功能，请联系管理员升级', 409)
     error.code = 'UPGRADE_REQUIRED'
     throw error
@@ -123,20 +144,25 @@ async function request(path, options = {}) {
   return call('request', { url: SERVICE_URL + '/api' + path, ...options,
     header: { 'content-type': 'application/json', 'X-Client-Protocol': '2', ...(current ? { Authorization: 'Bearer ' + current.token } : {}) } })
 }
+function validPlayer(value) {
+  return !!(value && Number.isSafeInteger(value.id) && value.id > 0 && typeof value.token === 'string' && value.token.trim()
+    && typeof value.nickname === 'string' && value.identity_mode === 'wechat')
+}
 /**
- * 缓存用于业务请求，首次进入当前运行周期仍向微信获取新的临时 code。
- * OpenID 由服务器换取，客户端不能指定玩家身份；失败后清空 pending 供用户重试。
+ * 本机已保存完整微信玩家会话时直接复用，收到 401 后清空并重新向微信换取临时 code。
  */
 async function ensurePlayer() {
   const current = player()
-  if (current && loggedIn) return current
+  if (current && (loggedIn || validPlayer(current))) {
+    loggedIn = true
+    return current
+  }
   if (!pendingPlayer) {
     pendingPlayer = invoke('login').then(({ code }) => {
       if (!code) throw new Error('未获取到微信登录凭证，请重试')
       return request('/login', { method: 'POST', data: { code } })
     }).then(value => {
-      if (!Number.isSafeInteger(value.id) || value.id <= 0 || typeof value.token !== 'string' || !value.token.trim()
-        || typeof value.nickname !== 'string' || value.identity_mode !== 'wechat') throw new Error('登录服务返回格式无效，请重试')
+      if (!validPlayer(value)) throw new Error('登录服务返回格式无效，请重试')
       savePlayer(value)
       loggedIn = true
       return value
@@ -151,7 +177,10 @@ async function ensurePlayer() {
  * 后台所需声明和申请文案见 docs/微信后台配置清单.md。
  */
 async function authorize(scope) {
-  await invoke('requirePrivacyAuthorize')
+  if (!privacyAuthorized) {
+    await invoke('requirePrivacyAuthorize')
+    privacyAuthorized = true
+  }
   const { authSetting } = await invoke('getSetting')
   const denied = () => Object.assign(new Error(
     (scope === 'scope.record' ? '麦克风' : '位置') + '权限已关闭，请点击权限设置开启'), { permissionScope: scope })

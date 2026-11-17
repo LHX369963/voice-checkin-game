@@ -8,15 +8,18 @@
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
-const { startRecorder, stopRecorder, statRecording } = require('../../utils/recorder')
+const { recordingLimitSeconds, startRecorder, stopRecorder, statRecording } = require('../../utils/recorder')
 const { assessLocation } = require('../../utils/location')
 function vibrateMic() {
-  wx.vibrateShort({ type: 'light', fail() {} })
+  if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light', fail() {} })
+}
+function formatClock(seconds) {
+  return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
 }
 
 Page({
   data: { task: null, markers: [], records: [], visibleRecords: [], recordScope: 'task', loading: false, error: '', permissionScope: '', errorArea: '', phase: 'idle',
-    statusText: '', seconds: 0, recordingTime: '00:00', distanceText: '', withinRadius: false, success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
+    statusText: '', seconds: 0, recordingTime: '00:00', maxSeconds: 5, maxRecordingTime: '00:05', distanceText: '', withinRadius: false, success: false, completedAt: '', elapsedText: '', isDevtools: false, canEdit: false,
     assignments: [], canManage: false, managing: false, pendingUpload: false, pendingState: '', recordsError: '', assignmentsError: '', recordsLoading: false, recordsMore: false, recordCount: 0,
     locating: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '', cancelling: false,
     holdRecording: false, holdCancel: false },
@@ -89,12 +92,14 @@ Page({
   },
   applyResult(result) {
     const task = presentation.taskView(result.task)
+    const maxSeconds = recordingLimitSeconds(task.spell)
     const player = api.player()
     const records = result.records.map(presentation.recordView)
     this._recordsLoad += 1
     this._pagedRecords = Object.prototype.hasOwnProperty.call(result, 'next_cursor')
     this._recordsCursor = result.next_cursor
-    this.setData({ task, records, phase: this._stopError ? 'recording' : task.canChallenge ? 'idle' : 'completed', success: task.myCompleted,
+    this.setData({ task, records, maxSeconds, maxRecordingTime: formatClock(maxSeconds),
+      phase: this._stopError ? 'recording' : task.canChallenge ? 'idle' : 'completed', success: task.myCompleted,
       completedAt: task.myCompletedAt,
       canEdit: typeof task.can_edit === 'boolean' ? task.can_edit : !!(player && player.id === task.creator_id && task.status === 'open' && task.success_count === 0),
       canManage: !!(player && player.id === task.creator_id && task.status !== 'deleted'),
@@ -303,10 +308,11 @@ Page({
       this._requestId = api.newRequestId()
       this._positionAtStop = null
       this._submittedAt = null
-      this.setData({ elapsedText: '' })
-      // 16 kHz 单声道匹配转写输入，24 kbps MP3 降低上传体积，单段上限为 60 秒。
+      const maxSeconds = recordingLimitSeconds(this.data.task.spell)
+      this.setData({ elapsedText: '', maxSeconds, maxRecordingTime: formatClock(maxSeconds) })
+      // 16 kHz 单声道匹配转写输入，24 kbps MP3 降低上传体积，单段上限按咒语字数动态计算（1 字 1 秒，最少 5 秒）。
       this._recordStartPending = true
-      startRecorder(this, { duration: 60000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' },
+      startRecorder(this, { duration: maxSeconds * 1000, sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 24000, format: 'mp3' },
         this._recorderHandlers, () => !this._destroyed)
     } catch (error) {
       if (!current()) return
@@ -329,8 +335,7 @@ Page({
     this._timer = setInterval(() => {
       if (!this._visible) return
       const seconds = Math.floor((Date.now() - this._started) / 1000)
-      const recordingTime = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
-      this.setData({ seconds, recordingTime })
+      this.setData({ seconds, recordingTime: formatClock(seconds) })
     }, 1000)
   },
   onRecordStop(result) {

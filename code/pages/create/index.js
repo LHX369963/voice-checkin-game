@@ -3,6 +3,7 @@
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
+const { MAX_SPELL_LENGTH } = require('../../utils/recorder')
 const { CHECKIN_RADIUS_METERS, isCoordinate } = require('../../utils/location')
 Page({
   data: { title: '', place: null, markers: [], spell: '', choosing: false, publishing: false, error: '', permissionScope: '',
@@ -184,6 +185,7 @@ Page({
     const spell = this.data.spell.trim()
     if (!place) { this.showFieldError('place', '请选择任务地点'); return }
     if (!spell) { this.showFieldError('spell', '请填写打卡咒语'); return }
+    if (Array.from(spell).length > MAX_SPELL_LENGTH) { this.showFieldError('spell', '打卡咒语最多 ' + MAX_SPELL_LENGTH + ' 个字'); return }
     const maxSuccessCount = Number(this.data.maxSuccessCount)
     const radius = Number(this.data.radius)
     if (this.data.visibility === 'directed' && !this.data.recipients.length) { this.showFieldError('recipients', '请选择接收好友'); return }
@@ -199,7 +201,7 @@ Page({
     }
     this.setData({ publishing: true, error: '', errorArea: 'publish', permissionScope: '', invalidField: '', fieldErrors: {} })
     try {
-      if (!await this.checkService()) return
+      if (!this.data.serviceReady && !await this.checkService()) return
       await api.ensurePlayer()
       if (this._destroyed || !this._visible) return
       // 咒语内容安全检查由服务器在写入前完成，错误通过公共 API 包装器显示。

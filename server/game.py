@@ -563,14 +563,15 @@ def upload_avatar(file: UploadFile = File(...), player=Depends(current_player)):
 
 
 @app.get("/api/players/{player_id}/avatar")
-def player_avatar(player_id: ResourceId):
-    """公开展示选定的头像图片，避免 MIME 嗅探与 HTTP 缓存导致错误格式或旧头像。"""
+def player_avatar(player_id: ResourceId, version: int | None = Query(default=None)):
+    """公开展示选定的头像图片，携带当前版本号时允许客户端与边缘节点长期缓存。"""
     with database() as db:
-        avatar = db.execute("SELECT image FROM avatars WHERE player_id = ?", (player_id,)).fetchone()
+        avatar = db.execute("SELECT image, version FROM avatars WHERE player_id = ?", (player_id,)).fetchone()
     if avatar is None:
         raise HTTPException(404, "玩家尚未设置头像")
+    cache_control = "public, max-age=31536000, immutable" if version == avatar["version"] else "no-store"
     return Response(content=avatar["image"], media_type="image/jpeg",
-                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+                    headers={"Cache-Control": cache_control, "X-Content-Type-Options": "nosniff"})
 
 
 @app.patch("/api/me")

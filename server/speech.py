@@ -18,7 +18,7 @@ from pypinyin import lazy_pinyin
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
-from audio import MAX_AUDIO_BYTES, check_audio_tools, decode_audio
+from audio import MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, MIN_AUDIO_SECONDS, check_audio_tools, decode_audio
 
 
 STT_MODEL = os.getenv("STT_MODEL", "openai/whisper-small")
@@ -149,11 +149,12 @@ def health():
 
 
 @app.post("/v1/audio/transcriptions")
-def transcriptions(response: Response, file: UploadFile = File(...), model: str = Form(default="")):
+def transcriptions(response: Response, file: UploadFile = File(...), model: str = Form(default=""),
+                   max_seconds: int = Form(default=MAX_AUDIO_SECONDS, ge=MIN_AUDIO_SECONDS, le=MAX_AUDIO_SECONDS)):
     """读取上传音频并转写为文本，model 字段为请求协议参数，实际模型由环境决定。"""
     raw = file.file.read(MAX_AUDIO_BYTES + 1)
     started = perf_counter()
-    audio = decode_audio(raw)
+    audio = decode_audio(raw, max_seconds=max_seconds)
     decoded_at = perf_counter()
     # 超过 Whisper 单窗口长度的音频启用时间戳处理，短录音省去时间戳生成开销。
     try:
