@@ -16,9 +16,9 @@ const required = {
   'friend-profile': ['loadProfile', 'openTask', 'removeFriend', 'openAllRecords'],
   recipients: ['onSelection', 'confirm', 'loadFriends'],
   rankings: ['setMetric', 'loadRankings', 'openTasks'],
-  profile: ['openAllRecords', 'openPublishedTasks', 'openCompletedTasks', 'openSettings', 'openFriends', 'openRankings', 'onChooseAvatar', 'editNickname', 'saveNickname', 'openTask', 'loadProfile'],
-  settings: ['openPermissions', 'openInfrastructure'],
-  infrastructure: ['chooseTarget', 'locate', 'startRecording', 'stopRecording', 'playRecording', 'stopPlayback', 'checkAiService', 'transcribeRecording', 'judgeTranscript', 'openSettings', 'openPrivacyContract']
+  profile: ['openProfileEditor', 'openAllRecords', 'openPublishedTasks', 'openCompletedTasks', 'openSettings', 'openFriends', 'openRankings', 'openTask', 'loadProfile'],
+  'profile-edit': ['onChooseAvatar', 'onNicknameInput', 'saveNickname', 'loadProfile'],
+  settings: ['openProfileEditor', 'openPrivacyContract', 'openAbout', 'onActionError']
 }
 
 for (const page of pages) test('模板事件与功能入口完整：' + page, () => {
@@ -52,7 +52,7 @@ test('个人页设置入口排列在打卡排行之后，编号使用 ID 格式'
   assert.match(markup, /class="navigation-row" bindtap="openSettings"/)
   assert.ok(markup.indexOf('bindtap="openSettings"') > markup.indexOf('bindtap="openRankings"'))
   assert.match(markup, /ID：\{\{player.id\}\}/)
-  assert.ok(markup.includes("editingNickname ? '取消' : '编辑昵称'"))
+  assert.ok(markup.includes('bindtap="openProfileEditor"'))
   assert.doesNotMatch(markup + style, /profile-toolbar|玩家 #/)
 })
 
@@ -213,4 +213,24 @@ test('个人和好友主页提供全部记录入口，次数紧邻标题且解�
 test('发布任务详情按进行中、已结束、已截止和已删除使用不同状态配色', () => {
   const markup = fs.readFileSync(path.join(root, 'pages/friend-profile/index.wxml'), 'utf8')
   assert.ok(markup.includes("class=\"badge {{item.status === 'open' ? 'active' : item.status === 'completed' ? 'info' : item.status === 'expired' ? 'pending' : ''}}\">{{item.statusText}}"))
+})
+
+test('设置一级界面按顺序展示五项入口，权限与反馈使用微信原生按钮', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/settings/index.wxml'), 'utf8')
+  const labels = ['个人资料', '系统权限', '隐私保护指引', '意见反馈', '关于小程序']
+  const positions = labels.map(label => markup.indexOf('>' + label + '<'))
+  assert.ok(positions.every(position => position >= 0))
+  assert.deepEqual(positions, positions.slice().sort((a, b) => a - b))
+  assert.ok(markup.includes('open-type="openSetting"'))
+  assert.ok(markup.includes('open-type="feedback"'))
+  assert.doesNotMatch(markup, /page-title|<switch/)
+})
+
+test('资料页展示只读 ID，头像与昵称分别使用原生编辑能力', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/profile-edit/index.wxml'), 'utf8')
+  assert.ok(markup.includes('open-type="chooseAvatar"'))
+  assert.ok(markup.includes('type="nickname"'))
+  assert.ok(markup.includes('<text class="meta">{{player.id}}</text>'))
+  assert.equal((markup.match(/<input /g) || []).length, 1)
+  assert.doesNotMatch(markup, /textarea|signature/)
 })

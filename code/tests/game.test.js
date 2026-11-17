@@ -240,23 +240,20 @@ test('接收者选择页回传修改后，回到发布页再更新原生离开�
   assert.equal(calls.filter(call => call.name === 'enableAlertBeforeUnload').length, 1)
 })
 
-test('昵称放弃确认可继续编辑，也可确认放弃后进入设置', async t => {
-  let confirm = false
-  const { loadPage, calls } = fixture(t, { wx: { showModal: options => options.success({ confirm }) } })
-  const page = loadPage('profile')
+test('资料页昵称修改启用原生离开提醒，保存或恢复原值后清除提醒', async t => {
+  const { loadPage, calls } = fixture(t)
+  const page = loadPage('profile-edit')
   await page.loadProfile()
-  page.editNickname()
   page.onNicknameInput({ detail: { value: '编辑中的昵称' } })
-  await page.editNickname()
-  assert.equal(page.data.editingNickname, true)
-  assert.equal(page.data.nickname, '编辑中的昵称')
-  await page.openSettings()
-  assert.equal(calls.some(call => call.name === 'navigateTo'), false)
-  confirm = true
-  await page.openSettings()
-  assert.equal(page.data.editingNickname, false)
-  assert.equal(page.data.nickname, '甲')
-  assert.equal(calls.at(-1).options.url, '/pages/settings/index')
+  assert.equal(page.hasNicknameChanges(), true)
+  assert.equal(calls.at(-1).name, 'enableAlertBeforeUnload')
+  page.onNicknameInput({ detail: { value: '甲' } })
+  assert.equal(page.hasNicknameChanges(), false)
+  assert.equal(calls.at(-1).name, 'disableAlertBeforeUnload')
+  page.onNicknameInput({ detail: { value: '新昵称' } })
+  await page.saveNickname()
+  assert.equal(page.hasNicknameChanges(), false)
+  assert.ok(calls.some(call => call.name === 'disableAlertBeforeUnload'))
 })
 
 test('编辑任务回填维持无修改状态，保存失败继续保留离开提醒', async t => {
@@ -547,7 +544,7 @@ function fixture(t, overrides = {}) {
   return { wx, calls, storage, api, recording, presentation, theme, loadPage, recorder, emit, timers, listeners }
 }
 
-test('原生页面路由、tabBar与基础验证设置入口完整', t => {
+test('原生页面路由与tabBar完整', t => {
   const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../app.json'), 'utf8'))
   assert.equal(app.tabBar.list.length, 3)
   for (const route of app.pages) {
@@ -556,9 +553,6 @@ test('原生页面路由、tabBar与基础验证设置入口完整', t => {
     assert.doesNotMatch(markup, /<(web-view|canvas)\b/)
     if (!['pages/recipients/index', 'pages/index/index'].includes(route)) assert.doesNotMatch(markup, /<checkbox\b/)
   }
-  const { loadPage, calls } = fixture(t)
-  loadPage('settings').openInfrastructure()
-  assert.equal(calls.at(-1).options.url, '/pages/infrastructure/index')
 })
 
 test('任务发布时间与排行榜失败展示有明确语义', async t => {
@@ -1198,7 +1192,7 @@ test('其他页面的录音停止回调到达前，游戏不能抢占或串用�
 
 test('我的页面修改昵称并更新本机玩家信息', async t => {
   const { loadPage, api } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
   page.onNicknameInput({ detail: { value: '新昵称' } })
   await page.saveNickname()
@@ -1207,9 +1201,8 @@ test('我的页面修改昵称并更新本机玩家信息', async t => {
 
 test('昵称重复时展示服务端提示并保留编辑内容，改名后可重新保存', async t => {
   const { loadPage, api, wx } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
-  page.editNickname()
   page.onNicknameInput({ detail: { value: '已占用昵称' } })
   const request = wx.request
   wx.request = options => options.url.endsWith('/me') && options.method === 'PATCH' && options.data.nickname === '已占用昵称'
@@ -1220,18 +1213,18 @@ test('昵称重复时展示服务端提示并保留编辑内容，改名后可�
   assert.equal(page.data.nickname, '已占用昵称')
   assert.equal(page.data.player.nickname, '甲')
   assert.equal(api.player().nickname, '甲')
-  assert.equal(page.data.editingNickname, true)
+  assert.equal(page.hasNicknameChanges(), true)
   assert.equal(page.data.saving, false)
   page.onNicknameInput({ detail: { value: '新昵称' } })
   await page.saveNickname()
   assert.equal(page.data.error, '')
   assert.equal(page.data.player.nickname, '新昵称')
-  assert.equal(page.data.editingNickname, false)
+  assert.equal(page.hasNicknameChanges(), false)
 })
 
 test('昵称保存遇到身份失效后，再次保存重新登录并保留输入', async t => {
   const { loadPage, api, calls, wx } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
   page.onNicknameInput({ detail: { value: '新昵称' } })
   const request = wx.request
@@ -1259,7 +1252,7 @@ test('昵称保存遇到身份失效后，再次保存重新登录并保留输�
 test('保存昵称等待登录时卸载页面，登录完成后结束保存', async t => {
   let login
   const { loadPage, calls } = fixture(t, { wx: { login: options => { login = options } } })
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   page.onNicknameInput({ detail: { value: '新昵称' } })
   const saving = page.saveNickname()
   assert.equal(page.data.saving, true)
@@ -1269,8 +1262,8 @@ test('保存昵称等待登录时卸载页面，登录完成后结束保存', as
   assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'PATCH'), false)
 })
 
-test('我的页面使用微信原生头像选择组件', () => {
-  const markup = fs.readFileSync(path.join(__dirname, '../pages/profile/index.wxml'), 'utf8')
+test('个人资料页使用微信原生头像选择组件', () => {
+  const markup = fs.readFileSync(path.join(__dirname, '../pages/profile-edit/index.wxml'), 'utf8')
   assert.match(markup, /open-type="chooseAvatar"/)
   assert.match(markup, /bindchooseavatar="onChooseAvatar"/)
   assert.match(markup, /mode="aspectFill"/)
@@ -1325,7 +1318,7 @@ test('打卡成功更新任务后保留发布者头像，不增加任务请求',
 
 test('原生选头像后上传并保存，更新头像地址且保留昵称和登录凭证', async t => {
   const { loadPage, calls, api } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
   await page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://avatar.jpg' } })
   const upload = calls.find(call => call.name === 'uploadFile')
@@ -1345,18 +1338,18 @@ test('原生选头像后上传并保存，更新头像地址且保留昵称和�
 
 test('个人资料重新读取服务端保存的头像', async t => {
   const { loadPage } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
   await page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://avatar.jpg' } })
   const avatar = page.data.avatarSrc
-  const reopened = loadPage('profile')
+  const reopened = loadPage('profile-edit')
   await reopened.loadProfile()
   assert.equal(reopened.data.avatarSrc, avatar)
 })
 
 test('取消头像选择不上传、不修改已有资料', async t => {
   const { loadPage, calls } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
   await page.onChooseAvatar({ detail: {} })
   assert.equal(calls.some(call => call.name === 'uploadFile'), false)
@@ -1365,7 +1358,7 @@ test('取消头像选择不上传、不修改已有资料', async t => {
 
 test('头像上传失败保留已有头像并提示服务端错误', async t => {
   const { loadPage, wx } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
   await page.onChooseAvatar({ detail: { avatarUrl: 'wxfile://avatar.jpg' } })
   const original = page.data.avatarSrc
@@ -1379,7 +1372,7 @@ test('头像上传失败保留已有头像并提示服务端错误', async t => 
 test('头像上传期间禁止重复上传、昵称保存和资料刷新，原生选择返回时不丢失结果', async t => {
   let pending
   const { loadPage, calls, wx } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
   const upload = wx.uploadFile
   wx.uploadFile = options => { pending = options }
@@ -1402,7 +1395,7 @@ test('头像上传期间禁止重复上传、昵称保存和资料刷新，原�
 test('头像上传完成后，较早的资料响应不会覆盖头像', async t => {
   let pending
   const { loadPage, wx } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
   const request = wx.request
   wx.request = options => { if (options.url.endsWith('/me')) pending = options; else request(options) }
@@ -1418,7 +1411,7 @@ test('头像上传完成后，较早的资料响应不会覆盖头像', async t 
 test('头像上传期间卸载页面，延迟响应不会更新已卸载页面', async t => {
   let pending
   const { loadPage, wx } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
   const upload = wx.uploadFile
   wx.uploadFile = options => { pending = options }
@@ -2395,9 +2388,8 @@ test('设置页使用统一原生导航，不发起登录或网络请求', t => 
   assert.equal(calls.some(call => call.name === 'request' || call.name === 'login'), false)
 })
 
-test('不同页面同步统一导航外观，设置入口保持权限和基础验证', async t => {
-  const { loadPage, api, calls, wx } = fixture(t)
-  wx.openSetting = () => calls.push({ name: 'openSetting' })
+test('不同页面同步统一导航外观，设置使用原生权限入口', async t => {
+  const { loadPage, api, calls } = fixture(t)
   const settings = loadPage('settings')
   settings.onShow()
   const home = loadPage('index')
@@ -2408,10 +2400,8 @@ test('不同页面同步统一导航外观，设置入口保持权限和基础�
   assert.equal(settings.onThemeChange, undefined)
   await home.onShow()
   assert.equal(calls.filter(call => call.name === 'setTabBarStyle').at(-1).options.backgroundColor, '#ffffff')
-  settings.openPermissions()
-  again.openInfrastructure()
-  assert.ok(calls.some(call => call.name === 'openSetting'))
-  assert.ok(calls.some(call => call.name === 'navigateTo' && call.options.url === '/pages/infrastructure/index'))
+  assert.equal(settings.data.error, '')
+  assert.equal(again.data.error, '')
 })
 
 
@@ -2764,33 +2754,29 @@ test('昵称和头像更新各自保存资料字段并保留完整登录会话',
 })
 
 
-test('编辑昵称时刷新与设置返回保留草稿，取消后恢复资料值', async t => {
+test('资料页刷新与头像选择返回保留未保存的昵称草稿', async t => {
   const { loadPage } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
-  page.editNickname()
   page.onNicknameInput({ detail: { value: '编辑中的昵称' } })
   await page.onPullDownRefresh()
   assert.equal(page.data.nickname, '编辑中的昵称')
   page.onHide()
-  page.onShow()
-  await page.loadProfile()
+  await page.onShow()
   assert.equal(page.data.nickname, '编辑中的昵称')
-  assert.equal(page.data.editingNickname, true)
   assert.equal(page.data.player.nickname, '甲')
-  await page.editNickname()
-  assert.equal(page.data.nickname, '甲')
+  await page.saveNickname()
+  assert.equal(page.data.player.nickname, '编辑中的昵称')
 })
 
 test('保存空白昵称显示填写提示并保留编辑状态', async t => {
   const { loadPage, calls } = fixture(t)
-  const page = loadPage('profile')
+  const page = loadPage('profile-edit')
   await page.loadProfile()
-  page.editNickname()
   page.onNicknameInput({ detail: { value: '   ' } })
   await page.saveNickname()
   assert.equal(page.data.error, '请输入昵称')
-  assert.equal(page.data.editingNickname, true)
+  assert.equal(page.hasNicknameChanges(), true)
   assert.equal(page.data.saving, false)
   assert.equal(calls.some(call => call.name === 'request' && call.options.method === 'PATCH'), false)
 })
@@ -2859,26 +2845,21 @@ test('定向任务的接收者响应在隐藏、卸载或新详情加载后失�
   }
 })
 
-test('个人主页展示最近两条记录，三个统计项进入对应详情且保留昵称离开确认', async t => {
+test('个人主页展示最近两条记录，三个统计项进入对应详情并可进入资料编辑', async t => {
   const { loadPage, api, calls, wx } = fixture(t)
   api.request = async () => ({ id: 1, nickname: '甲', checkin_count: 5, records: personalRecords(5), next_cursor: null })
   const page = loadPage('profile')
   await page.loadProfile()
   assert.deepEqual(Array.from(page.data.records, record => record.id), [5, 4])
   assert.equal(page.data.player.checkin_count, 5)
+  page.openProfileEditor()
+  assert.equal(calls.at(-1).options.url, '/pages/profile-edit/index')
   await page.openPublishedTasks()
   assert.equal(calls.at(-1).options.url, '/pages/friend-profile/index?owner=me&view=published')
   await page.openCompletedTasks()
   assert.equal(calls.at(-1).options.url, '/pages/friend-profile/index?owner=me&view=completed')
   await page.openAllRecords()
   assert.equal(calls.at(-1).options.url, '/pages/friend-profile/index?owner=me&view=records')
-  await page.editNickname()
-  page.onNicknameInput({ detail: { value: '昵称草稿' } })
-  wx.showModal = options => options.success({ confirm: false })
-  const navigationCount = calls.filter(call => call.name === 'navigateTo').length
-  await page.openCompletedTasks()
-  assert.equal(calls.filter(call => call.name === 'navigateTo').length, navigationCount)
-  assert.equal(page.data.nickname, '昵称草稿')
 })
 
 test('发布任务详情使用本人范围并包含删除任务，任务可进入详情', async t => {
@@ -2929,4 +2910,41 @@ test('发布任务详情合并未删除与已删除任务，按最新发布排�
   assert.equal(page.data.tasks.length, 11)
   assert.deepEqual(Array.from(page.data.tasks, task => task.id), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
   assert.equal(page.data.tasks.filter(task => task.status === 'deleted').length, 2)
+})
+
+test('设置资料入口、隐私指引和关于信息使用对应原生能力', async t => {
+  const { loadPage, wx, calls } = fixture(t)
+  wx.navigateTo = options => { calls.push({ name: 'navigateTo', options }); options.success({}) }
+  wx.openPrivacyContract = options => { calls.push({ name: 'openPrivacyContract', options }); options.success({}) }
+  wx.getAccountInfoSync = () => ({ miniProgram: { version: '1.2.3' } })
+  const page = loadPage('settings')
+  page.onShow()
+  await page.openProfileEditor()
+  assert.equal(calls.at(-1).options.url, '/pages/profile-edit/index')
+  await page.openPrivacyContract()
+  assert.equal(calls.at(-1).name, 'openPrivacyContract')
+  await page.openAbout()
+  const modal = calls.findLast(call => call.name === 'showModal')
+  assert.equal(modal.options.title, '关于小程序')
+  assert.ok(modal.options.content.includes('1.2.3'))
+  assert.equal(modal.options.showCancel, false)
+})
+
+test('设置原生操作失败显示错误，重试成功清除错误，卸载后忽略结果', async t => {
+  const { loadPage, wx } = fixture(t)
+  const page = loadPage('settings')
+  wx.openPrivacyContract = options => options.fail({ errMsg: 'openPrivacyContract:fail' })
+  await page.openPrivacyContract()
+  assert.ok(page.data.error)
+  wx.openPrivacyContract = options => options.success({})
+  await page.openPrivacyContract()
+  assert.equal(page.data.error, '')
+  page.onActionError({ detail: { errMsg: 'openSetting:fail' } })
+  assert.ok(page.data.error)
+  let pending
+  wx.openPrivacyContract = options => { pending = options }
+  const opening = page.openPrivacyContract()
+  page.onUnload()
+  pending.fail({ errMsg: 'openPrivacyContract:fail' })
+  await opening
 })

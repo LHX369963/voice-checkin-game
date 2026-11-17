@@ -43,7 +43,7 @@ def verify_audio(raw, spell, speech_url):
             429: (503, "语音服务繁忙，请稍后重试"),
             503: (503, "语音服务暂不可用，请稍后重试"),
             504: (504, "语音识别超时，请重试"),
-        }.get(error.response.status_code, (502, "语音服务返回异常，请在设置中检查基础验证"))
+        }.get(error.response.status_code, (502, "语音服务返回异常，请稍后重试"))
         raise HTTPException(status, detail) from None
     except (httpx.HTTPError, ValueError):
-        raise HTTPException(502, "语音服务返回异常，请在设置中检查基础验证") from None
+        raise HTTPException(502, "语音服务返回异常，请稍后重试") from None

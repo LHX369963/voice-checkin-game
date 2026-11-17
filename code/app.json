@@ -3,14 +3,14 @@
     "pages/index/index",
     "pages/tasks/index",
     "pages/profile/index",
+    "pages/profile-edit/index",
     "pages/friends/index",
     "pages/friend-profile/index",
     "pages/recipients/index",
     "pages/rankings/index",
     "pages/create/index",
     "pages/task/index",
-    "pages/settings/index",
-    "pages/infrastructure/index"
+    "pages/settings/index"
   ],
   "window": {
     "navigationBarTextStyle": "black",

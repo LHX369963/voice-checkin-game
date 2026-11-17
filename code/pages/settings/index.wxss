@@ -1,5 +1,4 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 */
 .settings-list { padding-top: 0; padding-bottom: 0; }
-.page .settings-row { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 16px 0; background: transparent; border-radius: 0; text-align: left; border-bottom: 1px solid var(--line); }
+.page .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 12px 0; background: transparent; border-radius: 0; text-align: left; border-bottom: 1px solid var(--line); }
 .settings-row:last-child { border-bottom: 0; }
-.settings-row .meta { margin-top: 4px; }

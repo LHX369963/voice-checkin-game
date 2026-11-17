@@ -4,7 +4,7 @@ let recorderSession
 
 /**
  * RecorderManager 是小程序级单例，监听器也在此统一注册。
- * 事件发给发起本次录音的页面，避免基础验证和游戏页收到彼此的录音。
+ * 事件发给发起本次录音的页面，保持录音归属与页面生命周期一致。
  */
 function getRecorder() {
   if (!recorderManager) {

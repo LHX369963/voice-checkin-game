@@ -1,16 +1,25 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
-// 设置页连接原生授权设置和独立基础验证入口，不在打开设置时发起录音或定位。
+// 设置入口使用微信原生权限、隐私指引和反馈能力。
+const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 Page({
-  data: { errorAction: '' },
+  data: { error: '' },
   onShow() { theme.applyTheme(this) },
   onUnload() { this._destroyed = true },
-  openInfrastructure() {
-    this.setData({ errorAction: '' })
-    wx.navigateTo({ url: '/pages/infrastructure/index', fail: () => { if (!this._destroyed) this.setData({ errorAction: 'infrastructure' }) } })
+  async runAction(name, options) {
+    if (this._destroyed) return
+    this.setData({ error: '' })
+    try { await api.invoke(name, options) }
+    catch (error) { if (!this._destroyed) this.setData({ error: api.errorText(error) }) }
   },
-  openPermissions() {
-    this.setData({ errorAction: '' })
-    wx.openSetting({ fail: () => { if (!this._destroyed) this.setData({ errorAction: 'permissions' }) } })
+  openProfileEditor() { return this.runAction('navigateTo', { url: '/pages/profile-edit/index' }) },
+  openPrivacyContract() { return this.runAction('openPrivacyContract') },
+  openAbout() {
+    const { miniProgram } = wx.getAccountInfoSync()
+    return this.runAction('showModal', { title: '关于小程序', content: 'BIT 声控打卡\n版本 ' + (miniProgram.version || '开发版'), showCancel: false })
+  },
+  clearError() { this.setData({ error: '' }) },
+  onActionError(event) {
+    if (!this._destroyed) this.setData({ error: api.errorText(event.detail) })
   }
 })
