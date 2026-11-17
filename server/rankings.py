@@ -1,6 +1,6 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26
 """Stable distinct-task and cumulative-checkin rankings, including off-board self."""
-RANK_LIMIT = 50
+RANK_LIMIT = 10
 
 
 def ranking_rows(db, player_id, metric='checkins'):

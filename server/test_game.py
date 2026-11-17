@@ -64,7 +64,7 @@ class GameTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/rankings').status_code, 401)
         response = self.client.get('/api/rankings', headers=self.header)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {'players': [], 'my_rank': None, 'total_count': 0, 'limit': 50})
+        self.assertEqual(response.json(), {'players': [], 'my_rank': None, 'total_count': 0, 'limit': 10})
 
     def test_rankings_use_success_counts_stable_ties_and_current_profiles(self):
         with game.database() as db:
@@ -95,7 +95,7 @@ class GameTests(unittest.TestCase):
         self.assertEqual([(row['id'], row['completed_count']) for row in result['players']],
                          [(self.bob['id'], 2), (self.alice['id'], 1)])
 
-    def test_rankings_bound_list_and_keep_personal_rank_outside_top_50(self):
+    def test_rankings_bound_list_and_keep_personal_rank_outside_top_10(self):
         with game.database() as db:
             db.execute('UPDATE tasks SET participant_limit = 55, closed_at = ? WHERE id = ?', (game.now(), self.task['id']))
             for index in range(55):
@@ -106,11 +106,18 @@ class GameTests(unittest.TestCase):
                            (self.task['id'], player_id, '芝麻开门', '一致', game.now()))
             last_player = db.execute('SELECT token FROM players WHERE id = ?', (player_id,)).fetchone()
         result = self.client.get('/api/rankings', headers={'Authorization': 'Bearer ' + last_player['token']}).json()
-        self.assertEqual(len(result['players']), 50)
+        self.assertEqual(len(result['players']), 10)
         self.assertEqual(result['total_count'], 55)
         self.assertEqual(result['my_rank']['rank'], 55)
         self.assertEqual(result['my_rank']['completed_count'], 1)
-        self.assertEqual(result['players'][-1]['rank'], 50)
+        self.assertEqual(result['players'][-1]['rank'], 10)
+        for metric in ('completed_tasks', 'checkins'):
+            result = self.client.get('/api/rankings?metric=' + metric, headers={
+                'Authorization': 'Bearer ' + last_player['token'], 'X-Client-Protocol': '2'}).json()
+            self.assertEqual((result['limit'], len(result['players'])), (10, 10))
+            self.assertEqual([row['rank'] for row in result['players']], list(range(1, 11)))
+            self.assertEqual(result['my_rank']['rank'], 55)
+
 
     def test_friend_request_accept_remove_and_restore_identity(self):
         path = '/api/friends/' + str(self.alice['id'])

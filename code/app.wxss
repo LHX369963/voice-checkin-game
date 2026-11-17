@@ -60,6 +60,13 @@ view, text, input, textarea, button, picker, map { box-sizing: border-box; }
 .active { color: var(--brand); background: var(--brand-soft); }
 .pending { color: var(--warning); background: #fff3d6; }
 .info { color: var(--info); background: #eaf3fb; }
+.unchecked { color: var(--danger); background: #fff1f0; }
+.task-filters { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.task-filter-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.task-filter-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.task-filter-option { display: flex; align-items: center; min-height: 44px; gap: 4px; }
+.task-filter-option checkbox { flex-shrink: 0; }
+
 .success { color: var(--brand); }
 .error { margin: 10px 0; padding: 12px; color: var(--ink); background: #fff7f5; border: 1px solid #efdcd7; border-radius: var(--control-radius); line-height: 1.5; overflow-wrap: anywhere; }
 .error-title { display: flex; align-items: flex-start; gap: 8px; color: var(--danger); font-size: 14px; font-weight: 700; }

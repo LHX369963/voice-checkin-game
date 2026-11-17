@@ -129,7 +129,7 @@ function validateRankings(result, metric) {
     && validCount(row.completed_task_count) && validCount(row.checkin_count) && row.checkin_count >= row.completed_task_count
     && validCount(row.score) && row.score === row[scoreField]
   if (!result || result.metric !== metric || !Array.isArray(result.players) || !validCount(result.total_count)
-    || result.limit !== 50 || result.players.length > result.limit || !result.players.every(validRow)
+    || !Number.isSafeInteger(result.limit) || result.limit < 1 || result.players.length > result.limit || !result.players.every(validRow)
     || (result.my_rank !== null && !validRow(result.my_rank))) throw new Error('排行榜统计口径或数据格式不一致，请联系管理员检查服务版本')
   return result
 }

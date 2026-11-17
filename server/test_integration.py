@@ -79,9 +79,17 @@ class ServiceIntegrationTests(unittest.TestCase):
         self.assertEqual(self.paths, ['/v1/audio/transcriptions', '/judge'] * 2)
         profile = self.game.get('/api/me', headers=headers).json()
         self.assertEqual((profile['completed_task_count'], profile['checkin_count']), (1, 2))
-        self.game.delete(f"/api/tasks/{task['id']}?version=1", headers=headers)
         self.assertEqual(self.game.get('/api/rankings', headers=headers).json()['my_rank']['score'], 1)
         self.assertEqual(self.game.get('/api/rankings?metric=checkins', headers=headers).json()['my_rank']['score'], 2)
+        deleted = self.game.delete(f"/api/tasks/{task['id']}?version=1", headers=headers)
+        self.assertEqual(deleted.json(), {'deleted': True})
+        for metric in ('completed_tasks', 'checkins'):
+            ranking = self.game.get('/api/rankings?metric=' + metric, headers=headers).json()
+            self.assertIsNone(ranking['my_rank'])
+            self.assertEqual(ranking['players'], [])
+        profile = self.game.get('/api/me', headers=headers).json()
+        self.assertEqual((profile['completed_task_count'], profile['checkin_count']), (0, 0))
+        self.assertEqual(profile['records'], [])
 
     def test_invalid_audio_never_reaches_judge_or_creates_record(self):
         self.decode.side_effect = HTTPException(400, 'private-probe-result')

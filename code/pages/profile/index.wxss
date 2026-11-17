@@ -16,7 +16,6 @@
 .history-heading { display: flex; align-items: flex-start; gap: 8px; }
 .history-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .history-place { margin-top: 4px; }
-.history-spell { margin: 3px 0 2px; }
 .history-pressed { background: var(--brand-soft); }
 
 .profile-counts > button + button { border-left: 1px solid var(--line); }

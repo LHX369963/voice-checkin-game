@@ -2,8 +2,9 @@
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
+const DISPLAY_LIMIT = 10
 Page({
-  data: { players: [], myRank: null, playerId: null, totalCount: 0, limit: 50, loading: false, error: '', metric: 'completed_tasks', metricText: '完成任务数' },
+  data: { players: [], myRank: null, playerId: null, totalCount: 0, limit: DISPLAY_LIMIT, loading: false, error: '', metric: 'completed_tasks', metricText: '完成任务数' },
   onLoad() { this._visible = true; this._destroyed = false; this._load = 0 },
   onShow() { this._visible = true; theme.applyTheme(this); return this.loadRankings() },
   onHide() {
@@ -27,8 +28,8 @@ Page({
       if (!this._visible || request !== this._load) return
       api.validateRankings(result, metric)
       const view = item => ({ ...item, avatarSrc: presentation.avatarUrl(item.avatar_url) })
-      this.setData({ players: result.players.map(view), myRank: result.my_rank ? view(result.my_rank) : null,
-        playerId: player.id, totalCount: result.total_count, limit: result.limit })
+      this.setData({ players: result.players.slice(0, DISPLAY_LIMIT).map(view), myRank: result.my_rank ? view(result.my_rank) : null,
+        playerId: player.id, totalCount: result.total_count, limit: DISPLAY_LIMIT })
     } catch (error) {
       if (this._visible && request === this._load) this.setData({ error: error.statusCode === 404 ? '排行服务尚未更新，你可以先去查看任务。' : api.errorText(error),
         rankingsUnavailable: error.statusCode === 404 || error.code === 'UPGRADE_REQUIRED',

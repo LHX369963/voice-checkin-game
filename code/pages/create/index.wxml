@@ -34,8 +34,7 @@
   <view class="section rules-section">
     <view class="title">挑战规则</view>
     <view class="setting-row"><view><view>允许重复打卡</view><view class="meta">每次成功独立保留记录</view></view><switch color="#096448" checked="{{allowRepeat}}" bindchange="onRepeatSwitch" disabled="{{publishing || !loaded}}" aria-label="允许重复打卡" /></view>
-    <button class="disclosure" bindtap="toggleRadius" aria-expanded="{{showRadius}}"><text>打卡半径</text><text class="disclosure-value meta">{{radius}} 米 <text class="chevron {{showRadius ? 'chevron-expanded' : ''}}" aria-hidden="true">›</text></text></button>
-    <view class="expanded-rules" id="field-radius" wx:if="{{showRadius}}">
+    <view id="field-radius">
       <view class="setting-row"><view>打卡半径</view><view class="number-field"><input type="number" value="{{radius}}" bindinput="onRadiusInput" disabled="{{publishing || !loaded}}" aria-label="打卡半径，米" /><text>米</text></view></view>
       <view class="field-error" wx:if="{{fieldErrors.radius}}" aria-role="alert">{{fieldErrors.radius}}</view>
       <slider min="1" max="100" step="1" value="{{radiusSlider}}" activeColor="#096448" backgroundColor="#e4e9e2" block-size="24" bindchanging="onRadiusSlide" bindchange="onRadiusSlide" disabled="{{publishing || !loaded}}" aria-label="打卡半径" />

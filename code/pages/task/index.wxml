@@ -3,7 +3,7 @@
   <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载任务</view>
   <view wx:if="{{task}}">
     <view class="section task-overview">
-      <view class="task-heading"><view class="page-title">{{task.title}}</view><text class="badge {{task.status === 'open' ? 'active' : ''}}">{{task.statusText}}</text></view>
+      <view class="task-heading"><view class="page-title">{{task.title}}</view><text class="badge {{task.statusClass}}">{{task.statusText}}</text><text class="badge {{task.completionClass}}">{{task.completionText}}</text></view>
       <view class="meta task-place">{{task.place_name}}</view>
       <view class="publisher"><image wx:if="{{task.creatorAvatarSrc}}" class="publisher-avatar" src="{{task.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{task.creator_name}} 发布</view><text class="badge {{task.visibility === 'directed' ? 'info' : ''}}">{{task.visibility === 'directed' ? '好友定向' : '公开任务'}}</text></view>
       <view class="meta published-time"><text>发布于 {{task.timeText}}</text></view>
@@ -17,7 +17,7 @@
     </view>
     <view class="section result-section" wx:if="{{!task.canChallenge}}">
       <icon wx:if="{{task.myCompleted}}" type="success" size="32" color="#096448" />
-      <view class="title {{task.myCompleted ? 'success' : ''}}">{{task.status === 'deleted' ? '任务已删除' : task.myCompleted ? '你已打卡成功' : task.participationText || task.statusText}}</view>
+      <view class="title {{task.myCompleted ? 'success' : ''}}">{{task.myCompleted ? '你已打卡成功' : task.participationText || task.statusText}}</view>
       <view class="meta" wx:if="{{task.myCompleted}}">累计 {{task.my_checkin_count}} 次 · {{completedAt}}</view>
       <view class="hint" wx:if="{{task.status !== 'open'}}">打卡记录已保留</view>
       <view class="meta" wx:if="{{elapsedText}}">本次验证用时 {{elapsedText}}</view>
@@ -157,7 +157,7 @@
       <view class="tabs record-filters"><button size="mini" class="tab {{recordScope === 'task' ? 'selected' : ''}}" data-scope="task" bindtap="setRecordScope">本任务</button><button size="mini" class="tab {{recordScope === 'place' ? 'selected' : ''}}" data-scope="place" bindtap="setRecordScope">同地点</button><button size="mini" class="tab {{recordScope === 'mine' ? 'selected' : ''}}" data-scope="mine" bindtap="setRecordScope">我的历次</button></view>
       <view class="loading" wx:if="{{recordsLoading}}"><icon type="waiting" size="18" color="#55665d" />正在读取记录</view>
       <view class="hint" wx:if="{{!visibleRecords.length && !recordsLoading && !recordsError}}">暂无可见的成功记录</view>
-      <view class="record record-player" wx:for="{{visibleRecords}}" wx:key="id"><image wx:if="{{item.avatarSrc}}" class="publisher-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="成功玩家头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="record-info"><view class="record-heading"><text class="record-name">{{item.nickname}}</text><text class="badge active">第 {{item.ordinal}} 次</text></view><view class="meta">{{item.timeText}}<text wx:if="{{recordScope === 'place'}}"> · {{item.spell}}</text><text wx:if="{{item.deleted_at}}"> · 任务已删除</text></view></view></view>
+      <view class="record record-player" wx:for="{{visibleRecords}}" wx:key="id"><image wx:if="{{item.avatarSrc}}" class="publisher-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="成功玩家头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="record-info"><view class="record-heading"><text class="record-name">{{item.nickname}}</text><text class="badge active">第 {{item.ordinal}} 次</text></view><view class="meta">{{item.timeText}}<text wx:if="{{recordScope === 'place'}}"> · {{item.spell}}</text></view></view></view>
       <view class="error" wx:if="{{recordsError}}" aria-role="alert">
         <view class="error-title">未能加载成功记录</view>
         <view class="error-detail">{{recordsError}}</view>

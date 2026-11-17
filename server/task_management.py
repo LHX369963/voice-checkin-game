@@ -17,10 +17,13 @@ def fields(body, timestamp):
 def create(db, body, player_id, timestamp):
     validate_recipients(db, player_id, body.visibility, body.recipient_ids)
     values = fields(body, timestamp)
-    task_id = db.execute("""INSERT INTO tasks(place_name, address, latitude, longitude, spell, radius,
+    task_id = db.execute('''UPDATE task_sequence
+        SET value = MAX(value, (SELECT COALESCE(MAX(id), 0) FROM tasks)) + 1
+        RETURNING value''').fetchone()[0]
+    db.execute("""INSERT INTO tasks(id, place_name, address, latitude, longitude, spell, radius,
         participant_limit, deadline, allow_repeat, creator_id, created_at, visibility, title)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (*values, player_id, timestamp, body.visibility, body.title or default_task_title(timestamp))).lastrowid
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (task_id, *values, player_id, timestamp, body.visibility, body.title or default_task_title(timestamp)))
     if body.visibility == 'directed':
         replace_pending(db, task_id, body.recipient_ids, timestamp)
     return task_id
@@ -43,10 +46,12 @@ def edit(db, task, body, player_id, timestamp):
 def finish(db, task, player_id, version, timestamp, delete=False):
     if task['creator_id'] != player_id:
         raise HTTPException(403, '当前玩家无法管理这项任务')
-    if task['version'] != version or task['lifecycle'] == 'deleted' or (not delete and task['lifecycle'] != 'active'):
+    if task['version'] != version or (not delete and task['lifecycle'] != 'active'):
         raise HTTPException(409, '任务已更新或结束，请刷新')
     if delete:
-        db.execute('UPDATE tasks SET deleted_at = ?, version = version + 1 WHERE id = ?', (timestamp, task['id']))
-    else:
-        db.execute("UPDATE tasks SET closed_at = ?, close_reason = 'manual', version = version + 1 WHERE id = ?", (timestamp, task['id']))
+        db.execute('DELETE FROM checkins WHERE task_id = ?', (task['id'],))
+        db.execute('DELETE FROM task_assignments WHERE task_id = ?', (task['id'],))
+        db.execute('DELETE FROM tasks WHERE id = ?', (task['id'],))
+        return
+    db.execute("UPDATE tasks SET closed_at = ?, close_reason = 'manual', version = version + 1 WHERE id = ?", (timestamp, task['id']))
     db.execute("UPDATE task_assignments SET state = 'cancelled', responded_at = ? WHERE task_id = ? AND state = 'pending'", (timestamp, task['id']))

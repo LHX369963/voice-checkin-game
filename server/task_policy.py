@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 
-VISIBLE = """(t.visibility = 'public' OR t.creator_id = :viewer OR EXISTS (
+VISIBLE = """t.deleted_at IS NULL AND (t.visibility = 'public' OR t.creator_id = :viewer OR EXISTS (
     SELECT 1 FROM task_assignments va WHERE va.task_id = t.id AND va.player_id = :viewer
     AND (va.state <> 'cancelled' OR EXISTS (SELECT 1 FROM checkins vc
         WHERE vc.task_id = t.id AND vc.player_id = :viewer))))"""
@@ -27,7 +27,7 @@ def value(row, timestamp, avatar_url):
     task = dict(row)
     task['title'] = task['title'] or default_task_title(task['created_at'])
     expired = bool(task['deadline'] and datetime.fromisoformat(task['deadline']) <= datetime.fromisoformat(timestamp))
-    lifecycle = 'deleted' if task['deleted_at'] else 'closed' if task['closed_at'] else 'expired' if expired else 'active'
+    lifecycle = 'closed' if task['closed_at'] else 'expired' if expired else 'active'
     full = task['participant_count'] >= task['participant_limit']
     eligible = task['visibility'] == 'public' or task['assignment_state'] == 'accepted'
     task.update(lifecycle=lifecycle, is_full=full, allow_repeat=bool(task['allow_repeat']),
@@ -37,7 +37,7 @@ def value(row, timestamp, avatar_url):
             and task['checkin_count'] == 0 and task['response_count'] == 0,
         creator_avatar_url=avatar_url(task['creator_id'], task['creator_avatar_version']) if task['creator_avatar_version'] else '')
     task['closed_at'] = task['closed_at'] or (task['deadline'] if expired else None)
-    for name in ('viewer_id', 'creator_avatar_version', 'response_count'):
+    for name in ('viewer_id', 'creator_avatar_version', 'response_count', 'deleted_at'):
         task.pop(name)
     return task
 

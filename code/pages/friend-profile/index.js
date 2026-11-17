@@ -51,13 +51,9 @@ Page({
       const player = await api.ensurePlayer()
       if (!this._visible || generation !== this._generation) return
       if (this.data.view === 'published') {
-        const [active, deleted] = await Promise.all([
-          api.request('/tasks?scope=mine'),
-          api.request('/tasks?scope=mine&deleted=true')
-        ])
+        const result = await api.request('/tasks?scope=mine')
         if (!this._visible || generation !== this._generation) return
-        const byId = new Map(active.tasks.concat(deleted.tasks).map(task => [task.id, task]))
-        const tasks = Array.from(byId.values()).sort((a, b) => b.id - a.id).map(presentation.taskView)
+        const tasks = result.tasks.sort((a, b) => b.id - a.id).map(presentation.taskView)
         this.setData({ profile: player, tasks, hasMore: false })
         return
       }

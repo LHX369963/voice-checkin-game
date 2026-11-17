@@ -349,11 +349,11 @@ def place_records(task, player_id=None, before=None, scope='place', paginated=Fa
         db.execute('BEGIN')
         total = db.execute('SELECT COUNT(*) ' + base, params).fetchone()[0]
         rows = db.execute('''SELECT c.id, c.task_id, c.player_id, p.nickname, c.created_at, c.ordinal,
-            c.task_version, t.deleted_at, t.spell, t.place_name, a.version AS avatar_version ''' + base
+            c.task_version, t.spell, t.place_name, a.version AS avatar_version ''' + base
             + (' AND (:before IS NULL OR c.id < :before)' if paginated else '')
             + ' ORDER BY c.id DESC' + (' LIMIT 21' if paginated else ''), params).fetchall()
     visible = rows[:20] if paginated else rows
-    records = [{key: row[key] for key in ('id', 'task_id', 'player_id', 'nickname', 'created_at', 'spell', 'place_name', 'ordinal', 'task_version', 'deleted_at')}
+    records = [{key: row[key] for key in ('id', 'task_id', 'player_id', 'nickname', 'created_at', 'spell', 'place_name', 'ordinal', 'task_version')}
         | {'avatar_url': avatar_url(row['player_id'], row['avatar_version']) if row['avatar_version'] else ''} for row in visible]
     return {'records': records, 'visible_record_count': total, 'next_cursor': visible[-1]['id'] if paginated and len(rows) > 20 else None}
 
@@ -589,14 +589,12 @@ def rename(body: Nickname, player=Depends(current_player)):
 
 
 @app.get("/api/tasks")
-def list_tasks(scope: Literal['public', 'mine', 'received', 'available'] = 'public', deleted: bool = False,
+def list_tasks(scope: Literal['public', 'mine', 'received', 'available'] = 'public',
                protocol=Depends(client_protocol), player=Depends(optional_player)):
     viewer = player['id'] if player else None
     if scope != 'public' and not player:
         raise HTTPException(401, '请先通过微信登录')
-    if deleted and scope != 'mine':
-        raise HTTPException(403, '删除任务通过发布者列表查看')
-    filters = [task_policy.VISIBLE, 't.deleted_at IS NOT NULL' if deleted else 't.deleted_at IS NULL']
+    filters = [task_policy.VISIBLE]
     if protocol == 1:
         filters.extend(["t.visibility = 'public'", 't.allow_repeat = 0'])
     if scope == 'public':
@@ -711,7 +709,7 @@ def delete_task(task_id: ResourceId, version: int = Query(ge=1, le=9007199254740
         timestamp = now()
         task = task_policy.read(db, task_id, player['id'], timestamp, avatar_url)
         task_management.finish(db, task, player['id'], version, timestamp, delete=True)
-    return {'task': find_task(task_id, player['id'], protocol)}
+    return {'deleted': True}
 
 
 def assess_position(latitude, longitude, accuracy, task):

@@ -3,14 +3,12 @@
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
-const { queryTasks } = require('../../utils/task-query')
+const { TASK_SORTS, queryTasks, createTaskFilters, updateTaskFilters, hasTaskFilters } = require('../../utils/task-query')
 const PAGE_SIZE = 20
-const STATUSES = ['all', 'open', 'completed', 'expired', 'checked', 'full']
-const SORTS = ['default', 'created', 'ended']
 Page({
   data: { loading: false, error: '', permissionScope: '', locationError: '', locating: false, hasLocation: false,
-    mode: 'public', tasks: [], allTasks: [], hasMore: false, totalCount: 0, keyword: '', statusIndex: 0, sortIndex: 0, pendingCount: 0, showDeleted: false,
-    statusOptions: ['全部状态', '进行中', '已结束', '已截止', '我已打卡', '首次名额已满'], sortOptions: ['默认排序', '最新发布', '最近结束'] },
+    mode: 'public', tasks: [], allTasks: [], hasMore: false, totalCount: 0, keyword: '', filters: createTaskFilters(), filtersActive: true, activeFilter: '', sortIndex: 0, pendingCount: 0,
+    sortOptions: TASK_SORTS },
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
       this.setData({ permissionScope: '', locationError: '' })
@@ -18,7 +16,7 @@ Page({
   },
   onLoad() { this._visible = true; this._load = 0; this._locate = 0; this._visibleCount = PAGE_SIZE },
   onShow() { theme.applyTheme(this); this._visible = true; return this.refresh() },
-  onHide() { this._visible = false; this._load += 1; this._locate += 1; this.setData({ locating: false }) },
+  onHide() { this._visible = false; this._load += 1; this._locate += 1; this.setData({ locating: false, activeFilter: '' }) },
   onUnload() { this.onHide() },
   refresh() { return Promise.all([this.loadTasks(), this.locate()]) },
   onPullDownRefresh() {
@@ -36,9 +34,9 @@ Page({
     this.setData({ loading: true, error: '' })
     try {
       // 公开任务无需登录；“我发布的”筛选需要先确认当前微信玩家身份。
-      if (this.data.mode !== 'public' || STATUSES[this.data.statusIndex] === 'checked') await api.ensurePlayer()
+      if (this.data.mode !== 'public' || api.player()) await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
-      const { tasks, pending_count } = await api.request('/tasks' + (this.data.mode === 'public' ? '' : '?scope=' + this.data.mode + (this.data.showDeleted && this.data.mode === 'mine' ? '&deleted=true' : '')))
+      const { tasks, pending_count } = await api.request('/tasks' + (this.data.mode === 'public' ? '' : '?scope=' + this.data.mode))
       if (!this._visible || request !== this._load) return
       this.setData({ allTasks: tasks, pendingCount: pending_count || 0 })
       this.applyFilter()
@@ -68,30 +66,32 @@ Page({
     // 切换筛选重置展示批次，避免从另一筛选继承已展开的页数。
     this._visibleCount = PAGE_SIZE
     this._load += 1
-    this.setData({ mode: event.currentTarget.dataset.mode, showDeleted: false, allTasks: [], tasks: [] })
+    this.setData({ mode: event.currentTarget.dataset.mode, allTasks: [], tasks: [] })
     this.applyFilter()
     return this.loadTasks()
   },
-  toggleDeleted(event) { this.setData({ showDeleted: event.detail.value }); this._visibleCount = PAGE_SIZE; return this.loadTasks() },
   onSearchInput(event) {
     this._visibleCount = PAGE_SIZE
     this.setData({ keyword: event.detail.value })
     this.applyFilter()
   },
   clearSearch() { this.onSearchInput({ detail: { value: '' } }) },
-  onStatusChange(event) {
-    const statusIndex = Number(event.detail.value)
-    if (!Number.isInteger(statusIndex) || !STATUSES[statusIndex]) return
+  toggleFilter(event) {
+    const group = event.currentTarget.dataset.group
+    this.setData({ activeFilter: this.data.activeFilter === group ? '' : group })
+  },
+  closeFilters() { this.setData({ activeFilter: '' }) },
+  onFilterChange(event) {
+    const filters = updateTaskFilters(this.data.filters, event.currentTarget.dataset.group, event.detail.value)
     this._visibleCount = PAGE_SIZE
-    this.setData({ statusIndex })
+    this.setData({ filters, filtersActive: hasTaskFilters(filters) })
     this.applyFilter()
-    if (STATUSES[statusIndex] === 'checked') return this.loadTasks()
   },
   onSortChange(event) {
-    const sortIndex = Number(event.detail.value)
-    if (!Number.isInteger(sortIndex) || !SORTS[sortIndex]) return
+    const sortIndex = Number(event.currentTarget.dataset.index)
+    if (!Number.isInteger(sortIndex) || !TASK_SORTS[sortIndex]) return
     this._visibleCount = PAGE_SIZE
-    this.setData({ sortIndex })
+    this.setData({ sortIndex, activeFilter: '' })
     this.applyFilter()
   },
   applyFilter() {
@@ -99,7 +99,7 @@ Page({
     // 每次交互重算截止状态，避免已过期任务继续占用进行中筛选。
     const filtered = queryTasks(this.data.allTasks.map(presentation.taskView), this._position, {
       mode: this.data.mode, playerId: player && player.id, keyword: this.data.keyword,
-      status: STATUSES[this.data.statusIndex], sort: SORTS[this.data.sortIndex]
+      filters: this.data.filters, sort: TASK_SORTS[this.data.sortIndex].value
     })
     this.setData({ tasks: filtered.slice(0, this._visibleCount), hasMore: filtered.length > this._visibleCount,
       totalCount: filtered.length })

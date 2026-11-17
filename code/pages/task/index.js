@@ -84,8 +84,13 @@ Page({
       if (!this._visible || request !== this._load) return
       this.setData({ distanceText: '', withinRadius: false, locationState: 'unknown', locationHint: '先定位，确认是否到达任务地点', locationAccuracyText: '' })
     } catch (error) {
+      if (this._visible && request === this._load && [401, 403, 404].includes(error.statusCode)) this._recordsLoad += 1
+      if (this._visible && request === this._load && error.statusCode === 404) {
+        const pending = api.pendingCheckin(this._taskId)
+        if (pending) api.clearCheckin(pending.requestId)
+      }
       if (this._visible && request === this._load) this.setData({ error: api.errorText(error), errorArea: '',
-        ...([401, 403, 404].includes(error.statusCode) ? { task: null, records: [], visibleRecords: [], assignments: [], canManage: false, canEdit: false } : {}) })
+        ...([401, 403, 404].includes(error.statusCode) ? { task: null, records: [], visibleRecords: [], assignments: [], canManage: false, canEdit: false, pendingUpload: false, recordCount: 0, recordsMore: false, recordsLoading: false } : {}) })
     } finally {
       if (this._visible && request === this._load) this.setData({ loading: false })
     }
@@ -102,7 +107,7 @@ Page({
       phase: this._stopError ? 'recording' : task.canChallenge ? 'idle' : 'completed', success: task.myCompleted,
       completedAt: task.myCompletedAt,
       canEdit: typeof task.can_edit === 'boolean' ? task.can_edit : !!(player && player.id === task.creator_id && task.status === 'open' && task.success_count === 0),
-      canManage: !!(player && player.id === task.creator_id && task.status !== 'deleted'),
+      canManage: !!(player && player.id === task.creator_id),
       recordCount: result.visible_record_count === undefined ? records.length : result.visible_record_count,
       recordsMore: !!result.next_cursor, recordsLoading: false, recordsError: '',
       ...(this._pagedRecords ? { recordScope: 'task' } : {}),
@@ -131,7 +136,7 @@ Page({
   },
   async loadRecords(append = false) {
     append = append === true
-    if (!this._visible || (append && (this.data.recordsLoading || !this._recordsCursor))) return
+    if (!this._visible || !this.data.task || (append && (this.data.recordsLoading || !this._recordsCursor))) return
     const request = ++this._recordsLoad
     this.setData({ recordsLoading: true, recordsError: '', ...(!append ? { visibleRecords: [], recordsMore: false } : {}) })
     try {
@@ -166,11 +171,21 @@ Page({
     const version = this.data.task.version
     this.setData({ managing: true, error: '' })
     try {
-      const { confirm } = await api.invoke('showModal', { title: action === 'delete' ? '删除任务' : '结束任务', content: '将停止新增打卡，历史成功记录保留。' })
+      const { confirm } = await api.invoke('showModal', { title: action === 'delete' ? '删除任务' : '结束任务', content: action === 'delete' ? '删除后无法恢复，所有参与者在此任务中的打卡记录和成绩将一并撤销。' : '将停止新增打卡，历史成功记录保留。' })
       if (!confirm || !this._visible || this._destroyed) return
       await api.request('/tasks/' + this._taskId + (action === 'delete' ? '?version=' + version : '/close'), {
         method: action === 'delete' ? 'DELETE' : 'POST', ...(action === 'delete' ? {} : { data: { version } }) })
-      if (this._visible) await this.loadTask()
+      if (this._visible && !this._destroyed) {
+        if (action === 'delete') {
+          const pending = api.pendingCheckin(this._taskId)
+          if (pending) api.clearCheckin(pending.requestId)
+          this._load += 1
+          this._recordsLoad += 1
+          this.setData({ task: null, records: [], visibleRecords: [], assignments: [], canManage: false, canEdit: false, pendingUpload: false, recordCount: 0, recordsMore: false, recordsLoading: false })
+          wx.showToast({ title: '任务已删除', icon: 'success' })
+          wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/tasks/index' }) })
+        } else await this.loadTask()
+      }
     } catch (error) {
       if (this._visible && !this._destroyed) { await this.loadTask(); this.setData({ error: api.errorText(error), errorArea: 'management' }) }
     } finally { if (!this._destroyed) this.setData({ managing: false }) }

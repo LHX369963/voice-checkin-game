@@ -12,9 +12,10 @@
   </view>
   <view class="section my-rank" wx:if="{{!error && !loading}}"><view><view class="meta">我的排名</view><view class="rank-value {{myRank ? '' : 'unranked'}}">{{myRank ? myRank.rank : '暂未上榜'}}</view></view><view class="my-count"><view class="meta">{{metricText}}</view><view class="rank-value">{{myRank ? myRank.score : 0}}</view></view></view>
   <view class="section ranking-list" wx:if="{{players.length && !loading && !error}}">
-    <view class="ranking-row ranking-header"><view class="rank-player" wx:if="{{!loading && !error}}">{{totalCount}} 人上榜</view><view class="rank-count">{{metricText}}</view></view>
     <view class="ranking-row {{item.id === playerId ? 'current-player' : ''}}" wx:for="{{players}}" wx:key="id">
-      <view class="rank-number"><text class="rank-badge {{item.rank <= 3 ? 'leading-rank' : ''}}">{{item.rank}}</text></view>
+      <view class="rank-number">
+        <view class="rank-badge {{item.rank <= 3 ? 'rank-medal rank-medal-' + item.rank : ''}}"><text class="rank-digit">{{item.rank}}</text></view>
+      </view>
       <view class="rank-player"><image wx:if="{{item.avatarSrc}}" class="publisher-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="玩家头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="rank-name">{{item.nickname}}<view class="badge active current-label" wx:if="{{item.id === playerId}}">我</view></view></view>
       <view class="rank-count rank-score">{{item.score}}</view>
     </view>

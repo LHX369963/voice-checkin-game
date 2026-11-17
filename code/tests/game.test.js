@@ -26,6 +26,9 @@ test('参与提示区分邀请、满额、本人完成和重复打卡', t => {
     assert.equal(task.participationText, participationText)
   }
   assert.equal(presentation.taskView({ ...base, can_checkin: false }).canChallenge, false)
+  assert.equal(presentation.taskView({ ...base, visibility: 'public', assignment_state: 'accepted' }).assignmentText, '')
+  assert.equal(presentation.taskView({ ...base, visibility: 'directed', assignment_state: 'accepted' }).assignmentText, '')
+  assert.equal(presentation.taskView({ ...base, visibility: 'directed', assignment_state: 'pending' }).assignmentText, '待接受')
 })
 
 test('任务详情可在录音前重新定位，区分到达、距离过远和精度不足', async t => {
@@ -182,7 +185,6 @@ test('发布校验在字段旁提示并展开定位错误项，修改对应值�
   page.onRadiusInput({ detail: { value: '0' } })
   await page.publish()
   assert.equal(page.data.invalidField, 'radius')
-  assert.equal(page.data.showRadius, true)
   assert.match(page.data.fieldErrors.radius, /正整数/)
   assert.equal(calls.at(-1).options.selector, '#field-radius')
   page.onTitleInput({ detail: { value: '任务标题' } })
@@ -216,7 +218,7 @@ test('服务端字段校验错误对应到发布表单字段', async t => {
 test('任务表单发生实际修改时开启原生离开确认，恢复原值或保存后关闭', async t => {
   const { loadPage, calls } = fixture(t)
   const page = loadPage('create')
-  page.toggleRadius()
+  page.toggleDeadline()
   assert.equal(calls.some(call => call.name === 'enableAlertBeforeUnload'), false)
   page.onTitleInput({ detail: { value: '新任务' } })
   assert.equal(calls.at(-1).name, 'enableAlertBeforeUnload')
@@ -315,12 +317,12 @@ test('旧服务拒绝任务标题时提示升级并保留合法的中英文输�
   assert.equal(calls.some(call => call.name === 'redirectTo'), false)
 })
 
-test('挑战规则箭头随半径和截止时间的展开状态切换', t => {
+test('打卡半径直接显示输入与滑块，截止时间支持展开', t => {
   const { loadPage } = fixture(t)
   const page = loadPage('create')
   const markup = fs.readFileSync(path.join(__dirname, '../pages/create/index.wxml'), 'utf8')
   const style = fs.readFileSync(path.join(__dirname, '../pages/create/index.wxss'), 'utf8')
-  for (const [handler, state] of [['toggleRadius', 'showRadius'], ['toggleDeadline', 'showDeadline']]) {
+  for (const [handler, state] of [['toggleDeadline', 'showDeadline']]) {
     assert.equal(page.data[state], false)
     page[handler]()
     assert.equal(page.data[state], true)
@@ -328,6 +330,10 @@ test('挑战规则箭头随半径和截止时间的展开状态切换', t => {
     assert.equal(page.data[state], false)
     assert.ok(markup.includes('class="chevron {{' + state + " ? 'chevron-expanded' : ''}}\""))
   }
+  assert.doesNotMatch(markup, /showRadius|toggleRadius/)
+  assert.equal((markup.match(/>打卡半径</g) || []).length, 1)
+  assert.match(markup, /<view id="field-radius">/)
+  assert.match(markup, /<slider[^>]*bindchange="onRadiusSlide"/)
   assert.match(style, /\.disclosure-value \.chevron\s*\{[^}]*display: inline-block;/)
   assert.match(style, /\.disclosure-value \.chevron-expanded\s*\{[^}]*transform: rotate\(90deg\);/)
 })
@@ -354,7 +360,7 @@ test('排行榜拒绝旧口径和错误score，不将失败转换为空榜', asy
     const { wx, loadPage } = fixture(t)
     const original = wx.request
     const row = { id: 1, rank: 1, completed_task_count: 1, checkin_count: 3, score: 1, ...('score' in change ? change : {}) }
-    const result = { players: [row], my_rank: row, total_count: 1, limit: 50, metric: 'completed_tasks', ...('metric' in change ? change : {}) }
+    const result = { players: [row], my_rank: row, total_count: 1, limit: 10, metric: 'completed_tasks', ...('metric' in change ? change : {}) }
     wx.request = options => options.url.includes('/api/rankings') ? options.success({ statusCode: 200, data: result }) : original(options)
     const page = loadPage('rankings')
     await page.onShow()
@@ -551,7 +557,7 @@ test('原生页面路由与tabBar完整', t => {
     assert.ok(fs.existsSync(path.join(__dirname, '..', route + '.js')))
     const markup = fs.readFileSync(path.join(__dirname, '..', route + '.wxml'), 'utf8')
     assert.doesNotMatch(markup, /<(web-view|canvas)\b/)
-    if (!['pages/recipients/index', 'pages/index/index'].includes(route)) assert.doesNotMatch(markup, /<checkbox\b/)
+    if (!['pages/recipients/index', 'pages/index/index', 'pages/tasks/index'].includes(route)) assert.doesNotMatch(markup, /<checkbox\b/)
   }
 })
 
@@ -559,7 +565,8 @@ test('任务发布时间与排行榜失败展示有明确语义', async t => {
   const tasks = fs.readFileSync(path.join(__dirname, '../pages/tasks/index.wxml'), 'utf8')
   assert.match(tasks, /发布于 \{\{item.timeText\}\}/)
   const ranking = fs.readFileSync(path.join(__dirname, '../pages/rankings/index.wxml'), 'utf8')
-  assert.match(ranking, /wx:if="\{\{!loading && !error\}\}">\{\{totalCount\}\} 人上榜/)
+  assert.doesNotMatch(ranking, /ranking-header/)
+  assert.equal(ranking.includes('{{totalCount}} 人上榜'), false)
   const { wx, loadPage } = fixture(t)
   const request = wx.request
   wx.request = options => options.url.includes('/api/rankings')
@@ -576,7 +583,7 @@ test('排行入口、当前玩家排名和头像使用服务端统计', async t 
   const request = wx.request
   wx.request = options => options.url.includes('/api/rankings') ? options.success({ statusCode: 200, data: {
     players: [{ id: 2, nickname: '朋友', rank: 1, completed_count: 5, completed_task_count: 4, checkin_count: 5, score: 4, avatar_url: '/api/players/2/avatar?version=2' }],
-    my_rank: { id: 1, nickname: '甲', rank: 55, completed_count: 1, completed_task_count: 1, checkin_count: 1, score: 1, avatar_url: '' }, total_count: 55, limit: 50, metric: 'completed_tasks'
+    my_rank: { id: 1, nickname: '甲', rank: 55, completed_count: 1, completed_task_count: 1, checkin_count: 1, score: 1, avatar_url: '' }, total_count: 55, limit: 10, metric: 'completed_tasks'
   } }) : request(options)
   const page = loadPage('rankings')
   await page.onShow()
@@ -596,13 +603,13 @@ test('排行离开页面后失效旧响应，重返页面读取新结果', async
   const first = page.onShow()
   await new Promise(done => setImmediate(done))
   page.onHide()
-  pending.success({ statusCode: 200, data: { players: [{ id: 2 }], my_rank: { rank: 1 }, total_count: 1, limit: 50 } })
+  pending.success({ statusCode: 200, data: { players: [{ id: 2 }], my_rank: { rank: 1 }, total_count: 1, limit: 10 } })
   await first
   assert.equal(page.data.players.length, 0)
   assert.equal(page.data.myRank, null)
   const second = page.onShow()
   await new Promise(done => setImmediate(done))
-  pending.success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 0, limit: 50, metric: 'completed_tasks' } })
+  pending.success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 0, limit: 10, metric: 'completed_tasks' } })
   await second
   assert.equal(page.data.totalCount, 0)
   assert.equal(page.data.loading, false)
@@ -624,9 +631,9 @@ test('排行失败可重试，旧刷新不能覆盖新统计', async t => {
   await new Promise(done => setImmediate(done))
   const current = page.onPullDownRefresh()
   await new Promise(done => setImmediate(done))
-  pending[2].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 3, limit: 50, metric: 'completed_tasks' } })
+  pending[2].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 3, limit: 10, metric: 'completed_tasks' } })
   await current
-  pending[1].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 1, limit: 50 } })
+  pending[1].success({ statusCode: 200, data: { players: [], my_rank: null, total_count: 1, limit: 10 } })
   await old
   assert.equal(page.data.totalCount, 3)
   assert.equal(page.data.error, '')
@@ -1434,6 +1441,8 @@ test('首页推荐最近的待打卡任务，距离更近的已结束任务不�
   assert.equal(page.data.selected.id, 2)
   assert.equal(page.data.recommended, true)
   assert.match(page.data.selected.distanceText, /111 米/)
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [2, 3])
+  page.changeFilters({ currentTarget: { dataset: { group: 'participation' } }, detail: { value: ['open', 'ended'] } })
   assert.deepEqual(Array.from(page.data.tasks, task => task.id), [1, 2, 3])
   page.selectTask({ detail: { markerId: 3 } })
   await page.loadTasks()
@@ -1695,25 +1704,35 @@ test('首页关闭下拉刷新，地图右下角的刷新按钮在定位按钮�
   assert.match(markup, /locate-crosshair-vertical/)
 })
 
-test('地图按标签显示可打卡标点，筛选时保留附近任务', async t => {
+test('地图统一筛选标点与附近任务，默认排除已结束并共同筛选完成情况', async t => {
   const { loadPage, calls } = fixture(t, { tasks: [
-    { id: 1, latitude: 0, status: 'open', can_checkin: true },
-    { id: 2, latitude: 0, status: 'open', can_checkin: false },
-    { id: 3, latitude: 2, status: 'completed' },
-    { id: 4, latitude: 3, status: 'expired' }
+    { id: 1, status: 'open', can_checkin: true },
+    { id: 2, status: 'open', can_checkin: false },
+    { id: 3, status: 'open', can_checkin: true, my_checkin_count: 1, allow_repeat: true },
+    { id: 4, status: 'expired', my_checkin_count: 1 }
   ] })
   const page = loadPage('index')
   await page.loadTasks()
-  const visibleIds = () => Array.from(page.data.markers, marker => marker.id).sort()
-  assert.deepEqual(visibleIds(), [1])
-  page.changeMarkerFilters({ detail: { value: ['checkable', 'open', 'completed'] } })
-  assert.deepEqual(visibleIds(), [1, 2, 3])
-  page.changeMarkerFilters({ detail: { value: ['expired'] } })
-  assert.deepEqual(visibleIds(), [4])
-  assert.equal(page.data.selected.id, 4)
-  page.changeMarkerFilters({ detail: { value: [] } })
-  assert.deepEqual(visibleIds(), [])
-  assert.equal(page.data.tasks.length, 4)
+  const event = (group, value) => ({ currentTarget: { dataset: { group } }, detail: { value } })
+  const check = expected => {
+    assert.deepEqual(Array.from(page.data.markers, marker => marker.id).sort(), expected)
+    assert.deepEqual(Array.from(page.data.tasks, task => task.id).sort(), expected)
+  }
+  check([1, 3])
+  assert.equal(page.data.filters[0].options[1].checked, false)
+  page.changeFilters(event('completion', ['checked']))
+  check([3])
+  assert.equal(page.data.selected.id, 3)
+  page.changeFilters(event('participation', ['open', 'ended']))
+  check([3, 4])
+  page.changeFilters(event('completion', ['unchecked']))
+  check([1, 2])
+  page.changeFilters(event('participation', ['ended']))
+  check([2])
+  assert.equal(page.data.selected.id, 2)
+  page.changeFilters(event('participation', []))
+  check([])
+  assert.equal(page.data.selected, null)
   assert.equal(calls.some(call => call.name === 'getLocation' || call.name === 'moveToLocation'), false)
 })
 
@@ -1745,7 +1764,7 @@ test('地图同距任务优先新发布，选中的标记通过标题关联卡�
   page.selectTask({ detail: { markerId: 2 } })
   const selected = page.data.markers.find(marker => marker.id === 2)
   assert.equal(page.data.selected.title, '较远任务')
-  assert.equal(selected.callout.content, '较远任务 · 进行中')
+  assert.equal(selected.callout.content, '较远任务 · 进行中 · 未打卡')
   assert.equal(selected.callout.display, 'ALWAYS')
   assert.ok(selected.width > page.data.markers[0].width)
   page.openTask({ currentTarget: { dataset: { id: 2 } } })
@@ -1904,23 +1923,34 @@ test('任务搜索与本人范围先组合再分页，条件变化从首批开�
   assert.ok(page.data.tasks.every(task => task.creator_id === 1 && task.place_name.includes('地点2')))
 })
 
-test('任务状态筛选区分整体状态与本人完成，过期任务显示截止时间', async t => {
+test('任务筛选按本人参与资格与完成情况组合，截止任务归入已结束', async t => {
   const { loadPage } = fixture(t, { tasks: [
-    { id: 1 }, { id: 2, my_checkin_at: '2026-01-01T00:00:00Z', max_success_count: 3, success_count: 1 },
-    { id: 3, status: 'completed', closed_at: '2026-01-02T00:00:00Z' },
-    { id: 4, status: 'open', deadline: '2000-01-01T00:00:00Z' }
+    { id: 1 },
+    { id: 2, my_checkin_count: 1, max_success_count: 3, success_count: 1, allow_repeat: true },
+    { id: 3, status: 'completed' },
+    { id: 4, status: 'open', deadline: '2000-01-01T00:00:00Z' },
+    { id: 5, my_checkin_count: 1, success_count: 1 },
+    { id: 6, success_count: 1, max_success_count: 1 }
   ] })
   const page = loadPage('tasks')
   await page.onShow()
-  page.onStatusChange({ detail: { value: '1' } })
-  assert.deepEqual(Array.from(page.data.tasks, task => task.id).sort(), [1, 2])
-  page.onStatusChange({ detail: { value: '3' } })
-  assert.equal(page.data.tasks[0].id, 4)
-  assert.doesNotMatch(page.data.tasks[0].completedTimeText, /NaN/)
-  await page.onStatusChange({ detail: { value: '4' } })
-  assert.equal(page.data.tasks.length, 1)
-  assert.equal(page.data.tasks[0].id, 2)
-  assert.equal(page.data.tasks[0].status, 'open')
+  const select = (group, value) => page.onFilterChange({ currentTarget: { dataset: { group } }, detail: { value } })
+  const ids = () => Array.from(page.data.tasks, task => task.id).sort()
+  assert.deepEqual(ids(), [1, 2])
+  select('participation', ['open', 'ended'])
+  assert.equal(page.data.tasks.length, 6)
+  select('participation', ['open'])
+  assert.deepEqual(ids(), [1, 2])
+  select('completion', ['checked'])
+  assert.deepEqual(ids(), [2])
+  select('participation', ['ended'])
+  assert.deepEqual(ids(), [5])
+  select('completion', ['unchecked'])
+  assert.deepEqual(ids(), [3, 4, 6])
+  assert.equal(page.data.tasks.find(task => task.id === 4).statusText, '已结束')
+  assert.doesNotMatch(page.data.tasks.find(task => task.id === 4).completedTimeText, /NaN/)
+  select('participation', [])
+  assert.equal(page.data.tasks.length, 0)
 })
 
 test('任务最新发布和最近结束排序稳定，默认排序可恢复', async t => {
@@ -1931,15 +1961,16 @@ test('任务最新发布和最近结束排序稳定，默认排序可恢复', as
     { id: 4, status: 'expired', deadline: '2026-01-02T00:00:00Z', closed_at: '2026-01-02T00:00:00Z' }
   ] })
   const page = loadPage('tasks')
+  page.onFilterChange({ currentTarget: { dataset: { group: 'participation' } }, detail: { value: ['open', 'ended'] } })
   await page.onShow()
   assert.equal(page.data.tasks[0].id, 2)
-  page.onSortChange({ detail: { value: '1' } })
+  page.onSortChange({ currentTarget: { dataset: { index: page.data.sortOptions.findIndex(option => option.value === 'created') } } })
   assert.equal(page.data.tasks[0].id, 1)
-  page.onSortChange({ detail: { value: '2' } })
+  page.onSortChange({ currentTarget: { dataset: { index: page.data.sortOptions.findIndex(option => option.value === 'ended') } } })
   assert.deepEqual(Array.from(page.data.tasks, task => task.id), [3, 4, 2, 1])
-  page.onSortChange({ detail: { value: '0' } })
+  page.onSortChange({ currentTarget: { dataset: { index: 0 } } })
   assert.equal(page.data.tasks[0].id, 2)
-  page.onSortChange({ detail: { value: '-1' } })
+  page.onSortChange({ currentTarget: { dataset: { index: -1 } } })
   assert.equal(page.data.sortIndex, 0)
 })
 
@@ -2056,6 +2087,7 @@ test('待打卡按距离置顶，已结束按完成时间倒序，更新定位�
   } })
   await api.ensurePlayer()
   const page = loadPage('tasks')
+  page.onFilterChange({ currentTarget: { dataset: { group: 'participation' } }, detail: { value: ['open', 'ended'] } })
   await page.onShow()
   assert.deepEqual(Array.from(page.data.tasks, task => task.id), [1, 3, 2, 4])
   assert.equal(page.data.tasks[2].completedTimeText, presentation.formatTime(tasks[2].closed_at))
@@ -2073,10 +2105,11 @@ test('任务响应到达时已过截止时间，列表同步显示截止状态�
     { id: 2, status: 'open', deadline: null, closed_at: null }
   ] })
   const page = loadPage('tasks')
+  page.onFilterChange({ currentTarget: { dataset: { group: 'participation' } }, detail: { value: ['open', 'ended'] } })
   await page.onShow()
   const expired = page.data.tasks.find(task => task.id === 1)
   assert.equal(expired.status, 'expired')
-  assert.equal(expired.statusText, '已截止')
+  assert.equal(expired.statusText, '已结束')
   assert.equal(expired.closed_at, deadline)
   assert.equal(expired.completedTimeText, presentation.formatTime(deadline))
   assert.equal(page.data.tasks.find(task => task.id === 2).completedTimeText, '')
@@ -2104,6 +2137,9 @@ for (const pageName of ['index', 'tasks']) {
     now += 2000
     location.success({ latitude: 0, longitude: 0, accuracy: 5 })
     await pending
+    assert.deepEqual(Array.from(page.data.tasks, task => task.id), [2])
+    const handler = pageName === 'index' ? 'changeFilters' : 'onFilterChange'
+    page[handler]({ currentTarget: { dataset: { group: 'participation' } }, detail: { value: ['open', 'ended'] } })
     const expired = page.data.tasks.find(task => task.id === 1)
     assert.equal(expired.status, 'expired')
     assert.equal(expired.canChallenge, false)
@@ -2111,9 +2147,9 @@ for (const pageName of ['index', 'tasks']) {
     if (pageName === 'index') {
       assert.equal(page.data.selected.id, 2)
       assert.equal(page.data.recommended, true)
-      assert.equal(page.data.markers.some(marker => marker.id === 1), false)
-      page.changeMarkerFilters({ detail: { value: ['checkable', 'expired'] } })
-      assert.match(page.data.markers.find(marker => marker.id === 1).callout.content, /已截止/)
+      assert.equal(page.data.markers.some(marker => marker.id === 1), true)
+      page.changeFilters({ currentTarget: { dataset: { group: 'participation' } }, detail: { value: ['ended'] } })
+      assert.match(page.data.markers.find(marker => marker.id === 1).callout.content, /已结束/)
     } else {
       assert.deepEqual(Array.from(page.data.tasks, task => task.id), [2, 1, 3])
       assert.equal(expired.completedTimeText, presentation.formatTime(deadline))
@@ -2129,6 +2165,7 @@ test('定位失败时仍将待打卡放在前面，已结束按完成时间排�
   ]
   const { loadPage } = fixture(t, { tasks, wx: { getLocation: options => options.fail({ errMsg: '定位失败' }) } })
   const page = loadPage('tasks')
+  page.onFilterChange({ currentTarget: { dataset: { group: 'participation' } }, detail: { value: ['open', 'ended'] } })
   await page.onShow()
   assert.deepEqual(Array.from(page.data.tasks, task => task.id), [1, 2, 3])
   assert.equal(page.data.hasLocation, false)
@@ -2142,6 +2179,7 @@ test('分批展示先排完待打卡，再显示按完成时间倒序的已结�
   ])
   const { loadPage } = fixture(t, { tasks })
   const page = loadPage('tasks')
+  page.onFilterChange({ currentTarget: { dataset: { group: 'participation' } }, detail: { value: ['open', 'ended'] } })
   await page.onShow()
   assert.equal(page.data.tasks.length, 20)
   assert.equal(page.data.tasks.every(task => task.status === 'open'), true)
@@ -2306,7 +2344,7 @@ test('本地到达截止时间后停止挑战，保留记录入口', async t => 
   await page.loadTask()
   await page.action()
   assert.equal(page.data.task.status, 'expired')
-  assert.equal(page.data.task.statusText, '已截止')
+  assert.equal(page.data.task.statusText, '已结束')
   assert.equal(page.data.phase, 'completed')
   assert.equal(page.data.canEdit, false)
   assert.equal(calls.some(call => call.name === 'record.start'), false)
@@ -2486,7 +2524,7 @@ test('原生好友多选通过事件通道返回现存好友，延迟响应不�
   assert.equal(page.data.friends.length, 2)
 })
 
-test('收到任务及已删除列表把筛选传给服务器，切换使旧响应失效', async t => {
+test('收到任务与本人范围传给服务器，切换使旧响应失效', async t => {
   const { loadPage, api } = fixture(t)
   await api.ensurePlayer()
   const pending = []
@@ -2502,11 +2540,8 @@ test('收到任务及已删除列表把筛选传给服务器，切换使旧响�
   pending[0].resolve({ tasks: [v2Task({ visibility: 'directed' })], pending_count: 5 })
   await received
   assert.equal(page.data.tasks.length, 0)
-  const deleted = page.toggleDeleted({ detail: { value: true } })
-  await new Promise(done => setImmediate(done))
-  assert.equal(pending[2].path, '/tasks?scope=mine&deleted=true')
-  pending[2].resolve({ tasks: [], pending_count: 0 })
-  await deleted
+  assert.equal(pending.length, 2)
+
 })
 
 test('接收者接受邀请后恢复挑战资格，重复点击不会提交两次决定', async t => {
@@ -2664,9 +2699,9 @@ test('排行切换双指标使旧请求失效，错误不展示过期榜单', as
   await new Promise(done => setImmediate(done))
   assert.equal(pending[1].path, '/rankings?metric=checkins')
   pending[1].resolve({ players: [{ id: 1, rank: 1, score: 3, completed_task_count: 1, checkin_count: 3 }],
-    my_rank: { id: 1, rank: 1, score: 3, completed_task_count: 1, checkin_count: 3 }, total_count: 1, limit: 50, metric: 'checkins' })
+    my_rank: { id: 1, rank: 1, score: 3, completed_task_count: 1, checkin_count: 3 }, total_count: 1, limit: 10, metric: 'checkins' })
   await current
-  pending[0].resolve({ players: [], my_rank: null, total_count: 0, limit: 50 })
+  pending[0].resolve({ players: [], my_rank: null, total_count: 0, limit: 10 })
   await old
   assert.equal(page.data.myRank.score, 3)
   assert.equal(page.data.metricText, '累计打卡次数')
@@ -2862,13 +2897,12 @@ test('个人主页展示最近两条记录，三个统计项进入对应详情�
   assert.equal(calls.at(-1).options.url, '/pages/friend-profile/index?owner=me&view=records')
 })
 
-test('发布任务详情使用本人范围并包含删除任务，任务可进入详情', async t => {
+test('发布任务详情使用本人范围，任务可进入详情', async t => {
   const { loadPage, calls } = fixture(t, { tasks: [{ id: 5, title: '发布任务详情' }] })
   const page = loadPage('friend-profile', { owner: 'me', view: 'published' })
   await page.onShow()
   assert.equal(page.data.tasks.length, 1)
   assert.equal(page.data.tasks[0].title, '发布任务详情')
-  assert.ok(calls.some(call => call.name === 'request' && call.options.url.endsWith('/tasks?scope=mine&deleted=true')))
   assert.ok(calls.some(call => call.name === 'setNavigationBarTitle' && call.options.title === '发布任务'))
   page.openTask({ currentTarget: { dataset: { id: 5 } } })
   assert.equal(calls.at(-1).options.url, '/pages/task/index?id=5')
@@ -2895,21 +2929,19 @@ test('完成任务详情跨页去重并保留最近打卡信息，打卡次数�
   assert.deepEqual(Array.from(records.data.records, record => record.id), [5, 4, 3, 2, 1])
 })
 
-test('发布任务详情合并未删除与已删除任务，按最新发布排序并去重', async t => {
+test('发布任务详情按最新发布排序并展示两组标签', async t => {
   const { loadPage, api } = fixture(t)
-  const active = Array.from({ length: 9 }, (_, index) => ({ id: index + 3, title: '任务' + (index + 3), created_at: '2026-01-01', status: 'open' }))
-  const deleted = [2, 1].map(id => ({ id, title: '删除任务' + id, created_at: '2026-01-01', status: 'deleted' }))
+  const tasks = Array.from({ length: 9 }, (_, index) => ({ id: index + 3, title: '任务' + (index + 3), created_at: '2026-01-01', status: 'open', can_checkin: true }))
   const paths = []
-  api.request = async url => {
-    paths.push(url)
-    return { tasks: url.endsWith('deleted=true') ? deleted.concat(active[0]) : active }
-  }
+  api.request = async url => { paths.push(url); return { tasks } }
   const page = loadPage('friend-profile', { owner: 'me', view: 'published' })
   await page.loadProfile()
-  assert.deepEqual(paths.sort(), ['/tasks?scope=mine', '/tasks?scope=mine&deleted=true'])
-  assert.equal(page.data.tasks.length, 11)
-  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
-  assert.equal(page.data.tasks.filter(task => task.status === 'deleted').length, 2)
+  assert.deepEqual(paths, ['/tasks?scope=mine'])
+  assert.equal(page.data.tasks.length, 9)
+  assert.deepEqual(Array.from(page.data.tasks, task => task.id), [11, 10, 9, 8, 7, 6, 5, 4, 3])
+  assert.equal(page.data.tasks[0].statusText, '进行中')
+  assert.equal(page.data.tasks[0].completionText, '未打卡')
+  assert.equal(page.data.tasks[0].completionClass, 'unchecked')
 })
 
 test('设置资料入口、隐私指引和关于信息使用对应原生能力', async t => {
@@ -2947,4 +2979,135 @@ test('设置原生操作失败显示错误，重试成功清除错误，卸载�
   page.onUnload()
   pending.fail({ errMsg: 'openPrivacyContract:fail' })
   await opening
+})
+
+test('永久删除确认说明成绩撤销，成功后清空详情并返回', async t => {
+  const { loadPage, api, calls } = fixture(t)
+  await api.ensurePlayer()
+  let confirmation
+  api.invoke = async (name, options) => { confirmation = options.content; return { confirm: true } }
+  api.request = async (path, options) => options ? { deleted: true } : { task: v2Task(), records: [], next_cursor: null }
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  await page.manageTask({ currentTarget: { dataset: { action: 'delete' } } })
+  assert.match(confirmation, /无法恢复/)
+  assert.match(confirmation, /成绩.*撤销/)
+  assert.equal(page.data.task, null)
+  assert.equal(page.data.visibleRecords.length, 0)
+  assert.equal(page.data.canManage, false)
+  assert.ok(calls.some(call => call.name === 'navigateBack'))
+})
+
+test('任务失效后清除待提交缓存，较早的记录响应无法回填页面', async t => {
+  const { loadPage, api } = fixture(t)
+  await api.ensurePlayer()
+  api.saveCheckin({ taskId: 1, requestId: 'deleted-task-recording' })
+  api.request = async () => ({ task: v2Task(), records: [], next_cursor: null })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  let resolveRecords
+  api.request = () => new Promise(resolve => { resolveRecords = resolve })
+  const pending = page.loadRecords()
+  api.request = async () => { const error = new Error('任务不存在'); error.statusCode = 404; throw error }
+  await page.loadTask()
+  resolveRecords({ records: [{ id: 1, created_at: '2026-01-01' }], visible_record_count: 1, next_cursor: null })
+  await pending
+  assert.equal(page.data.task, null)
+  assert.equal(page.data.visibleRecords.length, 0)
+  assert.equal(page.data.recordCount, 0)
+  assert.equal(page.data.recordsLoading, false)
+  assert.equal(api.pendingCheckin(1), null)
+})
+
+test('任务页两个多选框互斥展开，筛选后保留选择并可关闭', async t => {
+  const { loadPage } = fixture(t)
+  const page = loadPage('tasks')
+  await page.onShow()
+  const event = group => ({ currentTarget: { dataset: { group } } })
+  assert.equal(page.data.filters[0].options[1].checked, false)
+  page.toggleFilter(event('participation'))
+  assert.equal(page.data.activeFilter, 'participation')
+  page.onFilterChange({ ...event('participation'), detail: { value: ['open', 'ended'] } })
+  assert.equal(page.data.filters[0].options[1].checked, true)
+  assert.equal(page.data.activeFilter, 'participation')
+  page.toggleFilter(event('completion'))
+  assert.equal(page.data.activeFilter, 'completion')
+  page.closeFilters()
+  assert.equal(page.data.activeFilter, '')
+  page.toggleFilter(event('participation'))
+  page.toggleFilter(event('participation'))
+  assert.equal(page.data.activeFilter, '')
+  page.toggleFilter(event('completion'))
+  page.onHide()
+  assert.equal(page.data.activeFilter, '')
+})
+
+test('自定义排序覆盖距离、发布时间、结束时间、截止时间、人数和本人次数的双向顺序', async t => {
+  const { loadPage } = fixture(t, { tasks: [
+    { id: 1, latitude: 0, created_at: '2026-01-01', status: 'completed', closed_at: '2026-01-04', deadline: '2026-01-07', success_count: 1, my_checkin_count: 3 },
+    { id: 2, latitude: 1, created_at: '2026-01-03', status: 'completed', closed_at: '2026-01-05', deadline: '2026-01-06', success_count: 3, my_checkin_count: 1 },
+    { id: 3, latitude: 2, created_at: '2026-01-02', status: 'completed', closed_at: '2026-01-06', deadline: '2026-01-08', success_count: 2, my_checkin_count: 2 },
+    { id: 4, latitude: 3, created_at: '2026-01-04', status: 'open', deadline: null, success_count: 0, my_checkin_count: 0 }
+  ] })
+  const page = loadPage('tasks')
+  page.onFilterChange({ currentTarget: { dataset: { group: 'participation' } }, detail: { value: ['open', 'ended'] } })
+  await page.onShow()
+  const expected = {
+    distance_asc: [1, 2, 3, 4], distance_desc: [4, 3, 2, 1],
+    created: [4, 2, 3, 1], created_asc: [1, 3, 2, 4],
+    ended: [3, 2, 1, 4], ended_asc: [1, 2, 3, 4],
+    deadline_asc: [2, 1, 3, 4], deadline_desc: [3, 1, 2, 4],
+    participants_asc: [4, 1, 3, 2], participants_desc: [2, 3, 1, 4],
+    checkins_asc: [4, 2, 3, 1], checkins_desc: [1, 3, 2, 4]
+  }
+  assert.equal(page.data.sortOptions.length, 13)
+  for (const [value, ids] of Object.entries(expected)) {
+    const index = page.data.sortOptions.findIndex(option => option.value === value)
+    page.toggleFilter({ currentTarget: { dataset: { group: 'sort' } } })
+    assert.equal(page.data.activeFilter, 'sort')
+    page.onSortChange({ currentTarget: { dataset: { index } } })
+    assert.deepEqual(Array.from(page.data.tasks, task => task.id), ids, value)
+    assert.equal(page.data.activeFilter, '')
+  }
+})
+
+test('距离排序未定位时保持稳定，同值任务按编号倒序，排序变化重置展示批次', async t => {
+  const { loadPage } = fixture(t, { tasks: manyTasks(25), wx: { getLocation: options => options.fail({ errMsg: '定位失败' }) } })
+  const page = loadPage('tasks')
+  await page.onShow()
+  page.onReachBottom()
+  assert.equal(page.data.tasks.length, 25)
+  const index = page.data.sortOptions.findIndex(option => option.value === 'distance_desc')
+  page.onSortChange({ currentTarget: { dataset: { index } } })
+  assert.equal(page.data.hasLocation, false)
+  assert.equal(page.data.tasks.length, 20)
+  assert.deepEqual(Array.from(page.data.tasks.slice(0, 3), task => task.id), [25, 24, 23])
+  assert.equal(page.data.hasMore, true)
+})
+
+test('两个榜单接收服务端有效人数上限，页面统一显示前十名并保留本人全局排名', async t => {
+  for (const metric of ['completed_tasks', 'checkins']) {
+    for (const limit of [10, 50]) {
+      const { loadPage, wx } = fixture(t)
+      const players = Array.from({ length: Math.min(limit, 20) }, (_, index) => ({
+        id: index + 2, nickname: '玩家' + index, rank: index + 1,
+        completed_task_count: 25 - index, checkin_count: (25 - index) * 2,
+        score: (25 - index) * (metric === 'checkins' ? 2 : 1)
+      }))
+      const request = wx.request
+      wx.request = options => options.url.includes('/api/rankings') ? options.success({ statusCode: 200, data: {
+        players, metric, limit, total_count: 25,
+        my_rank: { id: 1, rank: 25, completed_task_count: 1, checkin_count: 2, score: metric === 'checkins' ? 2 : 1 }
+      } }) : request(options)
+      const page = loadPage('rankings')
+      page.setData({ metric })
+      await page.onShow()
+      assert.equal(page.data.error, '')
+      assert.equal(page.data.players.length, 10)
+      assert.deepEqual(Array.from(page.data.players, player => player.rank), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+      assert.equal(page.data.limit, 10)
+      assert.equal(page.data.myRank.rank, 25)
+      assert.equal(page.data.totalCount, 25)
+    }
+  }
 })

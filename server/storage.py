@@ -1,5 +1,5 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26
-"""Transactional SQLite schema upgrade. No downgrade discards successful records."""
+"""Transactional SQLite schema upgrade and permanent task deletion migration."""
 SCHEMA_VERSION = 2
 
 PLAYERS = """CREATE TABLE IF NOT EXISTS players (
@@ -41,6 +41,16 @@ def columns(db, table):
     return {row['name'] for row in db.execute('PRAGMA table_info(' + table + ')')}
 
 
+def migrate_task_deletion(db):
+    # 保留单调递增的任务编号，避免删除后的旧链接指向新任务。
+    db.execute('CREATE TABLE IF NOT EXISTS task_sequence (id INTEGER PRIMARY KEY CHECK(id = 1), value INTEGER NOT NULL)')
+    db.execute("""INSERT INTO task_sequence(id, value) SELECT 1, COALESCE(MAX(id), 0) FROM tasks
+        WHERE true ON CONFLICT(id) DO UPDATE SET value = MAX(task_sequence.value, excluded.value)""")
+    db.execute('DELETE FROM checkins WHERE task_id IN (SELECT id FROM tasks WHERE deleted_at IS NOT NULL)')
+    db.execute('DELETE FROM task_assignments WHERE task_id IN (SELECT id FROM tasks WHERE deleted_at IS NOT NULL)')
+    db.execute('DELETE FROM tasks WHERE deleted_at IS NOT NULL')
+
+
 def migrate(db):
     db.execute('BEGIN IMMEDIATE')
     version = db.execute('PRAGMA user_version').fetchone()[0]
@@ -60,6 +70,7 @@ def migrate(db):
             raise RuntimeError('Incomplete V2 participation schema')
         if 'title' not in columns(db, 'tasks'):
             db.execute("ALTER TABLE tasks ADD COLUMN title TEXT NOT NULL DEFAULT ''")
+        migrate_task_deletion(db)
         return
     if tables:
         if not {'players', 'tasks', 'checkins'} <= tables or columns(db, 'checkins') != {
@@ -123,4 +134,5 @@ def migrate(db):
         db.execute(statement)
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise RuntimeError('Migration foreign key check failed')
+    migrate_task_deletion(db)
     db.execute('PRAGMA user_version = 2')

@@ -7,13 +7,31 @@
     <button class="tab {{mode === 'received' ? 'selected' : ''}}" size="mini" data-mode="received" bindtap="setMode">收到任务<text class="pending-count" wx:if="{{pendingCount}}">{{pendingCount}}</text></button>
   </view>
   <view class="search-field task-search"><icon type="search" size="18" color="#55665d" /><input value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" maxlength="100" placeholder="搜索标题、地点、咒语或发布者" placeholder-class="input-placeholder" aria-label="搜索任务" /><button wx:if="{{keyword}}" size="mini" class="clear-search button-link" bindtap="clearSearch" aria-label="清除搜索"><icon type="clear" size="18" color="#55665d" /></button></view>
+  <view class="query-filter-backdrop" wx:if="{{activeFilter}}" bindtap="closeFilters" />
   <view class="query-options">
-    <picker class="query-option" range="{{statusOptions}}" value="{{statusIndex}}" bindchange="onStatusChange" aria-label="任务状态"><view class="query-picker"><text>{{statusOptions[statusIndex]}}</text><view class="query-chevron" aria-hidden="true" /></view></picker>
-    <picker class="query-option" range="{{sortOptions}}" value="{{sortIndex}}" bindchange="onSortChange" aria-label="任务排序"><view class="query-picker"><text>{{sortOptions[sortIndex]}}</text><view class="query-chevron" aria-hidden="true" /></view></picker>
-    <button class="button-link locate-list" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="更新定位"><image src="/assets/tabbar/map.png" class="pin-icon" aria-hidden="true" /><text>定位</text></button>
+    <view class="query-filter query-sort">
+      <button class="query-filter-button" size="mini" data-group="sort" bindtap="toggleFilter" aria-label="任务排序" aria-expanded="{{activeFilter === 'sort'}}"><text>{{sortOptions[sortIndex].shortLabel}}</text><view class="query-chevron" aria-hidden="true" /></button>
+      <scroll-view class="query-filter-menu query-sort-menu" wx:if="{{activeFilter === 'sort'}}" scroll-y>
+        <view class="sort-menu-grid">
+          <button class="sort-menu-option {{index === 0 ? 'sort-menu-default' : ''}} {{sortIndex === index ? 'sort-menu-selected' : ''}}" size="mini" wx:for="{{sortOptions}}" wx:key="value" data-index="{{index}}" bindtap="onSortChange" aria-pressed="{{sortIndex === index}}">{{item.label}}</button>
+        </view>
+      </scroll-view>
+    </view>
+    <view class="query-filter" wx:for="{{filters}}" wx:for-item="group" wx:key="value">
+      <button class="query-filter-button" size="mini" data-group="{{group.value}}" bindtap="toggleFilter" aria-label="{{group.label}}筛选" aria-expanded="{{activeFilter === group.value}}"><text>{{group.label}}</text><view class="query-chevron" aria-hidden="true" /></button>
+      <view class="query-filter-menu query-filter-menu-{{group.value}}" wx:if="{{activeFilter === group.value}}">
+        <checkbox-group class="task-filter-options" data-group="{{group.value}}" bindchange="onFilterChange">
+          <label class="task-filter-option" wx:for="{{group.options}}" wx:key="value">
+            <checkbox value="{{item.value}}" checked="{{item.checked}}" color="#096448" />
+            <text class="badge {{item.className}}">{{item.label}}</text>
+          </label>
+        </checkbox-group>
+      </view>
+    </view>
+    <button class="button-link locate-list" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="更新定位"><image wx:if="{{!locating}}" src="/assets/tabbar/map.png" class="pin-icon" aria-hidden="true" /><text>定位</text></button>
   </view>
-  <view class="setting-row" wx:if="{{mode === 'mine'}}"><text class="meta">显示已删除任务</text><switch color="#096448" checked="{{showDeleted}}" bindchange="toggleDeleted" aria-label="显示已删除任务" /></view>
   <view class="meta sort-caption" wx:if="{{sortIndex === 0}}">{{hasLocation ? '进行中按距离 · 已结束按结束时间' : '进行中优先 · 定位后按距离排序'}}</view>
+  <view class="meta sort-caption" wx:elif="{{sortOptions[sortIndex].field === 'distance' && !hasLocation}}">定位后按距离排序</view>
     <view class="error" wx:if="{{locationError}}" aria-role="alert">
       <view class="error-title">{{permissionScope ? '位置权限未开启' : '未能获取当前位置'}}</view>
       <view class="error-detail">{{locationError}}</view>
@@ -30,15 +48,22 @@
         <button class="button-soft" size="mini" bindtap="loadTasks" disabled="{{loading}}">重新加载任务</button>
       </view>
     </view>
-  <view class="empty" wx:if="{{!loading && !error && !tasks.length}}"><icon type="info" size="36" color="#55665d" /><view class="title">{{keyword || statusIndex ? '未找到任务' : mode === 'received' ? '暂无收到的任务' : '暂无任务'}}</view><view class="hint" wx:if="{{keyword || statusIndex || mode === 'received'}}">{{keyword || statusIndex ? '调整搜索或状态后重试' : mode === 'received' ? '好友发来的挑战会显示在这里' : ''}}</view></view>
-  <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" hover-class="task-card-pressed" aria-role="button" aria-label="{{item.title + '，' + item.place_name + '，' + item.statusText}}">
+  <view class="empty" wx:if="{{!loading && !error && !tasks.length}}"><icon type="info" size="36" color="#55665d" /><view class="title">{{keyword || filtersActive ? '未找到任务' : mode === 'received' ? '暂无收到的任务' : '暂无任务'}}</view><view class="hint" wx:if="{{keyword || filtersActive || mode === 'received'}}">{{keyword || filtersActive ? '调整搜索或状态后重试' : mode === 'received' ? '好友发来的挑战会显示在这里' : ''}}</view></view>
+  <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" hover-class="task-card-pressed" aria-role="button" aria-label="{{item.title + '，' + item.place_name + '，' + item.statusText + '，' + item.completionText}}">
     <view class="task-card-heading"><image class="pin-icon" src="/assets/tabbar/map-selected.png" mode="aspectFit" aria-hidden="true" /><view class="title">{{item.title}}</view><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>
     <view class="meta task-place">{{item.place_name}}</view>
-    <view class="task-state"><text class="badge {{item.status === 'open' ? 'active' : ''}}">{{item.statusText}}</text><text class="meta participation-note" wx:if="{{item.participationText && (!item.canChallenge || item.myCompleted)}}">{{item.participationText}}</text></view>
+    <view class="task-state">
+      <text class="badge {{item.statusClass}}">{{item.statusText}}</text>
+      <text class="badge {{item.completionClass}}">{{item.completionText}}</text>
+      <view class="task-participation" wx:if="{{item.myCompleted || (item.participationText && !item.canChallenge)}}">
+        <text class="badge info" wx:if="{{item.myCompleted}}">成功 {{item.my_checkin_count}} 次</text>
+        <text class="meta participation-note" wx:if="{{item.participationText}}">{{item.participationText}}</text>
+      </view>
+    </view>
     <view class="task-spell"><text class="meta">咒语</text><text>{{item.spell}}</text></view>
-    <view class="task-tags" wx:if="{{item.assignmentText || item.myCompleted || item.allow_repeat}}"><text class="badge {{item.assignment_state === 'pending' ? 'pending' : 'info'}}" wx:if="{{item.assignmentText}}">{{item.assignmentText}}</text><text class="badge active" wx:if="{{item.myCompleted}}">我已成功 {{item.my_checkin_count}} 次</text><text class="badge" wx:if="{{item.allow_repeat}}">可重复打卡</text></view>
+    <view class="task-tags" wx:if="{{item.assignmentText}}"><text class="badge {{item.assignment_state === 'pending' ? 'pending' : 'info'}}">{{item.assignmentText}}</text></view>
     <view class="publisher"><image wx:if="{{item.creatorAvatarSrc}}" class="publisher-avatar" src="{{item.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{item.creator_name}} 发布</view><text class="task-progress">{{item.progressText}}</text></view>
-    <view class="card-footer meta"><view>发布于 {{item.timeText}}</view><view wx:if="{{item.status === 'open' && item.deadline}}">截止于 {{item.deadlineText}}</view><view wx:elif="{{item.status !== 'open' && item.completedTimeText}}">{{item.statusText}} · {{item.completedTimeText}}</view></view>
+    <view class="card-footer meta"><view>发布于 {{item.timeText}}</view><view wx:if="{{item.status === 'open' && item.deadline}}">截止于 {{item.deadlineText}}</view><view wx:elif="{{item.status !== 'open' && item.completedTimeText}}">结束于 {{item.completedTimeText}}</view></view>
   </view>
   <view class="list-footer" wx:if="{{tasks.length && !loading}}">{{hasMore ? '继续上滑查看更多任务' : '已显示全部任务 · ' + totalCount + ' 项'}}</view>
 </view>

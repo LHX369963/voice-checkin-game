@@ -10,7 +10,7 @@
     </view>
   </view>
   <view class="section" wx:if="{{profile && view === 'profile'}}"><view class="profile-heading"><image wx:if="{{profile.avatarSrc}}" class="avatar" src="{{profile.avatarSrc}}" mode="aspectFill" aria-label="好友头像" /><view wx:else class="avatar publisher-placeholder">BIT</view><view class="profile-name"><view class="title">{{profile.nickname}}</view><view class="meta">ID：{{profile.id}}</view></view></view><view class="profile-counts"><view><view class="count-value">{{profile.completed_task_count}}</view><view class="meta">完成任务</view></view><view><view class="count-value">{{profile.checkin_count}}</view><view class="meta">打卡次数</view></view></view></view>
-  <view class="section" wx:if="{{profile && view !== 'published'}}"><view class="section-heading history-section-heading"><view class="title" wx:if="{{view === 'profile'}}">成功打卡记录</view><text class="meta">{{view === 'completed' ? profile.completed_task_count : self ? profile.checkin_count : profile.visible_record_count}} {{view === 'completed' ? '项' : '次'}}</text></view>
+  <view class="section" wx:if="{{profile && view !== 'published'}}"><view class="section-heading history-section-heading"><view class="title" wx:if="{{view === 'profile'}}">成功打卡记录</view><text class="meta" wx:if="{{view === 'completed'}}">{{profile.completed_task_count}} 项</text><text class="meta" wx:else>共 {{self ? profile.checkin_count : profile.visible_record_count}} 次打卡</text></view>
     <view class="error" wx:if="{{error && recordsFailed}}" aria-role="alert">
       <view class="error-title">未能加载更多打卡记录</view>
       <view class="error-detail">{{error}}</view>
@@ -19,14 +19,14 @@
       </view>
     </view>
     <view class="empty" wx:if="{{!records.length && !loading && !error}}"><view class="title">{{view === 'completed' ? '暂无完成任务' : '暂无打卡记录'}}</view></view>
-    <view class="record history-link" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask" hover-class="history-pressed" aria-role="button"><view class="history-main"><view class="history-heading"><view class="history-title">{{item.title}}</view><text class="badge active" wx:if="{{view !== 'completed'}}">第 {{item.ordinal}} 次</text></view><view class="meta history-place">{{item.place_name}}</view><view class="meta history-spell">{{item.spell}}</view><view class="meta">{{item.timeText}}<text wx:if="{{item.deleted_at}}"> · 任务已删除</text></view></view><text class="chevron">›</text></view>
+    <view class="record history-link" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask" hover-class="history-pressed" aria-role="button"><view class="history-main"><view class="history-heading"><view class="history-title">{{item.title}}</view><text class="badge info" wx:if="{{view !== 'completed' && item.ordinal > 1}}">本任务第 {{item.ordinal}} 次</text></view><view class="meta history-place">{{item.place_name}}</view><view class="meta">{{item.timeText}}</view></view><text class="chevron">›</text></view>
     <button wx:if="{{view === 'profile'}}" class="button-link history-all" bindtap="openAllRecords" disabled="{{loading || busy}}">查看全部记录<text class="chevron" aria-hidden="true">›</text></button>
     <button wx:if="{{view !== 'profile' && hasMore && !recordsFailed}}" class="button-link history-all" bindtap="loadMoreRecords" disabled="{{loading || busy}}" loading="{{loading}}">加载更多</button>
     <view class="list-footer" wx:if="{{view !== 'profile' && records.length && !hasMore && !recordsFailed}}">已显示全部记录</view>
   </view>
   <view class="section" wx:if="{{profile && view === 'published'}}">
     <view class="empty" wx:if="{{!tasks.length && !loading && !error}}"><view class="title">暂无发布任务</view></view>
-    <view class="record history-link" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" hover-class="history-pressed" aria-role="button"><view class="history-main"><view class="history-heading"><view class="history-title">{{item.title}}</view><text class="badge {{item.status === 'open' ? 'active' : item.status === 'completed' ? 'info' : item.status === 'expired' ? 'pending' : ''}}">{{item.statusText}}</text></view><view class="meta history-place">{{item.place_name}}</view><view class="meta history-spell">{{item.spell}}</view><view class="meta">{{item.timeText}}</view></view><text class="chevron">›</text></view>
+    <view class="record history-link" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" hover-class="history-pressed" aria-role="button"><view class="history-main"><view class="history-heading"><view class="history-title">{{item.title}}</view><text class="badge {{item.statusClass}}">{{item.statusText}}</text><text class="badge {{item.completionClass}}">{{item.completionText}}</text></view><view class="meta history-place">{{item.place_name}}</view><view class="meta history-spell">{{item.spell}}</view><view class="meta">{{item.timeText}}</view></view><text class="chevron">›</text></view>
   </view>
   <button wx:if="{{profile && view === 'profile'}}" class="button-danger remove-friend" bindtap="removeFriend" disabled="{{loading || busy}}" loading="{{busy}}">解除好友</button>
 </view>

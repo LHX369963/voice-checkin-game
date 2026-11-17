@@ -95,7 +95,6 @@ class V2Tests(unittest.TestCase):
         result = self.client.post('/api/tasks', headers=self.header, json={**self.body, 'allow_repeat': True})
         self.assertEqual(result.json()['code'], 'UPGRADE_REQUIRED')
         self.assertEqual(self.client.get('/api/tasks?scope=received').status_code, 401)
-        self.assertEqual(self.client.get('/api/tasks?deleted=true', headers=self.header_for()).status_code, 403)
 
     def test_directed_acceptance_and_repeat_decisions(self):
         task = self.directed()
@@ -213,9 +212,9 @@ class V2Tests(unittest.TestCase):
         deleted = self.client.delete(f"/api/tasks/{task['id']}?version={task['version']}", headers=self.header_for())
         self.assertEqual(deleted.status_code, 200)
         for path, headers in endpoints:
-            for record in self.client.get(path, headers=headers).json()['records']:
-                self.assertEqual(record['title'], '打卡任务20261113191657')
-                self.assertTrue(record['deleted_at'])
+            result = self.client.get(path, headers=headers).json()
+            self.assertEqual(result['records'], [])
+            self.assertEqual((result['completed_task_count'], result['checkin_count']), (0, 0))
 
     def test_idempotency_replay_precedes_closed_state_and_does_not_call_speech(self):
         task = self.create()
@@ -232,22 +231,91 @@ class V2Tests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/checkins/by-request/recording', headers=self.header_for()).status_code, 404)
         self.assertEqual(self.success(task, request_id='')[0].status_code, 422)
 
-    def test_close_delete_preserve_rows_history_stats_and_recovery(self):
-        task = self.create(allow_repeat=True)
-        success, _ = self.success(task)
-        self.assertEqual(self.client.delete(f"/api/tasks/{task['id']}?version=1", headers=self.header_for(self.bob)).status_code, 403)
-        closed = self.client.post(f"/api/tasks/{task['id']}/close", headers=self.header_for(), json={'version': 1})
+    def test_close_preserves_history_and_delete_revokes_all_task_scores(self):
+        self.friend(self.bob)
+        task = self.create(allow_repeat=True, participant_limit=2)
+        for key in ('first', 'second', 'third'):
+            self.assertEqual(self.success(task, key)[0].status_code, 200)
+        self.assertEqual(self.success(task, 'creator', self.alice)[0].status_code, 200)
+        other = self.create()
+        self.assertEqual(self.success(other, 'other')[0].status_code, 200)
+        path = f"/api/tasks/{task['id']}"
+        self.assertEqual(self.client.delete(path + '?version=1', headers=self.header_for(self.bob)).status_code, 403)
+        closed = self.client.post(path + '/close', headers=self.header_for(), json={'version': 1})
         self.assertEqual(closed.json()['task']['version'], 2)
-        self.assertEqual(self.success(task, 'new')[0].status_code, 409)
-        self.assertEqual(self.client.delete(f"/api/tasks/{task['id']}?version=1", headers=self.header_for()).status_code, 409)
-        deleted = self.client.delete(f"/api/tasks/{task['id']}?version=2", headers=self.header_for())
-        self.assertEqual(deleted.json()['task']['status'], 'deleted')
-        self.assertNotIn(task['id'], [t['id'] for t in self.client.get('/api/tasks', headers=self.header_for()).json()['tasks']])
         history = self.client.get('/api/me', headers=self.header_for(self.bob)).json()
-        self.assertEqual(history['records'][0]['id'], success.json()['record']['id'])
-        self.assertTrue(history['records'][0]['deleted_at'])
+        self.assertEqual((history['checkin_count'], history['completed_task_count']), (4, 2))
+        self.assertEqual(self.success(task, 'new')[0].status_code, 409)
+        self.assertEqual(self.client.delete(path + '?version=1', headers=self.header_for()).status_code, 409)
+        deleted = self.client.delete(path + '?version=2', headers=self.header_for())
+        self.assertEqual(deleted.json(), {'deleted': True})
+        for headers in (self.header_for(), self.header_for(self.bob)):
+            for scope in ('public', 'mine', 'received', 'available'):
+                listing = self.client.get('/api/tasks?scope=' + scope, headers=headers).json()
+                self.assertNotIn(task['id'], [item['id'] for item in listing['tasks']])
+            for suffix in ('', '/records', '/assignments'):
+                self.assertEqual(self.client.get(path + suffix, headers=headers).status_code, 404)
+        for endpoint, headers in (('/api/me', self.header_for(self.bob)),
+                (f"/api/friends/{self.bob['id']}/profile", self.header_for())):
+            history = self.client.get(endpoint, headers=headers).json()
+            self.assertEqual((history['checkin_count'], history['completed_task_count']), (1, 1))
+            self.assertEqual([row['task_id'] for row in history['records']], [other['id']])
+        creator = self.client.get('/api/me', headers=self.header_for()).json()
+        self.assertEqual((creator['checkin_count'], creator['completed_task_count']), (0, 0))
+        self.assertEqual(creator['published_count'], 2)
+        for metric in ('completed_tasks', 'checkins'):
+            ranking = self.client.get('/api/rankings?metric=' + metric, headers=self.header_for(self.bob)).json()
+            self.assertEqual(ranking['my_rank']['score'], 1)
+        place = self.client.get(f"/api/tasks/{other['id']}/records?scope=place", headers=self.header_for(self.bob)).json()
+        self.assertEqual([row['task_id'] for row in place['records']], [other['id']])
+        self.assertEqual(self.client.get('/api/checkins/by-request/first', headers=self.header_for(self.bob)).status_code, 404)
+        self.assertEqual(self.client.delete(path + '?version=2', headers=self.header_for()).status_code, 404)
+        with game.database() as db:
+            for table in ('checkins', 'task_assignments'):
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM ' + table + ' WHERE task_id = ?', (task['id'],)).fetchone()[0], 0)
+        fresh = self.create()
+        self.assertGreater(fresh['id'], other['id'])
+        self.assertEqual(self.client.get(path, headers=self.header_for()).status_code, 404)
+        self.assertEqual(self.client.delete(f"/api/tasks/{fresh['id']}?version=1", headers=self.header_for()).status_code, 200)
+        self.assertGreater(self.create()['id'], fresh['id'])
+
+    def test_delete_clears_pending_invitations(self):
+        task = self.directed()
+        received = self.client.get('/api/tasks?scope=received', headers=self.header_for(self.bob)).json()
+        self.assertEqual(received['pending_count'], 1)
+        result = self.client.delete(f"/api/tasks/{task['id']}?version=1", headers=self.header_for())
+        self.assertEqual(result.status_code, 200)
+        received = self.client.get('/api/tasks?scope=received', headers=self.header_for(self.bob)).json()
+        self.assertEqual(received['pending_count'], 0)
+        self.assertEqual(received['tasks'], [])
+
+    def test_delete_failure_rolls_back_records_and_assignments(self):
+        task = self.create(allow_repeat=True)
+        self.assertEqual(self.success(task)[0].status_code, 200)
+        with self.assertRaises(sqlite3.IntegrityError), game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("CREATE TRIGGER reject_task_delete BEFORE DELETE ON tasks BEGIN SELECT RAISE(ABORT, 'delete failed'); END")
+            current = game.task_policy.read(db, task['id'], self.alice['id'], game.now(), game.avatar_url)
+            game.task_management.finish(db, current, self.alice['id'], 1, game.now(), delete=True)
+        with game.database() as db:
+            self.assertIsNotNone(db.execute('SELECT 1 FROM tasks WHERE id = ?', (task['id'],)).fetchone())
+            for table in ('checkins', 'task_assignments'):
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM ' + table + ' WHERE task_id = ?', (task['id'],)).fetchone()[0], 1)
+        history = self.client.get('/api/me', headers=self.header_for(self.bob)).json()
         self.assertEqual(history['checkin_count'], 1)
-        self.assertEqual(self.client.get('/api/checkins/by-request/recording', headers=self.header_for(self.bob)).status_code, 200)
+
+    def test_delete_during_speech_prevents_recreating_records(self):
+        task = self.create(allow_repeat=True)
+        def delete(*args):
+            result = self.client.delete(f"/api/tasks/{task['id']}?version=1", headers=self.header_for())
+            self.assertEqual(result.status_code, 200)
+            return ('芝麻开门', '一致')
+        with patch.object(game, 'verify_audio', side_effect=delete):
+            response = self.client.post(f"/api/tasks/{task['id']}/checkins", headers=self.header_for(self.bob),
+                data={'latitude': 0, 'longitude': 0, 'accuracy': 5, 'version': 1, 'request_id': 'deleted-during-speech'}, files={'file': ('r.mp3', b'audio')})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.get('/api/me', headers=self.header_for(self.bob)).json()['checkin_count'], 0)
+
 
     def test_expiry_during_speech_prevents_write(self):
         task = self.create(allow_repeat=True)
@@ -405,7 +473,7 @@ class V2ConcurrencyTests(unittest.TestCase):
                     self.assertEqual(result.status_code, 200)
                 finally:
                     release.set()
-                self.assertEqual(pending.result(timeout=10).status_code, 409)
+                self.assertEqual(pending.result(timeout=10).status_code, 404 if action == 'delete' else 409)
             with game.database() as db:
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM checkins WHERE task_id = ?', (self.task['id'],)).fetchone()[0], 0)
 
@@ -430,6 +498,22 @@ class MigrationTests(unittest.TestCase):
         with db:
             storage.migrate(db)
         self.assertEqual(tuple(db.execute('SELECT * FROM tasks').fetchone()), tuple(row))
+
+    def test_deleted_task_migration_purges_records_and_preserves_id_sequence(self):
+        db = self.legacy()
+        with db:
+            storage.migrate(db)
+            db.execute("UPDATE tasks SET deleted_at = '2026-01-01T00:00:00+00:00' WHERE id = 7")
+            db.execute('DROP TABLE task_sequence')
+        with db:
+            storage.migrate(db)
+        for table in ('tasks', 'checkins', 'task_assignments'):
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0], 0)
+        self.assertEqual(db.execute('SELECT value FROM task_sequence').fetchone()[0], 7)
+        self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
+        with db:
+            storage.migrate(db)
+        self.assertEqual(db.execute('SELECT value FROM task_sequence').fetchone()[0], 7)
 
     def legacy(self, single=False):
         db = sqlite3.connect(':memory:')

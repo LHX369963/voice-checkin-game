@@ -8,10 +8,15 @@
 .ranking-list { padding: 0 10px 4px; }
 .ranking-row { display: flex; align-items: center; gap: 8px; min-height: 61px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .ranking-row:last-child { border-bottom: 0; }
-.ranking-header { min-height: 38px; color: var(--muted); font-size: 12px; }
 .rank-number { min-width: 28px; flex-shrink: 0; text-align: center; }
-.rank-badge { font-weight: 600; font-variant-numeric: tabular-nums; }
-.leading-rank { color: var(--brand); }
+.rank-badge { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rank-digit { position: relative; z-index: 1; }
+.rank-medal { align-items: flex-start; padding-top: 1px; line-height: 24px; }
+.rank-medal::before { position: absolute; bottom: 0; left: 6px; width: 16px; height: 14px; background: var(--medal-ribbon); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); content: ""; }
+.rank-medal::after { position: absolute; top: 0; left: 1px; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 50%; background: var(--medal-fill); content: ""; }
+.rank-medal-1 { --medal-fill: #f7df98; --medal-ribbon: #d4a52e; color: #875f13; }
+.rank-medal-2 { --medal-fill: #e5e9ed; --medal-ribbon: #9ca9b5; color: #596775; }
+.rank-medal-3 { --medal-fill: #ecd0b4; --medal-ribbon: #b88454; color: #8a572d; }
 .rank-player { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .rank-name { min-width: 0; overflow-wrap: anywhere; }
 .rank-count { max-width: 42%; flex-shrink: 0; text-align: right; overflow-wrap: anywhere; }

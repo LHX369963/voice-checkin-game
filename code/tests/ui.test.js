@@ -8,8 +8,8 @@ const vm = require('node:vm')
 const root = path.resolve(__dirname, '..')
 const pages = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).pages
 const required = {
-  index: ['locate', 'createTask', 'selectTask', 'openTask'],
-  tasks: ['setMode', 'toggleDeleted', 'onSearchInput', 'clearSearch', 'onStatusChange', 'onSortChange', 'openTask', 'createTask'],
+  index: ['locate', 'createTask', 'selectTask', 'openTask', 'toggleFilters', 'changeFilters'],
+  tasks: ['toggleFilter', 'closeFilters', 'setMode', 'onSearchInput', 'clearSearch', 'onFilterChange', 'onSortChange', 'openTask', 'createTask'],
   create: ['choosePlace', 'onTitleInput', 'onSpellInput', 'onVisibility', 'chooseRecipients', 'onCountInput', 'onRepeatSwitch', 'onRadiusInput', 'onRadiusSlide', 'onDeadlineSwitch', 'onDeadlineDate', 'onDeadlineTime', 'publish', 'checkService', 'loadTask'],
   task: ['action', 'locate', 'cancelRecording', 'openLocation', 'editTask', 'manageTask', 'decideAssignment', 'retryPending', 'discardPending', 'setRecordScope', 'loadMoreRecords', 'loadTask'],
   friends: ['onFriendSearchInput', 'openAddFriend', 'openRequests', 'searchPlayers', 'addFriend', 'decide', 'remove', 'openFriend', 'refresh'],
@@ -25,7 +25,7 @@ for (const page of pages) test('模板事件与功能入口完整：' + page, ()
   const source = fs.readFileSync(path.join(root, page + '.js'), 'utf8')
   const markup = fs.readFileSync(path.join(root, page + '.wxml'), 'utf8')
   let definition
-  vm.runInNewContext(source, { Page: value => { definition = value }, require: () => ({}), wx: {} }, { filename: page })
+  vm.runInNewContext(source, { Page: value => { definition = value }, require: name => name.endsWith('/task-query') ? require('../utils/task-query') : ({}), wx: {} }, { filename: page })
   const events = [...markup.matchAll(/(?:bind|catch):?[a-zA-Z]+="([a-zA-Z_$][\w$]*)"/g)].map(value => value[1])
   for (const handler of events) assert.equal(typeof definition[handler], 'function', page + ': ' + handler)
   for (const handler of required[page.split('/')[1]]) assert.ok(events.includes(handler), 'Missing entry: ' + handler)
@@ -72,6 +72,14 @@ test('本人和好友打卡记录分别显示单行任务标题与地点', () =>
     const style = fs.readFileSync(path.join(root, 'pages', page, 'index.wxss'), 'utf8')
     assert.match(markup, /class="history-title">\{\{item.title\}\}/)
     assert.match(markup, /class="meta history-place">\{\{item.place_name\}\}/)
+    const recordStart = markup.indexOf('wx:for="{{records}}"')
+    const recordEnd = markup.indexOf('\n', recordStart)
+    const record = markup.slice(recordStart, recordEnd)
+    assert.match(record, /class="badge info" wx:if="[^"\n]*item.ordinal > 1/)
+    assert.match(record, /本任务第 \{\{item.ordinal\}\} 次/)
+    assert.doesNotMatch(record, /item.spell|badge active/)
+    assert.match(markup, /共 \{\{[^}]*checkin_count[^}]*\}\} 次打卡/)
+
     assert.match(style, /\.history-title\s*\{[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/)
   }
 })
@@ -205,14 +213,23 @@ test('个人和好友主页提供全部记录入口，次数紧邻标题且解�
   assert.ok(friend.includes('ID：{{profile.id}}'))
   assert.doesNotMatch(friend, /page-title|完成任务数|累计打卡次数/)
   assert.ok(style.includes('.page .remove-friend { display: block; width: 100%; }'))
+  assert.ok(style.includes('.page .remove-friend:not([disabled]) { color: #ffffff; background: var(--danger); }'))
   const profile = fs.readFileSync(path.join(root, 'pages/profile/index.wxml'), 'utf8')
   assert.ok(profile.includes('bindtap="openPublishedTasks"'))
   assert.ok(profile.includes('bindtap="openCompletedTasks"'))
+  const task = fs.readFileSync(path.join(root, 'pages/task/index.wxml'), 'utf8')
+  assert.ok(task.includes('第 {{item.ordinal}} 次'))
 })
 
-test('发布任务详情按进行中、已结束、已截止和已删除使用不同状态配色', () => {
-  const markup = fs.readFileSync(path.join(root, 'pages/friend-profile/index.wxml'), 'utf8')
-  assert.ok(markup.includes("class=\"badge {{item.status === 'open' ? 'active' : item.status === 'completed' ? 'info' : item.status === 'expired' ? 'pending' : ''}}\">{{item.statusText}}"))
+test('地图和任务页面统一两组标签，未打卡使用淡红背景', () => {
+  for (const page of ['index', 'tasks', 'task', 'friend-profile']) {
+    const markup = fs.readFileSync(path.join(root, 'pages', page, 'index.wxml'), 'utf8')
+    assert.match(markup, /class="badge \{\{(?:item|task)\.statusClass\}\}"/)
+    assert.match(markup, /class="badge \{\{(?:item|task)\.completionClass\}\}"/)
+    assert.doesNotMatch(markup, /显示已删除任务|任务已删除|已截止/)
+  }
+  const shared = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
+  assert.match(shared, /\.unchecked \{ color: var\(--danger\); background: #fff1f0; \}/)
 })
 
 test('设置一级界面按顺序展示五项入口，权限与反馈使用微信原生按钮', () => {
@@ -233,4 +250,52 @@ test('资料页展示只读 ID，头像与昵称分别使用原生编辑能力',
   assert.ok(markup.includes('<text class="meta">{{player.id}}</text>'))
   assert.equal((markup.match(/<input /g) || []).length, 1)
   assert.doesNotMatch(markup, /textarea|signature/)
+})
+
+test('地图共用右上角筛选，任务页筛选位于排序和定位之间', () => {
+  const map = fs.readFileSync(path.join(root, 'pages/index/index.wxml'), 'utf8')
+  assert.equal((map.match(/<checkbox-group/g) || []).length, 1)
+  assert.ok(map.indexOf('bindchange="changeFilters"') < map.indexOf('class="map-sheet"'))
+  assert.doesNotMatch(map, /nearbyFilters|changeNearbyFilters/)
+  const tasks = fs.readFileSync(path.join(root, 'pages/tasks/index.wxml'), 'utf8')
+  const sort = tasks.indexOf('aria-label="任务排序"')
+  const filters = tasks.indexOf('class="query-filter"')
+  const locate = tasks.indexOf('aria-label="更新定位"')
+  assert.ok(sort < filters && filters < locate)
+  assert.match(tasks, /bindtap="toggleFilter"/)
+  assert.match(tasks, /class="query-filter-menu query-filter-menu-{{group.value}}" wx:if="\{\{activeFilter === group.value\}\}"/)
+  assert.doesNotMatch(tasks, /可重复打卡|class="meta" wx:if="\{\{item.myCompleted\}\}"/)
+  const count = tasks.indexOf('成功 {{item.my_checkin_count}} 次')
+  const hint = tasks.indexOf('{{item.participationText}}')
+  assert.ok(count < hint)
+  assert.ok(tasks.includes('class="badge info" wx:if="{{item.myCompleted}}"'))
+})
+
+test('排序与两组筛选共用入口样式，弹层分别锚定按钮，排序使用自定义菜单', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/tasks/index.wxml'), 'utf8')
+  const css = fs.readFileSync(path.join(root, 'pages/tasks/index.wxss'), 'utf8')
+  assert.doesNotMatch(markup, /<picker\b/)
+  assert.equal((markup.match(/class="query-filter-button"/g) || []).length, 2)
+  assert.match(markup, /class="query-filter-menu query-sort-menu"/)
+  assert.match(markup, /data-index="\{\{index\}\}" bindtap="onSortChange"/)
+  assert.match(css, /\.query-filter \{ position: relative;/)
+  assert.match(css, /\.query-filter-menu-completion \{ left: auto; right: 0;/)
+  assert.match(css, /\.query-filter-menu \{[^}]*left: 0;/)
+  assert.doesNotMatch(css, /query-picker/)
+  assert.match(css, /\.query-options \{[^}]*gap: 8px;/)
+  assert.match(css, /\.query-filter \{[^}]*flex: 1; min-width: 0;/)
+  assert.match(css, /\.query-filter-menu \.task-filter-options \{ flex-direction: column;/)
+  assert.match(css, /\.query-filter-menu-participation, \.query-filter-menu-completion \{ width: calc\(100% - 4px\);/)
+})
+
+test('两个榜单共用前三名奖牌底图，列表移除人数和指标表头', () => {
+  const markup = fs.readFileSync(path.join(root, 'pages/rankings/index.wxml'), 'utf8')
+  const css = fs.readFileSync(path.join(root, 'pages/rankings/index.wxss'), 'utf8')
+  assert.match(markup, /item.rank <= 3 \? 'rank-medal rank-medal-'/)
+  assert.ok(markup.includes('class="rank-digit">{{item.rank}}</text>'))
+  assert.doesNotMatch(markup + css, /ranking-header|leading-rank/)
+  assert.equal(markup.includes('{{totalCount}} 人上榜'), false)
+  for (const rank of [1, 2, 3]) assert.ok(css.includes('.rank-medal-' + rank + ' {'))
+  assert.ok(css.includes('.rank-medal::before'))
+  assert.ok(css.includes('.rank-medal::after'))
 })
