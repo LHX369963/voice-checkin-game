@@ -1,28 +1,28 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-11
 
-from: markdown-blank_before_header
+from: markdown-blank_before_header-smart
 standalone: true
-pdf-engine: tectonic
+pdf-engine: xelatex
 toc: true
 toc-depth: 2
 
 input-files:
-  - ${.}/../第1次文档-项目开发计划/01-团队组织.md
-  - ${.}/../第1次文档-项目开发计划/02-选题与开发目标.md
-  - ${.}/../第1次文档-项目开发计划/03-开发方式.md
-  - ${.}/../第1次文档-项目开发计划/04-开发环境与工具.md
-  - ${.}/../第1次文档-项目开发计划/05-AI使用计划.md
-  - ${.}/../第1次文档-项目开发计划/06-初步进度计划.md
-  - ${.}/../../AGENTS.md
-output-file: ${.}/../../output/pdf/项目开发计划.pdf
+  - ${.}/../第3次文档-软件设计文档/01-总体设计.md
+  - ${.}/../第3次文档-软件设计文档/02-详细设计.md
+  - ${.}/../第3次文档-软件设计文档/03-数据库设计.md
+  - ${.}/../第3次文档-软件设计文档/04-界面设计.md
+  - ${.}/../第3次文档-软件设计文档/05-设计评审记录.md
+  - ${.}/../第3次文档-软件设计文档/06-AI使用说明.md
+  - ${.}/../第3次文档-软件设计文档/03_2关系表结构与字段说明.md
+output-file: ${.}/../../output/pdf/软件设计文档.pdf
 filters:
   - ${.}/pandoc.lua
 resource-path:
-  - ${.}/../第1次文档-项目开发计划
+  - ${.}/../第3次文档-软件设计文档
   - ${.}/../..
 
 metadata:
-  title: 项目开发计划
+  title: 软件设计文档
   subtitle: BIT声控打卡 · 冰汾小组
   date: ''
   toc-title: 目录
@@ -41,25 +41,31 @@ variables:
     - Scale=1
   monofont: Menlo
   monofontoptions:
-    - Scale=1
+    - Scale=0.90
   indent: true
   colorlinks: true
   linkcolor: black
   urlcolor: blue
   header-includes: |
+    \usepackage{graphicx}
+    \usepackage{booktabs}
+    \usepackage{pdflscape}
     \usepackage{fvextra}
     \usepackage{needspace}
     \usepackage{fancyhdr}
     \usepackage{tikz}
+    \usepackage{array}
     \usetikzlibrary{arrows.meta}
+    \xeCJKDeclareCharClass{CJK}{"2460->"2473, "2236->"2236}
     \setlength{\parindent}{2\ccwd}
+    \setlength{\emergencystretch}{3em}
     \AddToHook{cmd/tableofcontents/before}{\begingroup\footnotesize}
     \AddToHook{cmd/tableofcontents/after}{\endgroup}
     \tikzset{
       flowstep/.style={draw=black!55,fill=black!3,rounded corners,align=center,font=\small,text width=0.26\linewidth,minimum height=4em,inner sep=0.6em},
       flowarrow/.style={-{Stealth},draw=black!65}
     }
-    \AtBeginEnvironment{longtable}{\small}
+    \AtBeginEnvironment{longtable}{\footnotesize\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}}
     \RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines=true,breakanywhere=true,fontsize=\small,frame=single,framesep=0.6em}
     \DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},breaklines=true,breakanywhere=true,fontsize=\small,frame=single,framesep=0.6em}
     \pagestyle{fancy}
