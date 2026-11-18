@@ -1,5 +1,8 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26 */
 .recipients-page { padding-bottom: calc(116px + env(safe-area-inset-bottom)); }
+.page-intro { display: flex;
+  flex-direction: column;
+  gap: 12px; }
 .recipient-list { display: block; padding: 0; overflow: hidden; }
 .recipient-row { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .recipient-row:last-child { border-bottom: 0; }
@@ -9,3 +12,11 @@
 .recipient-row .selected-label { color: var(--brand); font-size: 12px; }
 .recipient-confirm { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .recipient-confirm button { width: 100%; }
+.empty-state {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 60px 0; 
+  color: #999999;
+  font-size: 14px;
+}
