@@ -14,7 +14,7 @@
   <checkbox-group class="section recipient-list" bindchange="onSelection" wx:if="{{visibleFriends.length}}">
     <label class="recipient-row {{item.checked ? 'recipient-selected' : ''}}" wx:for="{{visibleFriends}}" wx:key="id"><checkbox value="{{item.id}}" checked="{{item.checked}}" color="#096448" disabled="{{loading}}" /><text>{{item.nickname}}</text><text wx:if="{{item.checked}}" class="selected-label">已选</text></label>
   </checkbox-group>
-  <view class="empty-state" wx:if="{{visibleFriends.length == 0}}">
+  <view class="empty-state" wx:if="{{friends.length != 0 && visibleFriends.length == 0}}">
   <text>无匹配结果</text>
 </view>
   <view class="empty" wx:if="{{!loading && !error && !friends.length}}"><view class="title">还没有可选好友</view><view class="meta">好友申请通过后即可选择</view><button class="button-soft" size="mini" bindtap="openFriends">去添加好友</button></view>
