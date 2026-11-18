@@ -22,12 +22,23 @@ function taskView(task) {
   const created = new Date(task.created_at)
   const defaultTitle = '打卡任务' + created.getFullYear() + [created.getMonth() + 1, created.getDate(),
     created.getHours(), created.getMinutes(), created.getSeconds()].map(value => String(value).padStart(2, '0')).join('')
+  // 新增判断：任务是否真正处于“进行中”状态
+  const isTaskOngoing = status === 'open' && (
+    // 如果是定向任务，且处于“等待接受”状态，说明任务仍在进行中
+    (task.visibility === 'directed')
+      ? true
+      : canChallenge // 其他情况（如公开任务满员、已打卡结束等）沿用原有的 canChallenge 逻辑
+  )
   return { ...task, title: task.title || defaultTitle, status, closed_at: closedAt, success_count: count, max_success_count: limit, my_checkin_count: myCount,
     is_full: count >= limit,
     timeText: formatTime(task.created_at), completedTimeText: closedAt ? formatTime(closedAt) : '',
     creatorAvatarSrc: avatarUrl(task.creator_avatar_url),
-    participationStatus: canChallenge ? 'open' : 'ended',
-    statusText: canChallenge ? '进行中' : '已结束', statusClass: canChallenge ? 'active' : '',
+    
+    // 将原本依赖 canChallenge 的三个属性，改为依赖 isTaskOngoing
+    participationStatus: isTaskOngoing ? 'open' : 'ended',
+    statusText: isTaskOngoing ? '进行中' : '已结束', 
+    statusClass: isTaskOngoing ? 'active' : '',
+    
     completionText: myCount > 0 ? '已打卡' : '未打卡', completionClass: myCount > 0 ? 'info' : 'unchecked',
     assignmentText: task.visibility === 'directed' ? ({ pending: '待接受', rejected: '已拒绝', cancelled: '已取消' })[task.assignment_state] || '' : '',
     progressText: count + ' / ' + limit + ' 人已打卡',
