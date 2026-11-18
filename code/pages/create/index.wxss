@@ -27,7 +27,7 @@
 .disclosure-value .chevron-expanded { transform: rotate(90deg); }
 .expanded-rules { padding: 0 0 8px; }
 .expanded-rules slider { margin: 6px 12px; }
-.slider-labels { display: flex; justify-content: space-between; }
+.slider-labels { display: flex; justify-content: space-between;height:40px }
 .radius-caption { margin: 6px 0; }
 .deadline-pickers { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .deadline-pickers picker { flex: 1; min-width: 110px; }

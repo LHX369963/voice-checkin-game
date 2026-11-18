@@ -45,7 +45,7 @@ Page({
     this._publishHandled = true
     wx.disableAlertBeforeUnload()
     if (this.data.editing) { wx.navigateBack(); wx.showToast({ title: '已保存', icon: 'success' }) }
-    else wx.redirectTo({ url: '/pages/task/index?id=' + this._publishedTask.id })
+    else wx.navigateTo({ url: '/pages/task/index?id=' + this._publishedTask.id })
   },
   async checkService() {
     const request = ++this._serviceLoad

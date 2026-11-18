@@ -6,12 +6,15 @@ Page({
   onLoad() {
     this._generation = 0
     this._selected = new Set()
-    this._channel = this.getOpenerEventChannel()
-    this._channel.on('initial', recipients => {
-      if (this._destroyed) return
-      this._selected = new Set(recipients.map(item => item.id))
-      this.applySelection()
-    })
+    const channel = this.getOpenerEventChannel()
+    if (channel && typeof channel.on === 'function') {
+      this._channel = channel;
+      this._channel.on('initial', recipients => {
+        if (this._destroyed) return;
+        this._selected = new Set(recipients.map(item => item.id));
+        this.applySelection();
+      });
+    }
   },
   onShow() { theme.applyTheme(this); return this.loadFriends() },
   onUnload() { this._destroyed = true; this._generation += 1 },

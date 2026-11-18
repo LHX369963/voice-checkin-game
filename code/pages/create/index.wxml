@@ -39,7 +39,6 @@
       <view class="field-error" wx:if="{{fieldErrors.radius}}" aria-role="alert">{{fieldErrors.radius}}</view>
       <slider min="1" max="100" step="1" value="{{radiusSlider}}" activeColor="#096448" backgroundColor="#e4e9e2" block-size="24" bindchanging="onRadiusSlide" bindchange="onRadiusSlide" disabled="{{publishing || !loaded}}" aria-label="打卡半径" />
       <view class="slider-labels meta"><text>1 米</text><text>100 米</text></view>
-      <view class="meta radius-caption">定位可能存在误差，靠近任务地点后可重新定位</view>
     </view>
     <button class="disclosure" bindtap="toggleDeadline" aria-expanded="{{showDeadline}}"><text>截止时间</text><text class="disclosure-value meta">{{hasDeadline ? deadlineDate + ' ' + deadlineTime : '不限'}} <text class="chevron {{showDeadline ? 'chevron-expanded' : ''}}" aria-hidden="true">›</text></text></button>
     <view class="expanded-rules" id="field-deadline" wx:if="{{showDeadline}}">
