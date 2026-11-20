@@ -1,22 +1,16 @@
 // AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-23
-import { pinyin } from 'pinyin-pro';
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
+const { sortFriendsByNickname, letterNavigation } = require('../../utils/util')
 function filterFriends(friends, value) {
   const keyword = value.trim().toLowerCase()
   return keyword ? friends.filter(friend => friend.nickname.toLowerCase().includes(keyword)) : friends
 }
-function getFirstLetter(str) {
-  if (!str) return '#';
-  // pinyin-pro 的 'first-letter' 模式可以直接取首字母
-  const letter = pinyin(str, { style: 'first-letter' })?.[0]?.toUpperCase();
-  // 如果不是 A-Z，则归入 '#'
-  return /^[A-Z]$/.test(letter) ? letter : '#';
-}
 
 Page({
-  data: { loading: false, busy: false, error: '', searchError: '', searchUnavailable: false, keyword: '', friendKeyword: '', view: 'friends', friendTab: 'incoming', visibleFriends: [], searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [], letterList: [] },
+  ...letterNavigation,
+  data: { loading: false, busy: false, error: '', searchError: '', searchUnavailable: false, keyword: '', friendKeyword: '', view: 'friends', friendTab: 'incoming', visibleFriends: [], searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [], letterList: [], activeLetterAnchor: '' },
   onLoad(options = {}) {
     this._destroyed = false
     this._load = 0
@@ -37,18 +31,11 @@ Page({
     this.setData({ friends: [], visibleFriends: [], incoming: [], outgoing: [], results: [],
       loading: false, searching: false, searched: false, hasMore: false, letterList: []})
   },
-  onLetterTap(e) {
-    const letter = e.currentTarget.dataset.letter
-    wx.pageScrollTo({
-      selector: '#anchor-' + letter,
-      duration: 0 // 设为 0 立即跳转，或 200 平滑滚动
-    })
-  },
-
   openAddFriend() { wx.navigateTo({ url: '/pages/friends/index?view=add' }) },
   openRequests() { wx.navigateTo({ url: '/pages/friends/index?view=requests' }) },
   setFriendTab(event) { this.setData({ friendTab: event.currentTarget.dataset.tab }) },
   onFriendSearchInput(event) {
+    this.onLetterTouchEnd()
     const friendKeyword = event.detail.value
     this.setData({ friendKeyword, visibleFriends: filterFriends(this.data.friends, friendKeyword) })
   },
@@ -84,6 +71,7 @@ Page({
   },
   async refresh() {
     if (this.data.busy || this._destroyed) return
+    this.onLetterTouchEnd()
     const generation = ++this._load
     this._search += 1
     this.setData({ loading: true, error: '', searchError: '', results: [], searched: false, searching: false, hasMore: false })
@@ -92,45 +80,14 @@ Page({
       if (this._destroyed || generation !== this._load) return
       const result = await api.request('/friends')
       if (this._destroyed || generation !== this._load) return
-      
       const view = items => items.map(item => ({ ...item, avatarSrc: presentation.avatarUrl(item.avatar_url) }))
-    
-    // 核心修改：使用 pinyin-pro 进行全拼音排序
-    let friends = view(result.friends)
-    
-    // 1. 为每个好友同时添加首字母（用于分组）和完整拼音（用于排序）
-    friends = friends.map(friend => {
-      const fullPinyin = pinyin(friend.nickname, { toneType: 'none' }); // 无声调全拼
-      return {
-        ...friend,
-        initial: getFirstLetter(friend.nickname), // 用于字母条和锚点
-        _fullPinyin: fullPinyin || friend.nickname // 用于精确排序
-      }
-    })
-
-    // 2. 先按完整拼音全局排序（中文拼音顺序）
-    friends.sort((a, b) => {
-      // 如果拼音相同（比如同名），再按原始昵称排序，保证顺序稳定
-      if (a._fullPinyin === b._fullPinyin) {
-        return (a.nickname || '').localeCompare(b.nickname || '');
-      }
-      return a._fullPinyin.localeCompare(b._fullPinyin);
-    })
-
-    // 3. 提取去重后的字母列表（此时已是按拼音顺序排好的，但 # 需要特殊处理）
-    const letterList = [...new Set(friends.map(f => f.initial))]
-    // 确保 # 永远排在字母列表最后
-    if (letterList.includes('#')) {
-      letterList.splice(letterList.indexOf('#'), 1);
-      letterList.push('#');
-    }
-
-      this.setData({ 
-        friends, 
-        visibleFriends: filterFriends(friends, this.data.friendKeyword), 
-        incoming: view(result.incoming), 
+      const friends = sortFriendsByNickname(view(result.friends))
+      this.setData({
+        friends,
+        visibleFriends: filterFriends(friends, this.data.friendKeyword),
+        incoming: view(result.incoming),
         outgoing: view(result.outgoing),
-        letterList // 更新字母列表
+        letterList: [...new Set(friends.map(friend => friend.initial))]
       })
     } catch (error) {
       if (!this._destroyed && generation === this._load) {

@@ -29,6 +29,16 @@ test('参与提示区分邀请、满额、本人完成和重复打卡', t => {
   assert.equal(presentation.taskView({ ...base, visibility: 'public', assignment_state: 'accepted' }).assignmentText, '')
   assert.equal(presentation.taskView({ ...base, visibility: 'directed', assignment_state: 'accepted' }).assignmentText, '')
   assert.equal(presentation.taskView({ ...base, visibility: 'directed', assignment_state: 'pending' }).assignmentText, '待接受')
+  const directed = { ...base, visibility: 'directed' }
+  assert.equal(presentation.taskView(directed).participationStatus, 'open')
+  assert.equal(presentation.taskView({ ...directed, assignment_state: 'pending' }).participationStatus, 'open')
+  for (const assignment_state of ['rejected', 'cancelled']) {
+    assert.equal(presentation.taskView({ ...directed, assignment_state }).participationStatus, 'ended')
+  }
+  const completed = { ...directed, assignment_state: 'accepted', participant_count: 1, my_checkin_count: 1 }
+  assert.equal(presentation.taskView(completed).participationStatus, 'ended')
+  assert.equal(presentation.taskView({ ...completed, allow_repeat: true }).participationStatus, 'open')
+  assert.equal(presentation.taskView({ ...directed, status: 'expired', assignment_state: 'pending' }).participationStatus, 'ended')
 })
 
 test('任务详情可在录音前重新定位，区分到达、距离过远和精度不足', async t => {
@@ -512,7 +522,8 @@ function fixture(t, overrides = {}) {
     const module = { exports: {} }
     cache.set(filename, module.exports)
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, wx, Date: overrides.Date || Date,
-      require: name => loadModule(path.resolve(path.dirname(filename), name + '.js')) }, { filename })
+      require: name => name === 'pinyin-pro' ? { pinyin: nickname => nickname }
+        : loadModule(path.resolve(path.dirname(filename), name + '.js')) }, { filename })
     cache.set(filename, module.exports)
     return module.exports
   }
@@ -2513,14 +2524,25 @@ test('原生好友多选通过事件通道返回现存好友，延迟响应不�
   const emitted = []
   const channel = { on: (name, callback) => events.set(name, callback), emit: (...args) => emitted.push(args) }
   const { loadPage, api } = fixture(t, { channel })
-  api.request = async () => ({ friends: [{ id: 2, nickname: '乙' }, { id: 3, nickname: '丙' }] })
+  const friends = [{ id: 2, nickname: 'Alice' }, { id: 3, nickname: 'Bob' }]
+  api.request = async () => { throw new Error('好友请求失败') }
   const page = loadPage('recipients')
   events.get('initial')([{ id: 2 }])
   await page.onShow()
-  assert.equal(page.data.friends[0].checked, true)
-  page.onSelection({ detail: { value: ['2', '3', '999'] } })
+  assert.equal(page.data.error, '好友请求失败')
   page.confirm()
-  assert.deepEqual(JSON.parse(JSON.stringify(emitted[0])), ['recipientsSelected', [{ id: 2, nickname: '乙' }, { id: 3, nickname: '丙' }]])
+  assert.equal(emitted.length, 0)
+  api.request = async () => ({ friends })
+  await page.loadFriends()
+  assert.equal(page.data.error, '')
+  assert.equal(page.data.friends[0].checked, true)
+  page.onFriendSearchInput({ detail: { value: 'Bob' } })
+  page.onToggleAll()
+  assert.equal(page.data.selectedCount, 2)
+  page.onSelection({ detail: { value: ['3', '999'] } })
+  assert.equal(page.data.selectedCount, 2)
+  page.confirm()
+  assert.deepEqual(JSON.parse(JSON.stringify(emitted[0])), ['recipientsSelected', friends])
   let resolve
   api.request = () => new Promise(done => { resolve = done })
   const pending = page.loadFriends()

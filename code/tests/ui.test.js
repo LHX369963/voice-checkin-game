@@ -25,7 +25,11 @@ for (const page of pages) test('模板事件与功能入口完整：' + page, ()
   const source = fs.readFileSync(path.join(root, page + '.js'), 'utf8')
   const markup = fs.readFileSync(path.join(root, page + '.wxml'), 'utf8')
   let definition
-  vm.runInNewContext(source, { Page: value => { definition = value }, require: name => name.endsWith('/task-query') ? require('../utils/task-query') : ({}), wx: {} }, { filename: page })
+  vm.runInNewContext(source, { Page: value => { definition = value }, require: name => {
+    if (name.endsWith('/task-query')) return require('../utils/task-query')
+    if (name.endsWith('/utils/util')) return require('../utils/util')
+    return {}
+  }, wx: {} }, { filename: page })
   const events = [...markup.matchAll(/(?:bind|catch):?[a-zA-Z]+="([a-zA-Z_$][\w$]*)"/g)].map(value => value[1])
   for (const handler of events) assert.equal(typeof definition[handler], 'function', page + ': ' + handler)
   for (const handler of required[page.split('/')[1]]) assert.ok(events.includes(handler), 'Missing entry: ' + handler)
@@ -110,6 +114,8 @@ test('发布字段错误具有就地提示和可滚动的对应目标', () => {
   assert.match(markup, /class="meta submit-hint"/)
   assert.match(markup, /谁可以参与/)
   assert.match(markup, /首次打卡人数上限/)
+  assert.match(markup, /mode="date" value="{{deadlineDate}}" start="{{today}}"[^>]*><view class="picker-value">{{deadlineDate \|\| '选择日期'}}/)
+  assert.match(markup, /mode="time" value="{{deadlineTime}}"[^>]*><view class="picker-value">{{deadlineTime \|\| '选择时间'}}/)
   assert.doesNotMatch(markup, /\{\{[^}]*\.\w+\(/)
 })
 
@@ -163,7 +169,7 @@ test('原生导航和页面引用的本地图标存在且可解码为有尺寸�
 test('好友整行进入主页，解除好友位于主页底部', () => {
   const list = fs.readFileSync(path.join(root, 'pages/friends/index.wxml'), 'utf8')
   const profile = fs.readFileSync(path.join(root, 'pages/friend-profile/index.wxml'), 'utf8')
-  assert.match(list, /<view class="friend-row" wx:for="{{visibleFriends}}"[^>]*bindtap="openFriend"/)
+  assert.match(list, /<block wx:for="{{visibleFriends}}"[^>]*>[\s\S]*?<view class="friend-row"[^>]*bindtap="openFriend"/)
   assert.doesNotMatch(list, /remove-friend|friend-link|>解除</)
   assert.ok(profile.indexOf('bindtap="removeFriend"') > profile.indexOf('成功打卡记录'))
   assert.match(profile, /class="button-danger remove-friend" bindtap="removeFriend"[^>]*>解除好友<\/button>/)

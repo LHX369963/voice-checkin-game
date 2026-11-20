@@ -1,13 +1,6 @@
 /* AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26 */
-.recipients-page { 
-  /* 新增：为了配合 scroll-view 占满全屏，需要开启 flex 布局 */
-  display: flex; 
-  flex-direction: column; 
-  height: 100vh; 
-  box-sizing: border-box;
-  
-  /* 原有：底部留白 */
-  padding-bottom: calc(116px + env(safe-area-inset-bottom)); 
+.recipients-page {
+  padding-bottom: calc(116px + env(safe-area-inset-bottom));
 }
 
 .page-intro { 
@@ -27,7 +20,7 @@
   align-items: center; 
   gap: 12px; 
   min-height: 24px; 
-  padding: 16px 0; 
+  padding: 16px 24px 16px 0;
   border-bottom: 1px solid var(--line); 
 }
 
@@ -40,8 +33,8 @@
   flex-shrink: 0; 
 }
 
-.recipient-row > text { 
-  flex: auto; 
+.recipient-nickname {
+  flex: 1;
   min-width: 0; 
   overflow-wrap: anywhere; 
 }
@@ -52,6 +45,8 @@
 }
 
 .recipient-row .selected-label { 
+  flex: none;
+  white-space: nowrap;
   color: var(--brand); 
   font-size: 12px; 
 }
@@ -81,13 +76,6 @@
   font-size: 14px;
 }
 
-/* 滚动区域：占据剩余全部高度 */
-.recipient-scroll {
-  flex: 1;
-  height: 0; /* 关键：防止内容溢出撑破 flex 布局 */
-  overflow: hidden;
-}
-
 /* 字母分组吸顶标题 */
 .letter-header {
   padding: 6px 15px; /* 左边距对齐 checkbox 的 padding-left */
@@ -100,31 +88,11 @@
   z-index: 2;
 }
 
-/* 右侧悬浮字母导航条 */
-.letter-bar {
-  position: fixed;
-  right: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  z-index: 99;
-  padding: 10px 4px;
-  background: rgba(255, 255, 255, 0.5); /* 半透明白底 */
-  border-radius: 20px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+/* 底部确认栏含 48px 按钮、上下 16px 内边距和 1px 边框。 */
+.recipients-page .letter-bar {
+  --letter-bar-bottom: calc(12px + 81px + env(safe-area-inset-bottom, 0px));
 }
 
-/* 字母导航条单个字母 */
-.letter-bar-item {
-  font-size: 12px;
-  color: var(--brand, #096448);
-  padding: 2px 6px;
-  margin: 1px 0;
-  font-weight: 600;
-}
 /* ==================== 新增：全选栏样式 ==================== */
 .select-all-bar {
   display: flex;

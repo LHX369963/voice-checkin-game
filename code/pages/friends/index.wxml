@@ -29,7 +29,7 @@
       <button class="button-soft" size="mini" bindtap="refresh" disabled="{{loading || busy}}">刷新好友状态</button>
     </view>
   </view>
-  <view class="section" wx:if="{{view === 'friends'}}">
+  <view class="section" wx:if="{{view === 'friends' && !loading && !error}}">
     <view class="section-heading"><text class="meta" wx:if="{{!loading && !error}}">好友 · {{friends.length}} 人</text></view>
     
     <!-- 原有的提示保持不变 -->
@@ -40,7 +40,7 @@
     <block wx:for="{{visibleFriends}}" wx:key="id">
       <view 
         class="letter-header" 
-        id="anchor-{{item.initial}}" 
+        id="anchor-{{item.initial === '#' ? 'other' : item.initial}}"
         wx:if="{{index === 0 || item.initial !== visibleFriends[index-1].initial}}"
       >
         {{item.initial}}
@@ -75,13 +75,15 @@
     <view class="hint" wx:if="{{!loading && !error && !outgoing.length}}">暂无发出的申请</view>
     <view class="friend-row" wx:for="{{outgoing}}" wx:key="id"><image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="玩家头像" /><view wx:else class="friend-avatar publisher-placeholder">BIT</view><view class="friend-name">{{item.nickname}}<view class="meta">等待对方处理</view></view><button class="button-link" size="mini" data-id="{{item.id}}" bindtap="remove" disabled="{{busy || loading}}">撤回</button></view>
   </view>
-  <view class="letter-bar" wx:if="{{view === 'friends' && !friendKeyword && letterList.length > 0}}">
+  <view class="letter-bar" wx:if="{{view === 'friends' && !loading && !error && !friendKeyword && letterList.length > 0}}"
+    bindtouchstart="onLetterTouchStart" catchtouchmove="onLetterTouchMove"
+    bindtouchend="onLetterTouchEnd" bindtouchcancel="onLetterTouchEnd">
     <view 
-      class="letter-bar-item" 
+      class="letter-bar-item {{activeLetterAnchor === ('anchor-' + (item === '#' ? 'other' : item)) ? 'letter-bar-item-active' : ''}}"
       wx:for="{{letterList}}" 
       wx:key="*this" 
       bindtap="onLetterTap" 
-      data-letter="{{item}}"
+      data-anchor="anchor-{{item === '#' ? 'other' : item}}"
     >
       {{item}}
     </view>

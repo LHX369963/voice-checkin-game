@@ -18,12 +18,21 @@ function fixture(request, pageFile = '../pages/friends/index.js', options = { id
       calls.push({ url, options })
       return request ? request(url, options) : { friends: [], incoming: [], outgoing: [] }
     } }
+  const wx = { vibrateShort: options => calls.push(options), pageScrollTo: options => calls.push(options),
+    setNavigationBarTitle: options => titles.push(options.title), showToast() {}, stopPullDownRefresh() {},
+    navigateTo: options => calls.push(options), navigateBack: () => calls.push({ navigateBack: true }) }
+  const friendUtils = { exports: {} }
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/util.js'), 'utf8'), {
+    module: friendUtils, wx,
+    require: () => ({ pinyin: name => ({ 张三: 'zhang san', 李四: 'li si' })[name] || name })
+  })
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, pageFile), 'utf8'), {
-    require: () => api, Page: value => { definition = value }, wx: { setNavigationBarTitle: options => titles.push(options.title), showToast() {}, stopPullDownRefresh() {}, navigateTo: options => calls.push(options), navigateBack: () => calls.push({ navigateBack: true }) }
+    require: name => name === '../../utils/util' ? friendUtils.exports : api,
+    Page: value => { definition = value }, wx
   })
   const page = { ...definition, data: { ...definition.data }, setData(value) { Object.assign(this.data, value) } }
   page.onLoad(options)
-  return { page, calls, api, titles }
+  return { page, calls, api, titles, wx }
 }
 
 test('好友列表展示最新资料和头像，申请由本人身份发送', async () => {
@@ -37,6 +46,47 @@ test('好友列表展示最新资料和头像，申请由本人身份发送', as
   assert.equal(calls[1].url, '/friends')
   assert.equal(calls[1].options.data.player_id, 2)
   assert.equal(page.data.results.length, 0)
+})
+
+test('好友按拼音首字母分组，数字和表情昵称集中在末尾并可定位', async () => {
+  const { page, calls } = fixture(async () => ({
+    friends: ['张三', '9号', 'Alice', '🙂', '李四'].map((nickname, id) => ({ id, nickname })),
+    incoming: [], outgoing: []
+  }))
+  await page.onShow()
+  assert.equal(page.data.friends.map(friend => friend.initial).join(','), 'A,L,Z,#,#')
+  assert.equal(page.data.letterList.join(','), 'A,L,Z,#')
+  page.onLetterTap({ currentTarget: { dataset: { anchor: 'anchor-other' } } })
+  assert.equal(calls.at(-2).type, 'light')
+  assert.equal(calls.at(-1).selector, '#anchor-other')
+})
+
+test('沿字母条滑动逐组跳转并轻震，松手清除高亮和未完成的定位', () => {
+  const { page, calls, wx } = fixture()
+  let onRects
+  wx.createSelectorQuery = () => ({ selectAll: () => ({ fields() {} }), exec: callback => { onRects = callback } })
+  const rects = ['A', 'B', 'other'].map((letter, index) => ({
+    bottom: 120 + index * 20, dataset: { anchor: 'anchor-' + letter }
+  }))
+  const touch = clientY => ({ touches: [{ clientY }] })
+
+  page.onLetterTouchStart(touch(110))
+  page.onLetterTouchMove(touch(130))
+  onRects([rects])
+  assert.equal(page.data.activeLetterAnchor, 'anchor-B')
+  page.onLetterTouchMove(touch(135))
+  assert.equal(calls.length, 2)
+  page.onLetterTouchMove(touch(152))
+  assert.equal(page.data.activeLetterAnchor, 'anchor-other')
+  assert.equal(calls.map(call => call.type || call.selector).join(','), 'light,#anchor-B,light,#anchor-other')
+  page.onLetterTouchEnd()
+  assert.equal(page.data.activeLetterAnchor, '')
+
+  page.onLetterTouchStart(touch(110))
+  page.onLetterTouchMove(touch(130))
+  page.onLetterTouchEnd()
+  onRects([rects])
+  assert.equal(calls.length, 4)
 })
 
 test('未选择搜索结果及已有好友无法申请，接受拒绝及撤回使用对应接口', async () => {

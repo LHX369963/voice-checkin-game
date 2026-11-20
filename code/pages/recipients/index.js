@@ -1,14 +1,7 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-26
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
-// 1. 引入 pinyin-pro
-const { pinyin } = require('pinyin-pro'); 
-
-function getFirstLetter(str) {
-  if (!str) return '#';
-  const letter = pinyin(str, { style: 'first-letter' })?.[0]?.toUpperCase();
-  return /^[A-Z]$/.test(letter) ? letter : '#';
-}
+const { sortFriendsByNickname, letterNavigation } = require('../../utils/util')
 
 function filterFriends(friends, value) {
   const keyword = value.trim().toLowerCase()
@@ -16,6 +9,7 @@ function filterFriends(friends, value) {
 }
 
 Page({
+  ...letterNavigation,
   data: { 
     friends: [], 
     visibleFriends: [], 
@@ -24,6 +18,7 @@ Page({
     loading: false, 
     error: '',
     letterList: [],
+    activeLetterAnchor: '',
     isAllSelected: false 
   },
 
@@ -47,45 +42,20 @@ Page({
   onUnload() { this._destroyed = true; this._generation += 1 },
 
   async loadFriends() {
+    this.onLetterTouchEnd()
     const generation = ++this._generation
     this.setData({ loading: true, error: '' })
     try {
       await api.ensurePlayer()
       const { friends } = await api.request('/friends')
       if (this._destroyed || generation !== this._generation) return
-      
-      let processedFriends = friends.map(friend => {
-        const fullPinyin = pinyin(friend.nickname, { toneType: 'none' }); // 获取全拼用于排序
-        return {
-          ...friend,
-          initial: getFirstLetter(friend.nickname), // 首字母用于分组
-          _fullPinyin: fullPinyin || friend.nickname // 兜底：如果没拼音用原昵称
-        }
-      })
 
-      // 全局按拼音排序（拼音相同按原昵称兜底）
-      processedFriends.sort((a, b) => {
-        if (a._fullPinyin === b._fullPinyin) {
-          return (a.nickname || '').localeCompare(b.nickname || '');
-        }
-        return a._fullPinyin.localeCompare(b._fullPinyin);
+      const sortedFriends = sortFriendsByNickname(friends)
+      this.setData({
+        friends: sortedFriends,
+        letterList: [...new Set(sortedFriends.map(friend => friend.initial))]
       })
-
-      // 提取去重后的字母列表，并将 # 移到末尾
-      let letterList = [...new Set(processedFriends.map(f => f.initial))]
-      if (letterList.includes('#')) {
-        letterList = letterList.filter(l => l !== '#');
-        letterList.push('#');
-      }
-
-      this.setData({ 
-        friends: processedFriends, 
-        letterList: letterList
-      })
-      
-      // 恢复并计算勾选状态（这会同时更新 visibleFriends）
       this.applySelection()
-
     } catch (error) {
       if (!this._destroyed && generation === this._generation) this.setData({ error: api.errorText(error) })
     } finally {
@@ -109,12 +79,13 @@ Page({
     this.setData({
       friends: updatedFriends,
       visibleFriends: updatedVisible,
-      selectedCount: this._selected.size,
+      selectedCount: updatedFriends.filter(friend => friend.checked).length,
       isAllSelected: isAllSelected
     });
   },
 
   onFriendSearchInput(event) {
+    this.onLetterTouchEnd()
     const friendKeyword = event.detail.value
     this.setData({ friendKeyword }, () => {
       this.applySelection() // 搜索后重新应用状态
@@ -123,7 +94,7 @@ Page({
 
   onToggleAll() {
     const { visibleFriends, isAllSelected } = this.data;
-    if (visibleFriends.length === 0) return;
+    if (this.data.loading || this.data.error || visibleFriends.length === 0) return
 
     if (isAllSelected) {
       visibleFriends.forEach(friend => this._selected.delete(friend.id));
@@ -134,27 +105,15 @@ Page({
   },
 
   onSelection(event) {
-    const currentVisibleIds = this.data.visibleFriends.map(f => f.id)
-    const newSelectedIds = event.detail.value.map(Number)
-
-    currentVisibleIds.forEach(id => {
-      if (!newSelectedIds.includes(id)) this._selected.delete(id)
-    })
-    newSelectedIds.forEach(id => {
-      this._selected.add(id)
-    })
+    const newSelectedIds = new Set(event.detail.value.map(Number))
+    for (const { id } of this.data.visibleFriends) {
+      if (newSelectedIds.has(id)) this._selected.add(id)
+      else this._selected.delete(id)
+    }
 
     this.applySelection()
   },
 
-  // 字母条点击滚动
-  onLetterTap(e) {
-    const letter = e.currentTarget.dataset.letter
-    wx.pageScrollTo({
-      selector: '#anchor-' + letter,
-      duration: 0
-    })
-  },
 
   confirm() {
     if (this.data.loading || this.data.error) return

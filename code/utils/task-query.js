@@ -69,8 +69,8 @@ function queryTasks(tasks, position, { mode = 'public', playerId, keyword = '', 
       if (bValue === null) return -1
       return option.direction * (aValue - bValue) || b.id - a.id
     }
-    const aClosed = !a.canChallenge
-    const bClosed = !b.canChallenge
+    const aClosed = a.participationStatus === 'ended'
+    const bClosed = b.participationStatus === 'ended'
     if (aClosed !== bClosed) return aClosed ? 1 : -1
     return aClosed ? Date.parse(b.closed_at || b.my_checkin_at || b.created_at)
       - Date.parse(a.closed_at || a.my_checkin_at || a.created_at) || b.id - a.id : 0

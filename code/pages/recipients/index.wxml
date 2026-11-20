@@ -9,23 +9,32 @@
     </view>
   </view>
 
+  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在读取好友</view>
+  <view class="error" wx:elif="{{error}}" aria-role="alert">
+    <view class="error-title">未能加载好友</view>
+    <view class="error-detail">{{error}}</view>
+    <view class="error-actions">
+      <button class="button-soft" size="mini" bindtap="loadFriends">重新加载好友</button>
+    </view>
+  </view>
+
   <!-- 全选栏 -->
   <view class="select-all-bar">
     <view class="selected-count">已选 {{selectedCount}} 人</view>
-    <label class="select-all-label" bindtap="onToggleAll" wx:if="{{visibleFriends.length > 0}}">
+    <label class="select-all-label" bindtap="onToggleAll" wx:if="{{!loading && !error && visibleFriends.length > 0}}">
       <checkbox checked="{{isAllSelected}}" color="#096448" />
-      <text>全选</text>
+      <text>{{friendKeyword ? '全选搜索结果' : '全选'}}</text>
     </label>
     <view wx:else></view>  
   </view>
 
   <!-- 列表区域 -->
-  <checkbox-group class="section recipient-list" bindchange="onSelection" wx:if="{{visibleFriends.length > 0}}">
+  <checkbox-group class="section recipient-list" bindchange="onSelection" wx:if="{{!loading && !error && visibleFriends.length > 0}}">
     <block wx:for="{{visibleFriends}}" wx:key="id">
       <!-- 字母标题及锚点 -->
       <view 
         class="letter-header" 
-        id="anchor-{{item.initial}}" 
+        id="anchor-{{item.initial === '#' ? 'other' : item.initial}}"
         wx:if="{{index === 0 || item.initial !== visibleFriends[index-1].initial}}"
       >
         {{item.initial}}
@@ -34,7 +43,7 @@
       <!-- 好友项 -->
       <label class="recipient-row {{item.checked ? 'recipient-selected' : ''}}">
         <checkbox value="{{item.id}}" checked="{{item.checked}}" color="#096448" disabled="{{loading}}" />
-        <text>{{item.nickname}}</text>
+        <text class="recipient-nickname">{{item.nickname}}</text>
         <text wx:if="{{item.checked}}" class="selected-label">已选</text>
       </label>
     </block>
@@ -46,13 +55,15 @@
   </view>
 
   <!-- 右侧字母导航条 (搜索时隐藏) -->
-  <view class="letter-bar" wx:if="{{!friendKeyword && letterList.length > 0}}">
+  <view class="letter-bar" wx:if="{{!loading && !error && !friendKeyword && letterList.length > 0}}"
+    bindtouchstart="onLetterTouchStart" catchtouchmove="onLetterTouchMove"
+    bindtouchend="onLetterTouchEnd" bindtouchcancel="onLetterTouchEnd">
     <view 
-      class="letter-bar-item" 
+      class="letter-bar-item {{activeLetterAnchor === ('anchor-' + (item === '#' ? 'other' : item)) ? 'letter-bar-item-active' : ''}}"
       wx:for="{{letterList}}" 
       wx:key="*this" 
       bindtap="onLetterTap" 
-      data-letter="{{item}}"
+      data-anchor="anchor-{{item === '#' ? 'other' : item}}"
     >
       {{item}}
     </view>

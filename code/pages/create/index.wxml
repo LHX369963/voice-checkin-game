@@ -44,8 +44,8 @@
     <view class="expanded-rules" id="field-deadline" wx:if="{{showDeadline}}">
       <view class="setting-row"><view>设置截止时间</view><switch color="#096448" checked="{{hasDeadline}}" bindchange="onDeadlineSwitch" disabled="{{publishing || !loaded}}" aria-label="设置截止时间" /></view>
       <view class="deadline-pickers" wx:if="{{hasDeadline}}">
-        <picker mode="date" value="{{deadlineDate}}" bindchange="onDeadlineDate" disabled="{{publishing || !loaded}}" aria-label="截止日期"><view class="picker-value">{{'选择日期'}}</view></picker>
-        <picker mode="time" value="{{deadlineTime}}" bindchange="onDeadlineTime" disabled="{{publishing || !loaded}}" aria-label="截止时间"><view class="picker-value">{{'选择时间'}}</view></picker>
+        <picker mode="date" value="{{deadlineDate}}" start="{{today}}" bindchange="onDeadlineDate" disabled="{{publishing || !loaded}}" aria-label="截止日期"><view class="picker-value">{{deadlineDate || '选择日期'}}</view></picker>
+        <picker mode="time" value="{{deadlineTime}}" bindchange="onDeadlineTime" disabled="{{publishing || !loaded}}" aria-label="截止时间"><view class="picker-value">{{deadlineTime || '选择时间'}}</view></picker>
       </view>
       <view class="field-error" wx:if="{{fieldErrors.deadline}}" aria-role="alert">{{fieldErrors.deadline}}</view>
     </view>
