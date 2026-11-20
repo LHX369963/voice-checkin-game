@@ -36,7 +36,7 @@
     <view class="hint" wx:if="{{!loading && !error && !friends.length}}">还没有好友</view>
     <view class="hint" wx:elif="{{!loading && !error && !visibleFriends.length}}">未找到匹配的好友</view>
     
-    <!-- 🎯 改用 block 渲染列表，加入首字母分组 -->
+    <!-- 改用 block 渲染列表，加入首字母分组 -->
     <block wx:for="{{visibleFriends}}" wx:key="id">
       <view 
         class="letter-header" 

@@ -2,56 +2,50 @@
 <view class="page recipients-page">
   <view class="page-intro">
     <view class="page-title">选择接收好友</view>
+    <!-- 搜索框 -->
     <view class="friend-search search-field">
       <icon type="search" size="18" color="#55665d" />
       <input value="{{friendKeyword}}" bindinput="onFriendSearchInput" maxlength="20" placeholder="搜索好友昵称" placeholder-class="input-placeholder" aria-label="搜索好友昵称" />
     </view>
   </view>
+
+  <!-- 全选栏 -->
   <view class="select-all-bar">
-    <!-- 只有在有列表数据时才显示全选框 -->
     <view class="selected-count">已选 {{selectedCount}} 人</view>
     <label class="select-all-label" bindtap="onToggleAll" wx:if="{{visibleFriends.length > 0}}">
       <checkbox checked="{{isAllSelected}}" color="#096448" />
       <text>全选</text>
     </label>
-    <!-- 如果没有列表数据，为了保持布局平衡，留个空位或者直接不显示 -->
-    <view wx:else></view>
+    <view wx:else></view>  
   </view>
 
-  <scroll-view 
-    class="recipient-scroll" 
-    scroll-y 
-    scroll-with-animation 
-    scroll-into-view="{{toView}}"
-  >
-    <checkbox-group class="section recipient-list" bindchange="onSelection" wx:if="{{visibleFriends.length > 0}}">
-      <block wx:for="{{visibleFriends}}" wx:key="id">
-        
-        <!-- 字母分组标题，并给对应的首字母加上锚点 id -->
-        <view 
-          class="letter-header" 
-          id="anchor-{{item.initial}}" 
-          wx:if="{{index === 0 || item.initial !== visibleFriends[index-1].initial}}"
-        >
-          {{item.initial}}
-        </view>
-        
-        <!-- 原有的好友项 -->
-        <label class="recipient-row {{item.checked ? 'recipient-selected' : ''}}">
-          <checkbox value="{{item.id}}" checked="{{item.checked}}" color="#096448" disabled="{{loading}}" />
-          <text>{{item.nickname}}</text>
-          <text wx:if="{{item.checked}}" class="selected-label">已选</text>
-        </label>
-      </block>
-    </checkbox-group>
+  <!-- 列表区域 -->
+  <checkbox-group class="section recipient-list" bindchange="onSelection" wx:if="{{visibleFriends.length > 0}}">
+    <block wx:for="{{visibleFriends}}" wx:key="id">
+      <!-- 字母标题及锚点 -->
+      <view 
+        class="letter-header" 
+        id="anchor-{{item.initial}}" 
+        wx:if="{{index === 0 || item.initial !== visibleFriends[index-1].initial}}"
+      >
+        {{item.initial}}
+      </view>
+      
+      <!-- 好友项 -->
+      <label class="recipient-row {{item.checked ? 'recipient-selected' : ''}}">
+        <checkbox value="{{item.id}}" checked="{{item.checked}}" color="#096448" disabled="{{loading}}" />
+        <text>{{item.nickname}}</text>
+        <text wx:if="{{item.checked}}" class="selected-label">已选</text>
+      </label>
+    </block>
+  </checkbox-group>
 
-    <!-- 空状态提示 -->
-    <view class="empty-state" wx:if="{{visibleFriends.length === 0 && !loading && !error}}">
-      <text>{{friendKeyword ? '无匹配结果' : '暂无好友'}}</text>
-    </view>
-  </scroll-view>
+  <!-- 空状态 -->
+  <view class="empty-state" wx:if="{{visibleFriends.length === 0 && !loading && !error}}">
+    <text>{{friendKeyword ? '无匹配结果' : '暂无好友'}}</text>
+  </view>
 
-  <!-- 右侧悬浮字母导航条（搜索时隐藏） -->
+  <!-- 右侧字母导航条 (搜索时隐藏) -->
   <view class="letter-bar" wx:if="{{!friendKeyword && letterList.length > 0}}">
     <view 
       class="letter-bar-item" 
@@ -63,6 +57,7 @@
       {{item}}
     </view>
   </view>
+
 
   <view class="recipient-confirm"><button class="button-primary" type="primary" bindtap="confirm" disabled="{{loading || error}}">确定 · {{selectedCount}} 人</button></view>
 </view>

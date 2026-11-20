@@ -1,4 +1,5 @@
 // AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-23
+import { pinyin } from 'pinyin-pro';
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
@@ -8,20 +9,12 @@ function filterFriends(friends, value) {
 }
 function getFirstLetter(str) {
   if (!str) return '#';
-  const char = str.charAt(0);
-  if (/[a-zA-Z]/.test(char)) return char.toUpperCase();
-  if (char >= '\u4e00' && char <= '\u9fa5') {
-    const pinyin = 'ABCDEFGHJKLMNOPQRSTWXYZ';
-    const boundaryChar = '阿八嚓哒妸发旮哈讥咔垃痳拏噢妑七呥扨它穵夕丫帀';
-    for (let i = 0; i < boundaryChar.length; i++) {
-      if (char.localeCompare(boundaryChar.charAt(i), 'zh-Hans-CN') < 0) {
-        return pinyin.charAt(i - 1) || '#';
-      }
-    }
-    return 'Z';
-  }
-  return '#';
+  // pinyin-pro 的 'first-letter' 模式可以直接取首字母
+  const letter = pinyin(str, { style: 'first-letter' })?.[0]?.toUpperCase();
+  // 如果不是 A-Z，则归入 '#'
+  return /^[A-Z]$/.test(letter) ? letter : '#';
 }
+
 Page({
   data: { loading: false, busy: false, error: '', searchError: '', searchUnavailable: false, keyword: '', friendKeyword: '', view: 'friends', friendTab: 'incoming', visibleFriends: [], searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [], letterList: [] },
   onLoad(options = {}) {
@@ -101,28 +94,36 @@ Page({
       if (this._destroyed || generation !== this._load) return
       
       const view = items => items.map(item => ({ ...item, avatarSrc: presentation.avatarUrl(item.avatar_url) }))
-      
-      // 🎯 核心修改：处理好友列表的排序和首字母提取
-      let friends = view(result.friends)
-      
-      // 1. 为每个好友添加 initial 属性
-      friends = friends.map(friend => ({
+    
+    // 核心修改：使用 pinyin-pro 进行全拼音排序
+    let friends = view(result.friends)
+    
+    // 1. 为每个好友同时添加首字母（用于分组）和完整拼音（用于排序）
+    friends = friends.map(friend => {
+      const fullPinyin = pinyin(friend.nickname, { toneType: 'none' }); // 无声调全拼
+      return {
         ...friend,
-        initial: getFirstLetter(friend.nickname)
-      }))
-      
-      // 2. 进行 A-Z 排序（# 排最后）
-      friends.sort((a, b) => {
-        if (a.initial !== b.initial) {
-          if (a.initial === '#') return 1;
-          if (b.initial === '#') return -1;
-          return a.initial < b.initial ? -1 : 1;
-        }
-        return (a.nickname || '').localeCompare(b.nickname || '', 'zh-Hans-CN');
-      })
-      
-      // 3. 提取去重后的字母列表
-      const letterList = [...new Set(friends.map(f => f.initial))]
+        initial: getFirstLetter(friend.nickname), // 用于字母条和锚点
+        _fullPinyin: fullPinyin || friend.nickname // 用于精确排序
+      }
+    })
+
+    // 2. 先按完整拼音全局排序（中文拼音顺序）
+    friends.sort((a, b) => {
+      // 如果拼音相同（比如同名），再按原始昵称排序，保证顺序稳定
+      if (a._fullPinyin === b._fullPinyin) {
+        return (a.nickname || '').localeCompare(b.nickname || '');
+      }
+      return a._fullPinyin.localeCompare(b._fullPinyin);
+    })
+
+    // 3. 提取去重后的字母列表（此时已是按拼音顺序排好的，但 # 需要特殊处理）
+    const letterList = [...new Set(friends.map(f => f.initial))]
+    // 确保 # 永远排在字母列表最后
+    if (letterList.includes('#')) {
+      letterList.splice(letterList.indexOf('#'), 1);
+      letterList.push('#');
+    }
 
       this.setData({ 
         friends, 

@@ -1,6 +1,6 @@
 {
   "compileType": "miniprogram",
-  "libVersion": "trial",
+  "libVersion": "3.17.4",
   "packOptions": {
     "ignore": [
       {
@@ -32,7 +32,9 @@
     "compileWorklet": false,
     "disableUseStrict": false,
     "minifyWXML": true,
-    "useCompilerPlugins": false
+    "useCompilerPlugins": false,
+    "swc": false,
+    "disableSWC": true
   },
   "condition": {},
   "editorSetting": {
