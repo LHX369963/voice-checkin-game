@@ -6,8 +6,24 @@ function filterFriends(friends, value) {
   const keyword = value.trim().toLowerCase()
   return keyword ? friends.filter(friend => friend.nickname.toLowerCase().includes(keyword)) : friends
 }
+function getFirstLetter(str) {
+  if (!str) return '#';
+  const char = str.charAt(0);
+  if (/[a-zA-Z]/.test(char)) return char.toUpperCase();
+  if (char >= '\u4e00' && char <= '\u9fa5') {
+    const pinyin = 'ABCDEFGHJKLMNOPQRSTWXYZ';
+    const boundaryChar = '阿八嚓哒妸发旮哈讥咔垃痳拏噢妑七呥扨它穵夕丫帀';
+    for (let i = 0; i < boundaryChar.length; i++) {
+      if (char.localeCompare(boundaryChar.charAt(i), 'zh-Hans-CN') < 0) {
+        return pinyin.charAt(i - 1) || '#';
+      }
+    }
+    return 'Z';
+  }
+  return '#';
+}
 Page({
-  data: { loading: false, busy: false, error: '', searchError: '', searchUnavailable: false, keyword: '', friendKeyword: '', view: 'friends', friendTab: 'incoming', visibleFriends: [], searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [] },
+  data: { loading: false, busy: false, error: '', searchError: '', searchUnavailable: false, keyword: '', friendKeyword: '', view: 'friends', friendTab: 'incoming', visibleFriends: [], searching: false, searched: false, results: [], hasMore: false, friends: [], incoming: [], outgoing: [], letterList: [] },
   onLoad(options = {}) {
     this._destroyed = false
     this._load = 0
@@ -26,8 +42,16 @@ Page({
     this._load += 1
     this._search += 1
     this.setData({ friends: [], visibleFriends: [], incoming: [], outgoing: [], results: [],
-      loading: false, searching: false, searched: false, hasMore: false })
+      loading: false, searching: false, searched: false, hasMore: false, letterList: []})
   },
+  onLetterTap(e) {
+    const letter = e.currentTarget.dataset.letter
+    wx.pageScrollTo({
+      selector: '#anchor-' + letter,
+      duration: 0 // 设为 0 立即跳转，或 200 平滑滚动
+    })
+  },
+
   openAddFriend() { wx.navigateTo({ url: '/pages/friends/index?view=add' }) },
   openRequests() { wx.navigateTo({ url: '/pages/friends/index?view=requests' }) },
   setFriendTab(event) { this.setData({ friendTab: event.currentTarget.dataset.tab }) },
@@ -75,9 +99,38 @@ Page({
       if (this._destroyed || generation !== this._load) return
       const result = await api.request('/friends')
       if (this._destroyed || generation !== this._load) return
+      
       const view = items => items.map(item => ({ ...item, avatarSrc: presentation.avatarUrl(item.avatar_url) }))
-      const friends = view(result.friends)
-      this.setData({ friends, visibleFriends: filterFriends(friends, this.data.friendKeyword), incoming: view(result.incoming), outgoing: view(result.outgoing) })
+      
+      // 🎯 核心修改：处理好友列表的排序和首字母提取
+      let friends = view(result.friends)
+      
+      // 1. 为每个好友添加 initial 属性
+      friends = friends.map(friend => ({
+        ...friend,
+        initial: getFirstLetter(friend.nickname)
+      }))
+      
+      // 2. 进行 A-Z 排序（# 排最后）
+      friends.sort((a, b) => {
+        if (a.initial !== b.initial) {
+          if (a.initial === '#') return 1;
+          if (b.initial === '#') return -1;
+          return a.initial < b.initial ? -1 : 1;
+        }
+        return (a.nickname || '').localeCompare(b.nickname || '', 'zh-Hans-CN');
+      })
+      
+      // 3. 提取去重后的字母列表
+      const letterList = [...new Set(friends.map(f => f.initial))]
+
+      this.setData({ 
+        friends, 
+        visibleFriends: filterFriends(friends, this.data.friendKeyword), 
+        incoming: view(result.incoming), 
+        outgoing: view(result.outgoing),
+        letterList // 更新字母列表
+      })
     } catch (error) {
       if (!this._destroyed && generation === this._load) {
         if (error.statusCode === 401) this.clearRelationships()

@@ -31,12 +31,29 @@
   </view>
   <view class="section" wx:if="{{view === 'friends'}}">
     <view class="section-heading"><text class="meta" wx:if="{{!loading && !error}}">好友 · {{friends.length}} 人</text></view>
+    
+    <!-- 原有的提示保持不变 -->
     <view class="hint" wx:if="{{!loading && !error && !friends.length}}">还没有好友</view>
     <view class="hint" wx:elif="{{!loading && !error && !visibleFriends.length}}">未找到匹配的好友</view>
-    <view class="friend-row" wx:for="{{visibleFriends}}" wx:key="id" data-id="{{item.id}}" bindtap="openFriend" hover-class="friend-pressed" aria-role="button" aria-label="查看 {{item.nickname}} 的主页">
-      <image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" /><view wx:else class="friend-avatar publisher-placeholder">BIT</view><view class="friend-name">{{item.nickname}}</view><text class="chevron" aria-hidden="true">›</text>
-    </view>
+    
+    <!-- 🎯 改用 block 渲染列表，加入首字母分组 -->
+    <block wx:for="{{visibleFriends}}" wx:key="id">
+      <view 
+        class="letter-header" 
+        id="anchor-{{item.initial}}" 
+        wx:if="{{index === 0 || item.initial !== visibleFriends[index-1].initial}}"
+      >
+        {{item.initial}}
+      </view>
+      <view class="friend-row" data-id="{{item.id}}" bindtap="openFriend" hover-class="friend-pressed" aria-role="button" aria-label="查看 {{item.nickname}} 的主页">
+        <image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" />
+        <view wx:else class="friend-avatar publisher-placeholder">BIT</view>
+        <view class="friend-name">{{item.nickname}}</view>
+        <text class="chevron" aria-hidden="true">›</text>
+      </view>
+    </block>
   </view>
+
   <view class="section" wx:if="{{view === 'add' && searched && !searchError}}">
     <view class="hint" wx:if="{{!results.length}}">未找到玩家</view>
     <view class="friend-row" wx:for="{{results}}" wx:key="id">
@@ -58,4 +75,16 @@
     <view class="hint" wx:if="{{!loading && !error && !outgoing.length}}">暂无发出的申请</view>
     <view class="friend-row" wx:for="{{outgoing}}" wx:key="id"><image wx:if="{{item.avatarSrc}}" class="friend-avatar" src="{{item.avatarSrc}}" mode="aspectFill" aria-label="玩家头像" /><view wx:else class="friend-avatar publisher-placeholder">BIT</view><view class="friend-name">{{item.nickname}}<view class="meta">等待对方处理</view></view><button class="button-link" size="mini" data-id="{{item.id}}" bindtap="remove" disabled="{{busy || loading}}">撤回</button></view>
   </view>
+  <view class="letter-bar" wx:if="{{view === 'friends' && !friendKeyword && letterList.length > 0}}">
+    <view 
+      class="letter-bar-item" 
+      wx:for="{{letterList}}" 
+      wx:key="*this" 
+      bindtap="onLetterTap" 
+      data-letter="{{item}}"
+    >
+      {{item}}
+    </view>
+  </view>
 </view>
+

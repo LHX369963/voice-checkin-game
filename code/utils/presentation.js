@@ -14,7 +14,7 @@ function taskView(task) {
   let participationText = ''
   if (status === 'open') {
     if (task.visibility === 'directed' && task.assignment_state !== 'accepted') {
-      participationText = ({ pending: '等待你接受任务', rejected: '你已拒绝这项任务', cancelled: '邀请已取消' })[task.assignment_state] || '受邀好友接受后可以打卡'
+      participationText = ({ pending: '等待你接受任务', rejected: '你已拒绝这项任务', cancelled: '邀请已取消' })[task.assignment_state] || '好友定向任务'
     } else if (myCount > 0) participationText = canChallenge ? '你可以再次打卡' : '你已完成这项任务'
     else if (count >= limit) participationText = '首次打卡名额已满'
     else participationText = canChallenge ? '到达地点后可以打卡' : '当前无法打卡，请刷新任务'
@@ -24,7 +24,7 @@ function taskView(task) {
     created.getHours(), created.getMinutes(), created.getSeconds()].map(value => String(value).padStart(2, '0')).join('')
   // 新增判断：任务是否真正处于“进行中”状态
   const isTaskOngoing = status === 'open' && (
-    // 如果是定向任务，且处于“等待接受”状态，说明任务仍在进行中
+    // 如果是定向任务，说明任务仍在进行中
     (task.visibility === 'directed')
       ? true
       : canChallenge // 其他情况（如公开任务满员、已打卡结束等）沿用原有的 canChallenge 逻辑
