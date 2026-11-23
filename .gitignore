@@ -49,7 +49,6 @@ project.private.config.json
 !/docs/课程大纲&要求/*.pdf
 !/docs/课程讲义/*.pdf
 node_modules/
-miniprogram_npm/
 /output/
 dist/
 build/
