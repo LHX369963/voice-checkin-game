@@ -3238,3 +3238,56 @@ test('录音计时以本地时间差跨秒刷新，同一秒内不重复更新�
   page.onHide()
   assert.equal(timers.size, 0)
 })
+
+
+test('开放地点：地图和列表查询可见任务并展示其他创建者的打卡点', async t => {
+  const { loadPage, api } = fixture(t)
+  const paths = []
+  api.request = async path => {
+    paths.push(path)
+    return { tasks: [v2Task({ creator_id: 2 })] }
+  }
+  for (const name of ['index', 'tasks']) {
+    const page = loadPage(name)
+    await page.loadTasks()
+    assert.equal(page.data.tasks[0].creator_id, 2)
+    assert.equal(page.data.tasks[0].canChallenge, true)
+  }
+  assert.deepEqual(paths, ['/tasks?scope=available', '/tasks?scope=available'])
+})
+
+test('开放地点：发布和编辑保留名额及固定口令，拒绝无效人数', async t => {
+  const { loadPage, api, calls } = fixture(t, { task: v2Task({ spell: '今日打卡完成', participant_limit: 4 }) })
+  const page = loadPage('create')
+  await page.choosePlace()
+  page.onParticipantLimitChange({ detail: { value: '2' } })
+  await page.publish()
+  const post = calls.find(call => call.name === 'request' && call.options.method === 'POST' && call.options.url.endsWith('/tasks')).options
+  assert.equal(post.data.participant_limit, 2)
+  assert.equal(post.data.visibility, 'public')
+  assert.equal(post.data.spell, '今日打卡完成')
+  assert.equal(post.data.title, post.data.place_name)
+  const editing = loadPage('create', { id: '1' })
+  await editing._initialLoad
+  assert.equal(editing.data.participantLimit, 4)
+  editing.onParticipantLimitChange({ detail: { value: '0' } })
+  await editing.publish()
+  assert.ok(editing.data.fieldErrors.participantLimit)
+  editing.onParticipantLimitChange({ detail: { value: '3' } })
+  await editing.publish()
+  const patch = calls.find(call => call.name === 'request' && call.options.method === 'PATCH').options
+  assert.equal(patch.data.participant_limit, 3)
+})
+
+test('开放地点：他人任务允许录音打卡并隐藏管理入口', async t => {
+  const { loadPage, calls } = fixture(t, { task: v2Task({ creator_id: 2 }) })
+  const page = loadPage('task', { id: '1' })
+  await page.loadTask()
+  assert.equal(page.data.canManage, false)
+  assert.equal(page.data.canEdit, false)
+  await page.action()
+  assert.equal(page.data.phase, 'recording')
+  await page.action()
+  await page._submission
+  assert.ok(calls.some(call => call.name === 'uploadFile'))
+})

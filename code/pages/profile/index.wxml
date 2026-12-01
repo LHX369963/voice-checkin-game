@@ -9,7 +9,7 @@
     </view>
   </view>
   <view class="section profile-identity" wx:if="{{player}}">
-    <view class="profile-heading"><view class="avatar publisher-placeholder">打卡</view><view class="profile-name"><view class="title">个人打卡统计</view><view class="meta">本机账号编号：{{player.id}}</view></view></view>
+    <view class="profile-heading"><view class="avatar publisher-placeholder">打卡</view><view class="profile-name"><view class="title">个人打卡统计</view><view class="meta">本人账号编号：{{player.id}}</view></view></view>
     <view class="profile-counts"><button class="profile-count" bindtap="openTasksTab" disabled="{{loading}}"><view class="count-value">{{player.published_count}}</view><view class="meta">打卡点数</view></button><button class="profile-count" bindtap="openTasksTab" disabled="{{loading}}"><view class="count-value">{{player.completed_task_count}}</view><view class="meta">已完地点</view></button><view class="profile-count"><view class="count-value">{{player.checkin_count}}</view><view class="meta">打卡次数</view></view></view>
   </view>
   <view class="section profile-navigation">

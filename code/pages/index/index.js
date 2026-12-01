@@ -29,7 +29,7 @@ Page({
     try {
       await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
-      const { tasks } = await api.request('/tasks?scope=mine')
+      const { tasks } = await api.request('/tasks?scope=available')
       if (!this._visible || request !== this._load) return
       this._tasks = tasks
       this.applyTasks()

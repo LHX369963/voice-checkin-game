@@ -113,7 +113,8 @@ Page({
       phase: this._stopError ? 'recording' : task.canChallenge ? 'idle' : 'completed',
       success: task.myCompleted,
       completedAt: task.myCompletedAt,
-      canEdit: typeof task.can_edit === 'boolean' ? task.can_edit : !!(player && player.id === task.creator_id && task.status === 'open' && !task.myCompleted),
+      canEdit: !!(player && player.id === task.creator_id && (typeof task.can_edit === 'boolean'
+        ? task.can_edit : task.status === 'open' && !task.myCompleted)),
       canManage: !!(player && player.id === task.creator_id),
       recordCount: result.visible_record_count !== undefined ? result.visible_record_count : records.length,
       recordsMore: !!result.next_cursor,
@@ -152,8 +153,8 @@ Page({
     this.setData({ managing: true, error: '' })
     try {
       const { confirm } = await api.invoke('showModal', {
-        title: action === 'delete' ? '删除打卡点' : '结束计划',
-        content: action === 'delete' ? '删除后该打卡点及本人的打卡记录将一并清除，确认删除？' : '结束后将停止继续打卡，已有打卡记录会保留。'
+        title: action === 'delete' ? '删除打卡点' : '结束打卡',
+        content: action === 'delete' ? '删除后该打卡点及所有参与者的打卡记录将一并清除，确认删除？' : '结束后将停止继续打卡，已有打卡记录会保留。'
       })
       if (!confirm || !this._visible || this._destroyed) return
       await api.request('/tasks/' + this._taskId + (action === 'delete' ? '?version=' + version : '/close'), {

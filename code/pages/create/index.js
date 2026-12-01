@@ -24,6 +24,7 @@ Page({
     deadlineTime: '',
     today: '',
     allowRepeat: false,
+    participantLimit: 1,
     serviceReady: false,
     checkingService: false,
     serviceError: '',
@@ -102,6 +103,7 @@ Page({
         loaded: true,
         radius,
         allowRepeat: !!task.allow_repeat,
+        participantLimit: task.participant_limit,
         hasDeadline: !!deadline,
         showDeadline: !!deadline,
         ...(deadline ? {
@@ -120,7 +122,7 @@ Page({
   },
   formSnapshot() {
     const d = this.data
-    return JSON.stringify([d.place, d.spell, d.radius, d.allowRepeat, d.hasDeadline, d.deadlineDate, d.deadlineTime])
+    return JSON.stringify([d.place, d.spell, d.radius, d.participantLimit, d.allowRepeat, d.hasDeadline, d.deadlineDate, d.deadlineTime])
   },
   updateLeaveAlert() {
     if (!this._visible || this._destroyed) return
@@ -148,6 +150,7 @@ Page({
   onRadiusSlide(event) {
     this.updateForm({ radius: Number(event.detail.value) || CHECKIN_RADIUS_METERS })
   },
+  onParticipantLimitChange(event) { this.updateForm({ participantLimit: Number(event.detail.value) }) },
   onRepeatSwitch(event) { this.updateForm({ allowRepeat: event.detail.value }) },
   toggleDeadline() { this.setData({ showDeadline: !this.data.showDeadline }) },
   onDeadlineSwitch(event) { this.updateForm({ hasDeadline: event.detail.value }) },
@@ -180,6 +183,10 @@ Page({
     const spell = this.data.spell
     if (!place) { this.setData({ fieldErrors: { place: '请选择打卡地点' }, error: '请选择打卡地点' }); return }
     if (!PRESET_SPELLS.includes(spell)) { this.setData({ fieldErrors: { spell: '请选择核验口令' }, error: '请选择核验口令' }); return }
+    if (!Number.isSafeInteger(this.data.participantLimit) || this.data.participantLimit < 1) {
+      this.setData({ fieldErrors: { participantLimit: '请输入大于零的整数名额' }, error: '请输入大于零的整数名额' })
+      return
+    }
     let deadline = null
     if (this.data.hasDeadline) {
       const date = new Date(this.data.deadlineDate + 'T' + this.data.deadlineTime + ':00')
@@ -203,7 +210,7 @@ Page({
           latitude: place.latitude,
           longitude: place.longitude,
           spell,
-          participant_limit: 1,
+          participant_limit: this.data.participantLimit,
           visibility: 'public',
           recipient_ids: [],
           allow_repeat: this.data.allowRepeat,

@@ -19,7 +19,7 @@ function taskView(task) {
   let participationText = ''
   if (status === 'open') {
     if (myCount > 0) participationText = canChallenge ? '可再次语音打卡' : '已完成该地点打卡'
-    else participationText = canChallenge ? '到达地点后可语音打卡' : '当前不可打卡，请刷新'
+    else participationText = canChallenge ? '到达地点后可语音打卡' : task.is_full ? '参与名额已满' : '当前不可打卡，请刷新'
   }
   const title = task.place_name || task.title || '个人打卡点'
   return {

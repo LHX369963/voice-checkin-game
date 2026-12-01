@@ -1,5 +1,5 @@
 # AI-created: company=Google; model=Gemini 4 Carbon; agent=Antigravity; date=2026-11-30
-"""网页端与个人提审版共用数据库适配入口：提供网页账号登录、多格式录音转码及个人模式数据隔离。"""
+"""网页端与提审版共用数据库适配入口：提供网页账号登录、多格式录音转码及公开地点打卡。"""
 
 import json
 import os
@@ -68,7 +68,6 @@ def sanitize_personal_task(task: dict) -> dict:
     cleaned = dict(task)
     cleaned['creator_name'] = ''
     cleaned['creator_avatar_url'] = ''
-    cleaned['visibility'] = 'public'
     return cleaned
 
 
@@ -135,12 +134,10 @@ def create_app():
     def personal_task_read(task_id: int, player_id: int, protocol: int = 2) -> dict:
         with game.database() as db:
             raw = task_policy.read(db, task_id, player_id, game.now(), game.avatar_url)
-        if raw['creator_id'] != player_id:
-            raise HTTPException(status_code=404, detail='打卡项不存在')
         return sanitize_personal_task(game.wire_task(raw, protocol))
 
     def personal_list_tasks(
-        scope: str = 'public',
+        scope: game.Literal['public', 'mine', 'received', 'available'] = 'public',
         protocol=Depends(game.client_protocol),
         player=Depends(game.optional_player),
         edition: str | None = Header(default=None, alias='X-Client-Edition'),
@@ -149,17 +146,8 @@ def create_app():
             return original_list_tasks(scope=scope, protocol=protocol, player=player)
         if not player:
             raise HTTPException(status_code=401, detail='请先通过微信登录')
-        with game.database() as db:
-            db.execute('BEGIN')
-            rows = db.execute(
-                task_policy.TASK_SELECT + ' WHERE t.deleted_at IS NULL AND t.creator_id = :viewer ORDER BY t.id DESC',
-                {'viewer': player['id']},
-            ).fetchall()
-        tasks = [
-            sanitize_personal_task(game.wire_task(task_policy.value(row, game.now(), game.avatar_url), protocol))
-            for row in rows
-        ]
-        return {'tasks': tasks, 'pending_count': 0}
+        result = original_list_tasks(scope=scope, protocol=protocol, player=player)
+        return {**result, 'tasks': [sanitize_personal_task(t) for t in result['tasks']], 'pending_count': 0}
 
     def personal_create_task(
         body: game.TaskInput,
@@ -169,11 +157,14 @@ def create_app():
     ):
         if not is_personal(edition):
             return original_create_task(body=body, protocol=protocol, player=player)
+        if body.visibility != 'public' or body.recipient_ids:
+            raise HTTPException(status_code=422, detail='请选择公开打卡点')
+        game.validate_protocol(body, protocol)
         if body.spell not in PRESET_SPELLS:
             raise HTTPException(status_code=422, detail='请选择内置固定打卡口令')
         timestamp = game.now()
         values = task_management.fields(body, timestamp)
-        place_name, address, lat, lon, spell, radius, _, deadline_iso, allow_repeat = values
+        place_name, address, lat, lon, spell, radius, participant_limit, deadline_iso, allow_repeat = values
         with game.database() as db:
             db.execute('BEGIN IMMEDIATE')
             task_id = db.execute('''UPDATE task_sequence
@@ -182,13 +173,9 @@ def create_app():
             db.execute(
                 """INSERT INTO tasks(id, place_name, address, latitude, longitude, spell, radius,
                 participant_limit, deadline, allow_repeat, creator_id, created_at, visibility, title)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 'directed', ?)""",
-                (task_id, place_name, address, lat, lon, spell, radius, deadline_iso, allow_repeat,
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'public', ?)""",
+                (task_id, place_name, address, lat, lon, spell, radius, participant_limit, deadline_iso, allow_repeat,
                  player['id'], timestamp, place_name[:100]),
-            )
-            db.execute(
-                "INSERT INTO task_assignments VALUES (?, ?, 'directed', 'accepted', ?, NULL)",
-                (task_id, player['id'], timestamp),
             )
         return personal_task_read(task_id, player['id'], protocol)
 
@@ -216,6 +203,9 @@ def create_app():
     ):
         if not is_personal(edition):
             return original_edit_task(task_id=task_id, body=body, protocol=protocol, player=player)
+        if body.visibility != 'public' or body.recipient_ids:
+            raise HTTPException(status_code=422, detail='请选择公开打卡点')
+        game.validate_protocol(body, protocol)
         if body.spell not in PRESET_SPELLS:
             raise HTTPException(status_code=422, detail='请选择内置固定打卡口令')
         with game.database() as db:
@@ -224,12 +214,12 @@ def create_app():
             current = task_policy.read(db, task_id, player['id'], timestamp, game.avatar_url)
             task_policy.require_edit(current, player['id'], body.version)
             values = task_management.fields(body, timestamp)
-            place_name, address, lat, lon, spell, radius, _, deadline_iso, allow_repeat = values
+            place_name, address, lat, lon, spell, radius, participant_limit, deadline_iso, allow_repeat = values
             db.execute(
                 """UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?,
-                radius = ?, participant_limit = 1, deadline = ?, allow_repeat = ?, title = ?, version = version + 1
+                radius = ?, participant_limit = ?, deadline = ?, allow_repeat = ?, title = ?, version = version + 1
                 WHERE id = ?""",
-                (place_name, address, lat, lon, spell, radius, deadline_iso, allow_repeat, place_name[:100], task_id),
+                (place_name, address, lat, lon, spell, radius, participant_limit, deadline_iso, allow_repeat, place_name[:100], task_id),
             )
         return personal_task_read(task_id, player['id'], protocol)
 
@@ -241,60 +231,18 @@ def create_app():
         result = original_me(before=before, player=player)
         if not is_personal(edition):
             return result
-        with game.database() as db:
-            db.execute('BEGIN')
-            own_tasks = db.execute(
-                'SELECT COUNT(*) FROM tasks WHERE creator_id = ? AND deleted_at IS NULL',
-                (player['id'],),
-            ).fetchone()[0]
-            own_completed = db.execute(
-                '''SELECT COUNT(DISTINCT c.task_id) FROM checkins c JOIN tasks t ON t.id = c.task_id
-                WHERE c.player_id = ? AND t.creator_id = ? AND t.deleted_at IS NULL''',
-                (player['id'], player['id']),
-            ).fetchone()[0]
-            own_checkins = db.execute(
-                '''SELECT COUNT(*) FROM checkins c JOIN tasks t ON t.id = c.task_id
-                WHERE c.player_id = ? AND t.creator_id = ? AND t.deleted_at IS NULL''',
-                (player['id'], player['id']),
-            ).fetchone()[0]
-            rows = db.execute(
-                '''SELECT c.id, c.task_id, c.player_id, c.created_at, c.ordinal, c.task_version,
-                t.spell, t.place_name, t.title
-                FROM checkins c JOIN tasks t ON t.id = c.task_id
-                WHERE c.player_id = :pid AND t.creator_id = :pid AND t.deleted_at IS NULL
-                AND (:before IS NULL OR c.id < :before)
-                ORDER BY c.id DESC LIMIT 21''',
-                {'pid': player['id'], 'before': before},
-            ).fetchall()
-        visible = rows[:20]
-        records = [
-            {
-                'id': r['id'],
-                'task_id': r['task_id'],
-                'player_id': r['player_id'],
-                'nickname': '',
-                'avatar_url': '',
-                'created_at': r['created_at'],
-                'ordinal': r['ordinal'],
-                'task_version': r['task_version'],
-                'spell': r['spell'],
-                'place_name': r['place_name'],
-                'title': r['title'] or r['place_name'],
-            }
-            for r in visible
-        ]
-        return {
-            'id': player['id'],
-            'nickname': f"编号 {player['id']}",
-            'avatar_url': '',
-            'published_count': own_tasks,
-            'completed_task_count': own_completed,
-            'checkin_count': own_checkins,
-            'completed_count': own_checkins,
-            'visible_record_count': own_checkins,
-            'records': records,
-            'next_cursor': visible[-1]['id'] if len(rows) > 20 else None,
-        }
+        return {**result, 'nickname': f"编号 {player['id']}", 'avatar_url': '',
+                'records': [sanitize_personal_record(r) for r in result['records']]}
+
+    def personal_task_records(
+        task_id: game.ResourceId,
+        scope: game.Literal['task', 'mine'] = 'task',
+        before: int | None = Query(default=None, gt=0, le=9007199254740991),
+        player=Depends(game.current_player),
+        edition: str | None = Header(default=None, alias='X-Client-Edition'),
+    ):
+        task = game.find_task(task_id, player['id'], 2)
+        return game.place_records(task, player['id'], before, 'mine' if is_personal(edition) else scope, True)
 
     route_overrides = {
         ('/api/tasks', 'GET'): personal_list_tasks,
@@ -302,6 +250,7 @@ def create_app():
         ('/api/tasks/{task_id}', 'GET'): personal_task_detail,
         ('/api/tasks/{task_id}', 'PATCH'): personal_edit_task,
         ('/api/me', 'GET'): personal_me,
+        ('/api/tasks/{task_id}/records', 'GET'): personal_task_records,
     }
 
     for index, route in enumerate(list(game.app.router.routes)):
@@ -399,13 +348,10 @@ def create_app():
                 if isinstance(data.get('record'), dict):
                     data['record'] = sanitize_personal_record(data['record'])
                 if isinstance(data.get('records'), list):
-                    player_id = data.get('record', {}).get('player_id') or data.get('task', {}).get('creator_id')
-                    own_recs = [
-                        sanitize_personal_record(r) for r in data['records']
-                        if not player_id or r.get('player_id') == player_id
-                    ]
-                    data['records'] = own_recs
-                    data['visible_record_count'] = len(own_recs)
+                    if isinstance(data.get('task'), dict):
+                        player = game.current_player(request.headers.get('Authorization'))
+                        data.update(game.place_records(data['task'], player['id'], scope='mine', paginated=True))
+                    data['records'] = [sanitize_personal_record(r) for r in data['records']]
                 headers = dict(response.headers)
                 headers.pop('content-length', None)
                 response = JSONResponse(status_code=response.status_code, content=data, headers=headers)

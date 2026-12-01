@@ -4,7 +4,7 @@
   <view class="section" id="field-place">
     <view class="section-heading"><view class="title">打卡地点</view><button size="mini" class="button-link" bindtap="choosePlace" loading="{{choosing}}" disabled="{{choosing || publishing || !loaded}}">{{place ? '更换地点' : '选择地点'}}</button></view>
     <view wx:if="{{place}}" class="chosen-place"><view class="place-name">{{place.name}}</view><view class="meta">{{place.address}}</view></view>
-    <view wx:else class="place-empty"><icon type="info" size="20" color="#55665d" /><text>点击右上角选择个人打卡地点</text></view>
+    <view wx:else class="place-empty"><icon type="info" size="20" color="#55665d" /><text>点击右上角选择打卡地点</text></view>
     <view class="field-error" wx:if="{{fieldErrors.place}}" aria-role="alert">{{fieldErrors.place}}</view>
     <view class="error" wx:if="{{error && errorArea === 'place'}}" aria-role="alert">
       <view class="error-title">{{permissionScope ? '位置权限未开启' : '未能选择地点'}}</view>
@@ -26,6 +26,9 @@
   </view>
   <view class="section rules-section">
     <view class="title">打卡规则</view>
+    <view class="meta">新建打卡点公开可见，其他用户可到达地点后核验口令并打卡。</view>
+    <view class="setting-row"><view><view>参与名额</view><view class="meta">成功打卡人数达到名额后停止新增参与者</view></view><input class="picker-value" type="number" value="{{participantLimit}}" bindinput="onParticipantLimitChange" disabled="{{publishing || !loaded}}" aria-label="参与名额" /></view>
+    <view class="field-error" wx:if="{{fieldErrors.participantLimit}}" aria-role="alert">{{fieldErrors.participantLimit}}</view>
     <view class="setting-row"><view><view>允许重复打卡</view><view class="meta">每次到达独立记录本人打卡时间</view></view><switch color="#096448" checked="{{allowRepeat}}" bindchange="onRepeatSwitch" disabled="{{publishing || !loaded}}" aria-label="允许重复打卡" /></view>
     <view id="field-radius">
       <view class="setting-row"><view>打卡半径</view><view class="radius-value">{{radius}} 米</view></view>

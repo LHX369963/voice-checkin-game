@@ -111,5 +111,93 @@ else:
         controller.ensure_port_available(port)
 
 
+
+class SharedLocationTests(unittest.TestCase):
+    def test_personal_client_public_participation_and_private_history(self):
+        code = r"""
+import os
+import sqlite3
+from pathlib import Path
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+os.environ['GAME_DATABASE'] = str(Path('game.py').resolve())
+os.environ.pop('WEB_GAME_DATABASE', None)
+import game
+from web_runtime import create_app
+init = game.init_database
+anchor = sqlite3.connect('file:shared-location-test?mode=memory&cache=shared', uri=True)
+def memory_init():
+    game.DATABASE = 'file:shared-location-test?mode=memory&cache=shared'
+    init()
+game.init_database = memory_init
+app = create_app()
+with patch.object(game, 'exchange_wechat_code', side_effect=lambda code: 'test-' + code), TestClient(app) as client:
+    players = [client.post('/api/login', json={'code': code}).json() for code in ('alice', 'bob', 'carol')]
+    headers = [{'Authorization': 'Bearer ' + p['token'], 'X-Client-Protocol': '2', 'X-Client-Edition': 'personal'} for p in players]
+    body = {'place_name': '测试地点', 'latitude': 0, 'longitude': 0, 'spell': '今日打卡完成', 'participant_limit': 2}
+    created = client.post('/api/tasks', json=body, headers=headers[0])
+    assert created.status_code == 201, created.text
+    task = created.json()
+    path = '/api/tasks/' + str(task['id'])
+    assert task['visibility'] == 'public' and task['participant_limit'] == 2
+    edited = client.patch(path, json={**body, 'version': task['version']}, headers=headers[0])
+    assert edited.status_code == 200, edited.text
+    task = edited.json()
+    assert any(t['id'] == task['id'] for t in client.get('/api/tasks?scope=available', headers=headers[1]).json()['tasks'])
+    assert client.get('/api/tasks?scope=mine', headers=headers[1]).json()['tasks'] == []
+    detail = client.get(path, headers=headers[1]).json()['task']
+    assert detail['can_checkin'] and not detail['can_edit']
+    assert client.patch(path, json={**body, 'version': task['version']}, headers=headers[1]).status_code == 403
+    assert client.post(path + '/close', json={'version': task['version']}, headers=headers[1]).status_code == 403
+    assert client.delete(path + '?version=' + str(task['version']), headers=headers[1]).status_code == 403
+    for payload in ({'spell': '自定义口令'}, {'visibility': 'directed', 'recipient_ids': [players[1]['id']]}):
+        assert client.post('/api/tasks', json={**body, **payload}, headers=headers[0]).status_code == 422
+    def checkin(who, key):
+        with patch.object(game, 'verify_audio', return_value=('今日打卡完成', '一致')):
+            return client.post(path + '/checkins', headers=headers[who],
+                data={'latitude': 0, 'longitude': 0, 'accuracy': 5, 'version': task['version'], 'request_id': key},
+                files={'file': ('recording.mp3', b'audio', 'audio/mpeg')})
+    first = checkin(1, 'bob-first')
+    assert first.status_code == 200, first.text
+    assert len(first.json()['records']) == 1
+    assert checkin(1, 'bob-duplicate').status_code == 409
+    second = checkin(0, 'alice-first')
+    assert second.status_code == 200, second.text
+    assert len(second.json()['records']) == 1
+    assert all(r['player_id'] == players[0]['id'] for r in second.json()['records'])
+    assert checkin(2, 'carol-full').status_code == 409
+    own = client.get(path + '/records', headers=headers[1]).json()
+    assert own['visible_record_count'] == 1 and len(own['records']) == 1
+    assert own['records'][0]['player_id'] == players[1]['id']
+    replay = checkin(1, 'bob-first')
+    assert replay.status_code == 200
+    assert replay.json()['visible_record_count'] == 1
+    profile = client.get('/api/me', headers=headers[1]).json()
+    assert profile['checkin_count'] == 1 and len(profile['records']) == 1
+    # Historical personal locations retain their original access rules.
+    with game.database() as db:
+        db.execute("UPDATE tasks SET visibility = 'directed' WHERE id = ?", (task['id'],))
+        db.execute("INSERT OR REPLACE INTO task_assignments VALUES (?, ?, 'directed', 'accepted', ?, NULL)", (task['id'], players[0]['id'], game.now()))
+    assert client.get(path, headers=headers[2]).status_code == 404
+    assert client.get('/api/tasks?scope=available', headers=headers[2]).json()['tasks'] == []
+    assert client.get(path, headers=headers[0]).json()['task']['visibility'] == 'directed'
+    # Repeated personal records retain correct totals and pagination.
+    repeated = client.post('/api/tasks', json={**body, 'allow_repeat': True}, headers=headers[0]).json()
+    path = '/api/tasks/' + str(repeated['id'])
+    task = repeated
+    for n in range(22):
+        result = checkin(1, 'repeat-' + str(n))
+        assert result.status_code == 200, result.text
+    detail = client.get(path, headers=headers[1]).json()
+    assert detail['visible_record_count'] == 22 and len(detail['records']) == 20 and detail['next_cursor']
+    page = client.get(path + '/records?before=' + str(detail['next_cursor']), headers=headers[1]).json()
+    assert page['visible_record_count'] == 22 and len(page['records']) == 2 and page['next_cursor'] is None
+anchor.close()
+"""
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=Path(__file__).parent,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
 if __name__ == '__main__':
     unittest.main()

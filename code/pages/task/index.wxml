@@ -5,7 +5,8 @@
     <view class="section task-overview">
       <view class="task-heading"><view class="page-title">{{task.title}}</view><text class="badge {{task.statusClass}}">{{task.statusText}}</text><text class="badge {{task.completionClass}}">{{task.completionText}}</text></view>
       <view class="meta task-place">{{task.address || task.place_name}}</view>
-      <view class="meta published-time"><text>创建于 {{task.timeText}}</text><text>个人专用打卡点</text></view>
+      <view class="meta published-time"><text>创建者编号 {{task.creator_id}} · 创建于 {{task.timeText}}</text><text>{{task.visibility === 'public' ? '公开打卡点' : '个人打卡点'}}</text></view>
+      <view class="meta">已参与 {{task.participant_count}} / {{task.participant_limit}} 人</view>
       <view class="participation-note" wx:if="{{task.participationText}}" aria-role="status">{{task.participationText}}</view>
     </view>
     <view class="section result-section" wx:if="{{!task.canChallenge}}">
@@ -106,7 +107,7 @@
       <view><view class="meta">打卡半径</view><view class="rule-value">{{task.radius}} 米</view></view>
       <view><view class="meta">截止时间</view><view class="rule-value rule-deadline">{{task.deadline ? task.deadlineText : '不限时间'}}</view></view>
     </view>
-    <view class="section" wx:if="{{canManage}}"><view class="section-heading"><view class="title">打卡点管理</view><button wx:if="{{canEdit}}" class="button-link" size="mini" bindtap="editTask" disabled="{{phase !== 'idle' || loading || managing}}">编辑设置</button></view><view class="management"><button wx:if="{{task.status === 'open'}}" size="mini" data-action="close" bindtap="manageTask" disabled="{{managing || phase !== 'idle'}}">结束计划</button><button class="button-danger" size="mini" data-action="delete" bindtap="manageTask" disabled="{{managing || phase !== 'idle'}}">删除打卡点</button></view></view>
+    <view class="section" wx:if="{{canManage}}"><view class="section-heading"><view class="title">打卡点管理</view><button wx:if="{{canEdit}}" class="button-link" size="mini" bindtap="editTask" disabled="{{phase !== 'idle' || loading || managing}}">编辑设置</button></view><view class="management"><button wx:if="{{task.status === 'open'}}" size="mini" data-action="close" bindtap="manageTask" disabled="{{managing || phase !== 'idle'}}">结束打卡</button><button class="button-danger" size="mini" data-action="delete" bindtap="manageTask" disabled="{{managing || phase !== 'idle'}}">删除打卡点</button></view></view>
     <view class="section history-section">
       <view class="section-heading"><view class="title">本人打卡记录</view><text class="meta">{{recordCount}} 条</text></view>
       <view class="loading" wx:if="{{recordsLoading}}"><icon type="waiting" size="18" color="#55665d" />正在读取记录</view>

@@ -1,6 +1,6 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page tasks-page">
-  <view class="home-toolbar"><view class="home-toolbar-title">我的打卡点</view><button class="toolbar-button button-primary" size="mini" type="primary" bindtap="createTask">＋ 新建</button></view>
+  <view class="home-toolbar"><view class="home-toolbar-title">打卡点</view><button class="toolbar-button button-primary" size="mini" type="primary" bindtap="createTask">＋ 新建</button></view>
   <view class="query-filter-backdrop" wx:if="{{activeFilter}}" bindtap="closeFilters" />
   <view class="query-options">
     <view class="query-filter query-sort">
@@ -42,7 +42,7 @@
       <button class="button-soft" size="mini" bindtap="loadTasks" disabled="{{loading}}">重新加载</button>
     </view>
   </view>
-  <view class="empty" wx:if="{{!loading && !error && !tasks.length}}"><icon type="info" size="36" color="#55665d" /><view class="title">{{filtersActive ? '当前筛选下无打卡点' : '暂无个人打卡点'}}</view><button class="button-primary" type="primary" bindtap="createTask">新建打卡点</button></view>
+  <view class="empty" wx:if="{{!loading && !error && !tasks.length}}"><icon type="info" size="36" color="#55665d" /><view class="title">{{filtersActive ? '当前筛选下无打卡点' : '暂无打卡点'}}</view><button class="button-primary" type="primary" bindtap="createTask">新建打卡点</button></view>
   <view class="card task-card" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" hover-class="task-card-pressed" aria-role="button">
     <view class="task-card-heading"><image class="pin-icon" src="/assets/tabbar/map-selected.png" mode="aspectFit" aria-hidden="true" /><view class="title">{{item.title}}</view><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>
     <view class="meta task-place">{{item.address || item.place_name}}</view>
@@ -52,7 +52,7 @@
       <text class="badge info" wx:if="{{item.myCompleted}}">已打卡 {{item.my_checkin_count}} 次</text>
     </view>
     <view class="task-spell"><text class="meta">核验口令</text><text>{{item.spell}}</text></view>
-    <view class="card-footer meta"><view>创建于 {{item.timeText}}</view><view wx:if="{{item.status === 'open' && item.deadline}}">截止于 {{item.deadlineText}}</view><view wx:elif="{{item.status !== 'open' && item.completedTimeText}}">结束于 {{item.completedTimeText}}</view></view>
+    <view class="card-footer meta"><view>创建者编号 {{item.creator_id}} · 创建于 {{item.timeText}}</view><view wx:if="{{item.status === 'open' && item.deadline}}">截止于 {{item.deadlineText}}</view><view wx:elif="{{item.status !== 'open' && item.completedTimeText}}">结束于 {{item.completedTimeText}}</view></view>
   </view>
-  <view class="list-footer" wx:if="{{tasks.length && !loading}}">{{hasMore ? '继续上滑查看更多' : '共 ' + totalCount + ' 项个人打卡点'}}</view>
+  <view class="list-footer" wx:if="{{tasks.length && !loading}}">{{hasMore ? '继续上滑查看更多' : '共 ' + totalCount + ' 项打卡点'}}</view>
 </view>
