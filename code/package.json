@@ -1,19 +1,5 @@
 {
-  "name": "codesort",
+  "name": "voice-checkin-miniprogram",
   "version": "1.0.0",
-  "description": "",
-  "main": "app.js",
-  "directories": {
-    "test": "tests"
-  },
-  "scripts": {
-    "test": "node --test tests/*.test.js"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "dependencies": {
-    "pinyin-pro": "^3.29.5"
-  }
+  "private": true
 }

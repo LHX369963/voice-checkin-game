@@ -1,7 +1,6 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page settings-page">
   <view class="section settings-list">
-    <button class="settings-row" bindtap="openProfileEditor"><text>个人资料</text><text class="chevron" aria-hidden="true">›</text></button>
     <button class="settings-row" open-type="openSetting" bindtap="clearError" binderror="onActionError"><text>系统权限</text><text class="chevron" aria-hidden="true">›</text></button>
     <button class="settings-row" bindtap="openPrivacyContract"><text>隐私保护指引</text><text class="chevron" aria-hidden="true">›</text></button>
     <button class="settings-row" open-type="feedback" bindtap="clearError" binderror="onActionError"><text>意见反馈</text><text class="chevron" aria-hidden="true">›</text></button>
