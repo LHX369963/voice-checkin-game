@@ -1,0 +1,105 @@
+<!doctype html>
+<!-- AI-created: company=Google; model=Gemini 4 Carbon; agent=Antigravity; date=2026-11-30 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>BIT 声控打卡</title>
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/styles.css?v=2">
+</head>
+<body>
+  <div id="app" class="app-root">
+    <header class="top-nav" id="top-nav">
+      <div class="top-nav-inner">
+        <div class="top-nav-left">
+          <button type="button" id="nav-back-btn" class="nav-back-btn" hidden aria-label="返回上一页">‹</button>
+          <div id="nav-title" class="nav-title">BIT 声控打卡</div>
+        </div>
+        <nav class="desktop-tabs" id="desktop-tabs" aria-label="主导航">
+          <button type="button" class="desktop-tab" data-tab="map">
+            <img class="tab-icon" data-icon="map" src="/assets/tabbar/map.png" alt="">
+            <span>地图</span>
+          </button>
+          <button type="button" class="desktop-tab" data-tab="tasks">
+            <img class="tab-icon" data-icon="tasks" src="/assets/tabbar/tasks.png" alt="">
+            <span>任务</span>
+            <span class="tab-badge" data-badge="pending" hidden></span>
+          </button>
+          <button type="button" class="desktop-tab" data-tab="profile">
+            <img class="tab-icon" data-icon="profile" src="/assets/tabbar/profile.png" alt="">
+            <span>我的</span>
+            <span class="tab-badge" data-badge="friends" hidden></span>
+          </button>
+        </nav>
+        <div id="nav-account-slot" class="nav-account-slot"></div>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <section id="page-map" class="page map-page" hidden>
+        <div class="home-toolbar map-toolbar">
+          <div class="home-toolbar-title">任务地图</div>
+          <button type="button" class="toolbar-button button-primary" data-size="mini" id="map-publish-btn">＋ 发布</button>
+        </div>
+        <div class="map-layout">
+          <div class="map-container">
+            <div id="home-map" class="world-map"></div>
+            <div class="map-filter">
+              <button type="button" class="map-tool-button" data-size="mini" id="map-filter-btn" aria-label="地图与附近任务筛选">
+                <span class="filter-icon" aria-hidden="true"></span>
+              </button>
+              <div class="map-filter-options" id="map-filter-popup" hidden></div>
+            </div>
+            <div class="map-controls">
+              <button type="button" class="map-tool-button" data-size="mini" id="map-refresh-btn" aria-label="刷新地图任务">
+                <span class="refresh-icon" id="map-refresh-icon" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="map-tool-button" data-size="mini" id="map-locate-btn" aria-label="回到当前位置">
+                <span class="locate-target" aria-hidden="true">
+                  <span class="locate-crosshair locate-crosshair-horizontal"></span>
+                  <span class="locate-crosshair locate-crosshair-vertical"></span>
+                  <span class="locate-ring"><span class="locate-dot"></span></span>
+                </span>
+              </button>
+            </div>
+          </div>
+          <div class="map-sheet" id="map-sheet"></div>
+        </div>
+      </section>
+
+      <section id="page-stage" hidden></section>
+    </main>
+
+    <nav class="tabbar" id="mobile-tabbar" aria-label="底部标签栏">
+      <button type="button" class="tabbar-item" data-tab="map">
+        <span class="tabbar-icon-wrap">
+          <img class="tab-icon" data-icon="map" src="/assets/tabbar/map.png" alt="">
+        </span>
+        <span class="tabbar-text">地图</span>
+      </button>
+      <button type="button" class="tabbar-item" data-tab="tasks">
+        <span class="tabbar-icon-wrap">
+          <img class="tab-icon" data-icon="tasks" src="/assets/tabbar/tasks.png" alt="">
+          <span class="tab-badge" data-badge="pending" hidden></span>
+        </span>
+        <span class="tabbar-text">任务</span>
+      </button>
+      <button type="button" class="tabbar-item" data-tab="profile">
+        <span class="tabbar-icon-wrap">
+          <img class="tab-icon" data-icon="profile" src="/assets/tabbar/profile.png" alt="">
+          <span class="tab-badge" data-badge="friends" hidden></span>
+        </span>
+        <span class="tabbar-text">我的</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="modal-backdrop" class="modal-backdrop" hidden></div>
+  <div id="toast-box" class="wx-toast" hidden></div>
+
+  <script src="/vendor/leaflet/leaflet.min.js"></script>
+  <script src="/app.js?v=2"></script>
+</body>
+</html>

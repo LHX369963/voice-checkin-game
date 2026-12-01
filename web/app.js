@@ -1,0 +1,2834 @@
+// AI-created: company=Google; model=Gemini 4 Carbon; agent=Antigravity; date=2026-11-30
+(() => {
+  'use strict'
+
+  const STORAGE_PLAYER = 'voice_checkin_web_player_v2'
+  const BIT_CENTER = { latitude: 39.9593, longitude: 116.3168 }
+  const EARTH_RADIUS = 6371008.8
+  const PAGE_SIZE = 20
+  const WAVE_BARS = [4, 8, 13, 9, 20, 33, 17, 10, 6, 11, 16, 14, 7, 12, 23, 34, 19, 15, 3, 5]
+
+  const TASK_SORTS = [
+    { value: 'default', label: '默认排序', shortLabel: '默认排序' },
+    { value: 'distance_asc', label: '距离 近→远', shortLabel: '由近到远', field: 'distance', direction: 1 },
+    { value: 'distance_desc', label: '距离 远→近', shortLabel: '由远到近', field: 'distance', direction: -1 },
+    { value: 'created', label: '发布时间 新→旧', shortLabel: '最新发布', field: 'created_at', type: 'time', direction: -1 },
+    { value: 'created_asc', label: '发布时间 旧→新', shortLabel: '最早发布', field: 'created_at', type: 'time', direction: 1 },
+    { value: 'ended', label: '结束时间 晚→早', shortLabel: '最近结束', field: 'closed_at', type: 'time', direction: -1 },
+    { value: 'ended_asc', label: '结束时间 早→晚', shortLabel: '最早结束', field: 'closed_at', type: 'time', direction: 1 },
+    { value: 'deadline_asc', label: '截止时间 早→晚', shortLabel: '最早截止', field: 'deadline', type: 'time', direction: 1 },
+    { value: 'deadline_desc', label: '截止时间 晚→早', shortLabel: '最晚截止', field: 'deadline', type: 'time', direction: -1 },
+    { value: 'participants_asc', label: '打卡人数 少→多', shortLabel: '人数最少', field: 'success_count', direction: 1 },
+    { value: 'participants_desc', label: '打卡人数 多→少', shortLabel: '人数最多', field: 'success_count', direction: -1 },
+    { value: 'checkins_asc', label: '本人成功次数 少→多', shortLabel: '次数最少', field: 'my_checkin_count', direction: 1 },
+    { value: 'checkins_desc', label: '本人成功次数 多→少', shortLabel: '次数最多', field: 'my_checkin_count', direction: -1 }
+  ]
+
+  function createTaskFilters() {
+    return [
+      {
+        value: 'participation',
+        label: '参与状态',
+        options: [
+          { value: 'open', label: '进行中', className: 'active', checked: true },
+          { value: 'ended', label: '已结束', className: '', checked: false }
+        ]
+      },
+      {
+        value: 'completion',
+        label: '完成情况',
+        options: [
+          { value: 'checked', label: '已打卡', className: 'info', checked: true },
+          { value: 'unchecked', label: '未打卡', className: 'unchecked', checked: true }
+        ]
+      }
+    ]
+  }
+
+  const state = {
+    player: loadStoredPlayer(),
+    position: null,
+    locating: false,
+    locationError: '',
+    pendingCount: 0,
+    incomingFriendsCount: 0,
+    map: {
+      rawTasks: [],
+      loading: false,
+      error: '',
+      selectedId: null,
+      nearbyExpanded: false,
+      filtersOpen: false,
+      filters: createTaskFilters()
+    },
+    tasks: {
+      mode: 'public',
+      keyword: '',
+      sortIndex: 0,
+      activeDropdown: '',
+      filters: createTaskFilters(),
+      visibleCount: PAGE_SIZE,
+      rawTasks: []
+    },
+    rankingsMetric: 'completed_tasks',
+    cleanup: null
+  }
+
+  let homeMap = null
+  let homeMarkers = null
+  let homeUserDot = null
+  let homeCentered = false
+  let toastTimer = null
+
+  function esc(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+  }
+
+  function showToast(text, ms = 2000) {
+    const el = document.getElementById('toast-box')
+    el.textContent = text
+    el.hidden = false
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => { el.hidden = true }, ms)
+  }
+
+  function loadStoredPlayer() {
+    try {
+      const raw = localStorage.getItem(STORAGE_PLAYER)
+      if (!raw) return null
+      const p = JSON.parse(raw)
+      if (p && Number.isSafeInteger(p.id) && p.id > 0 && typeof p.token === 'string' && p.token) return p
+    } catch (_) {}
+    return null
+  }
+
+  function saveStoredPlayer(player) {
+    state.player = player
+    if (player) localStorage.setItem(STORAGE_PLAYER, JSON.stringify(player))
+    else localStorage.removeItem(STORAGE_PLAYER)
+    renderTopAccountSlot()
+  }
+
+  function avatarHtml(url, cls = 'publisher-avatar') {
+    if (url) return `<img class="${cls}" src="${esc(url)}" alt="头像" loading="lazy">`
+    return `<span class="${cls} publisher-placeholder">BIT</span>`
+  }
+
+  // WGS-84 转换 GCJ-02，与高德瓦片及小程序坐标保持一致
+  function outOfChina(lat, lon) {
+    return lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271
+  }
+  function transformLat(x, y) {
+    let r = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x))
+    r += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0
+    r += (20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin(y / 3.0 * Math.PI)) * 2.0 / 3.0
+    r += (160.0 * Math.sin(y / 12.0 * Math.PI) + 320 * Math.sin(y * Math.PI / 30.0)) * 2.0 / 3.0
+    return r
+  }
+  function transformLon(x, y) {
+    let r = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x))
+    r += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0
+    r += (20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin(x / 3.0 * Math.PI)) * 2.0 / 3.0
+    r += (150.0 * Math.sin(x / 12.0 * Math.PI) + 300.0 * Math.sin(x / 30.0 * Math.PI)) * 2.0 / 3.0
+    return r
+  }
+  function wgs84ToGcj02(lat, lon) {
+    if (outOfChina(lat, lon)) return { latitude: lat, longitude: lon }
+    const a = 6378245.0
+    const ee = 0.00669342162296594323
+    let dLat = transformLat(lon - 105.0, lat - 35.0)
+    let dLon = transformLon(lon - 105.0, lat - 35.0)
+    const radLat = lat / 180.0 * Math.PI
+    let magic = Math.sin(radLat)
+    magic = 1 - ee * magic * magic
+    const sqrtMagic = Math.sqrt(magic)
+    dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * Math.PI)
+    dLon = (dLon * 180.0) / (a / sqrtMagic * Math.cos(radLat) * Math.PI)
+    return { latitude: lat + dLat, longitude: lon + dLon }
+  }
+
+  function isCoordinate(p) {
+    return !!p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)
+      && Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180
+  }
+
+  function distanceMeters(from, to) {
+    const rad = d => d * Math.PI / 180
+    const dLat = rad(to.latitude - from.latitude)
+    const dLon = rad(to.longitude - from.longitude)
+    const hav = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.latitude)) * Math.cos(rad(to.latitude)) * Math.sin(dLon / 2) ** 2
+    return 2 * EARTH_RADIUS * Math.asin(Math.sqrt(Math.min(1, Math.max(0, hav))))
+  }
+
+  function formatDistance(m) {
+    if (!Number.isFinite(m)) return ''
+    return m < 1000 ? Math.round(m) + ' 米' : (m / 1000).toFixed(2) + ' 公里'
+  }
+
+  function assessLocation(position, target) {
+    if (!isCoordinate(position)) return { status: 'unknown', withinRadius: false }
+    const distance = distanceMeters(position, target)
+    const accuracy = Number.isFinite(position.accuracy) && position.accuracy > 0 ? position.accuracy : null
+    const radius = target.radius === undefined ? 10 : target.radius
+    const allowedDistance = accuracy === null ? null : radius + accuracy
+    const withinRadius = allowedDistance !== null && distance <= allowedDistance
+    return {
+      distance,
+      accuracy,
+      allowedDistance,
+      withinRadius,
+      status: accuracy === null ? 'uncertain' : (withinRadius ? 'inside' : 'outside')
+    }
+  }
+
+  function locateDevice(timeout = 10000) {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        const msg = '当前浏览器未支持定位功能'
+        state.locationError = msg
+        reject(new Error(msg))
+        return
+      }
+      state.locating = true
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          state.locating = false
+          state.locationError = ''
+          const gcj = wgs84ToGcj02(pos.coords.latitude, pos.coords.longitude)
+          const accuracy = Number.isFinite(pos.coords.accuracy) && pos.coords.accuracy > 0 ? pos.coords.accuracy : 25
+          state.position = { latitude: gcj.latitude, longitude: gcj.longitude, accuracy }
+          syncHomeUserDot()
+          resolve(state.position)
+        },
+        err => {
+          state.locating = false
+          const msg = err.code === 1
+            ? '位置权限已关闭，请在浏览器地址栏开启位置访问权限'
+            : '暂时无法获取当前位置，请检查设备定位服务后再试'
+          state.locationError = msg
+          reject(new Error(msg))
+        },
+        { enableHighAccuracy: true, timeout, maximumAge: 15000 }
+      )
+    })
+  }
+
+  function formatTime(value) {
+    if (!value) return ''
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return ''
+    return (date.getMonth() + 1) + '月' + date.getDate() + '日 '
+      + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
+  }
+
+  function recordingLimitSeconds(spell) {
+    const length = Array.from(String(spell || '').trim()).length
+    return Math.min(20, Math.max(5, length))
+  }
+
+  function formatClock(seconds) {
+    return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
+  }
+
+  function taskView(task) {
+    let status = ({ active: 'open', closed: 'completed' })[task.status] || task.status
+    if (status === 'open' && task.deadline && Date.parse(task.deadline) <= Date.now()) status = 'expired'
+    const closedAt = task.closed_at || (status === 'expired' ? task.deadline : null)
+    const count = task.participant_count === undefined ? task.success_count : task.participant_count
+    const limit = task.participant_limit === undefined ? task.max_success_count : task.participant_limit
+    const myCount = task.my_checkin_count === undefined ? (task.my_checkin_at ? 1 : 0) : task.my_checkin_count
+    const canChallenge = status === 'open' && (typeof task.can_checkin === 'boolean'
+      ? task.can_checkin
+      : (task.visibility !== 'directed' || task.assignment_state === 'accepted')
+        && (myCount > 0 ? !!task.allow_repeat : count < limit))
+    let participationText = ''
+    if (status === 'open') {
+      if (task.visibility === 'directed' && task.assignment_state !== 'accepted') {
+        participationText = ({ pending: '等待你接受任务', rejected: '你已拒绝这项任务', cancelled: '邀请已取消' })[task.assignment_state] || '好友定向任务'
+      } else if (myCount > 0) participationText = canChallenge ? '你可以再次打卡' : '你已完成这项任务'
+      else if (count >= limit) participationText = '首次打卡名额已满'
+      else participationText = canChallenge ? '到达地点后可以打卡' : '当前无法打卡，请刷新任务'
+    }
+    const created = new Date(task.created_at)
+    const defaultTitle = '打卡任务' + created.getFullYear() + [
+      created.getMonth() + 1, created.getDate(), created.getHours(), created.getMinutes(), created.getSeconds()
+    ].map(v => String(v).padStart(2, '0')).join('')
+    const isTaskOngoing = canChallenge || (status === 'open' && task.visibility === 'directed'
+      && (task.assignment_state === 'pending' || task.assignment_state == null))
+    const distance = isCoordinate(state.position) ? distanceMeters(state.position, task) : null
+    return {
+      ...task,
+      title: task.title || defaultTitle,
+      status,
+      closed_at: closedAt,
+      success_count: count,
+      max_success_count: limit,
+      my_checkin_count: myCount,
+      is_full: count >= limit,
+      distance,
+      distanceText: distance === null ? '' : formatDistance(distance),
+      timeText: formatTime(task.created_at),
+      completedTimeText: closedAt ? formatTime(closedAt) : '',
+      creatorAvatarSrc: task.creator_avatar_url || '',
+      participationStatus: isTaskOngoing ? 'open' : 'ended',
+      statusText: isTaskOngoing ? '进行中' : '已结束',
+      statusClass: isTaskOngoing ? 'active' : '',
+      completionText: myCount > 0 ? '已打卡' : '未打卡',
+      completionClass: myCount > 0 ? 'info' : 'unchecked',
+      assignmentText: task.visibility === 'directed'
+        ? ({ pending: '待接受', rejected: '已拒绝', cancelled: '已取消' })[task.assignment_state] || ''
+        : '',
+      progressText: count + ' / ' + limit + ' 人已打卡',
+      deadlineText: task.deadline ? formatTime(task.deadline) : '不限时间',
+      myCompleted: myCount > 0,
+      myCompletedAt: task.my_checkin_at ? formatTime(task.my_checkin_at) : '',
+      participationText,
+      canChallenge
+    }
+  }
+
+  function recordView(record) {
+    const created = new Date(record.created_at)
+    const fallbackTitle = record.place_name || ('打卡记录' + created.getFullYear())
+    return {
+      ...record,
+      title: record.title || fallbackTitle,
+      ordinal: record.ordinal || 1,
+      timeText: formatTime(record.created_at),
+      avatarSrc: record.avatar_url || ''
+    }
+  }
+
+  function sortTasksByDistance(rawTasks) {
+    const list = rawTasks.map(taskView)
+    if (isCoordinate(state.position)) {
+      list.sort((a, b) => a.distance - b.distance || Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id)
+    }
+    return list
+  }
+
+  function matchesTaskFilters(task, filters) {
+    const values = [task.participationStatus, task.myCompleted ? 'checked' : 'unchecked']
+    return filters.every(group => group.options.some(opt => opt.checked && values.includes(opt.value)))
+  }
+
+  function hasTaskFilters(filters) {
+    return filters.some(group => group.options.some(opt => !opt.checked))
+  }
+
+  function queryTasks(rawTasks, { mode = 'public', keyword = '', filters = createTaskFilters(), sort = 'default' } = {}) {
+    const search = keyword.trim().toLowerCase()
+    const playerId = state.player && state.player.id
+    const result = sortTasksByDistance(rawTasks).filter(task =>
+      (mode !== 'mine' || task.creator_id === playerId)
+      && (mode !== 'public' || !task.visibility || task.visibility === 'public')
+      && matchesTaskFilters(task, filters)
+      && (!search || [task.title, task.place_name, task.address, task.spell, task.creator_name]
+        .some(v => typeof v === 'string' && v.toLowerCase().includes(search)))
+    )
+    const option = TASK_SORTS.find(item => item.value === sort) || TASK_SORTS[0]
+    return result.sort((a, b) => {
+      if (option.field) {
+        const av = option.type === 'time' ? Date.parse(a[option.field]) : a[option.field]
+        const bv = option.type === 'time' ? Date.parse(b[option.field]) : b[option.field]
+        const aOk = Number.isFinite(av)
+        const bOk = Number.isFinite(bv)
+        if (!aOk && !bOk) return b.id - a.id
+        if (!aOk) return 1
+        if (!bOk) return -1
+        return option.direction * (av - bv) || b.id - a.id
+      }
+      const aClosed = a.participationStatus === 'ended'
+      const bClosed = b.participationStatus === 'ended'
+      if (aClosed !== bClosed) return aClosed ? 1 : -1
+      return aClosed
+        ? Date.parse(b.closed_at || b.my_checkin_at || b.created_at) - Date.parse(a.closed_at || a.my_checkin_at || a.created_at) || b.id - a.id
+        : 0
+    })
+  }
+
+  async function apiRequest(path, { method = 'GET', data, formData, auth = 'optional' } = {}) {
+    if (auth === 'required' && !state.player) {
+      const logged = await openLoginModal()
+      if (!logged) throw new Error('登录未完成，请登录后继续')
+    }
+    const headers = { 'X-Client-Protocol': '2' }
+    const sentToken = state.player ? state.player.token : null
+    if (sentToken && path !== '/web/login' && path !== '/login') {
+      headers.Authorization = 'Bearer ' + sentToken
+    }
+    let body
+    if (formData) body = formData
+    else if (data !== undefined) {
+      headers['Content-Type'] = 'application/json'
+      body = JSON.stringify(data)
+    }
+    let res
+    try {
+      res = await fetch('/api' + path, { method, headers, body })
+    } catch (_) {
+      throw new Error('连接失败，请检查网络后重试。')
+    }
+    let payload
+    try {
+      payload = await res.json()
+    } catch (_) {
+      throw new Error(`服务返回无效内容（HTTP ${res.status}）`)
+    }
+    if (res.status === 401 && path !== '/web/login') {
+      if (state.player && state.player.token === sentToken) saveStoredPlayer(null)
+      if (auth === 'required') {
+        const ok = await openLoginModal('登录状态已失效，请重新登录')
+        if (ok) return apiRequest(path, { method, data, formData, auth: 'optional' })
+      }
+    }
+    if (!res.ok) {
+      const detail = payload && payload.detail
+      const msg = typeof detail === 'string'
+        ? detail
+        : Array.isArray(detail)
+          ? detail.map(d => (d && typeof d.msg === 'string' ? d.msg : '')).filter(Boolean).join('；')
+          : `请求失败（HTTP ${res.status}）`
+      const err = new Error(msg)
+      err.statusCode = res.status
+      err.code = payload && payload.code
+      throw err
+    }
+    return payload
+  }
+
+  function closeModal() {
+    const backdrop = document.getElementById('modal-backdrop')
+    backdrop.hidden = true
+    backdrop.innerHTML = ''
+  }
+
+  function showModalDialog({ title, content, showCancel = true, confirmText = '确定', danger = false }) {
+    return new Promise(resolve => {
+      const backdrop = document.getElementById('modal-backdrop')
+      backdrop.innerHTML = `
+        <div class="modal-dialog page" style="min-height:0;margin:0">
+          <div class="title" style="margin-bottom:8px">${esc(title)}</div>
+          <div class="meta" style="color:var(--ink);font-size:14px;white-space:pre-line;margin-bottom:16px">${esc(content)}</div>
+          <div class="row" style="justify-content:flex-end">
+            ${showCancel ? '<button type="button" data-size="mini" id="m-cancel">取消</button>' : ''}
+            <button type="button" data-size="mini" class="${danger ? 'button-danger' : 'button-primary'}" id="m-ok">${esc(confirmText)}</button>
+          </div>
+        </div>
+      `
+      backdrop.hidden = false
+      const done = v => { closeModal(); resolve(v) }
+      const cBtn = backdrop.querySelector('#m-cancel')
+      if (cBtn) cBtn.onclick = () => done(false)
+      backdrop.querySelector('#m-ok').onclick = () => done(true)
+      backdrop.onclick = e => { if (e.target === backdrop && showCancel) done(false) }
+    })
+  }
+
+  function openLoginModal(hint = '') {
+    return new Promise(resolve => {
+      const backdrop = document.getElementById('modal-backdrop')
+      backdrop.innerHTML = `
+        <div class="modal-dialog page" style="min-height:0;margin:0">
+          <div class="section-heading">
+            <div class="title">玩家账号登录</div>
+            <button type="button" class="button-link" data-size="mini" id="login-close">关闭</button>
+          </div>
+          <div class="meta" style="margin-bottom:12px">
+            ${esc(hint || '输入用户名和口令登录；首次输入新用户名将自动创建账号，手机、平板、电脑输入同一账号即可同步。')}
+          </div>
+          <div id="login-error" class="error" hidden>
+            <div class="error-title">登录未完成</div>
+            <div class="error-detail" id="login-error-text"></div>
+          </div>
+          <form id="login-form">
+            <div class="field" style="margin-top:8px">
+              <div class="meta" style="margin-bottom:4px">用户名</div>
+              <input id="login-user" class="input" maxlength="32" autocomplete="username" placeholder="2-32 位中文、字母、数字或下划线" required>
+            </div>
+            <div class="field">
+              <div class="meta" style="margin-bottom:4px">口令</div>
+              <input id="login-pass" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" placeholder="4-64 位登录口令" required>
+            </div>
+            <button type="submit" id="login-submit" class="button-primary" style="width:100%">登录 / 进入游戏</button>
+          </form>
+        </div>
+      `
+      backdrop.hidden = false
+      const done = v => { closeModal(); resolve(v) }
+      backdrop.querySelector('#login-close').onclick = () => done(false)
+      backdrop.onclick = e => { if (e.target === backdrop) done(false) }
+      backdrop.querySelector('#login-user').focus()
+      backdrop.querySelector('#login-form').onsubmit = async e => {
+        e.preventDefault()
+        const errBox = backdrop.querySelector('#login-error')
+        const errText = backdrop.querySelector('#login-error-text')
+        const btn = backdrop.querySelector('#login-submit')
+        const username = backdrop.querySelector('#login-user').value.trim()
+        const password = backdrop.querySelector('#login-pass').value
+        errBox.hidden = true
+        btn.disabled = true
+        btn.textContent = '正在登录...'
+        try {
+          const p = await apiRequest('/web/login', { method: 'POST', data: { username, password } })
+          saveStoredPlayer(p)
+          showToast(p.created ? '已创建账号并登录' : '登录成功')
+          refreshCounts()
+          done(true)
+        } catch (err) {
+          errText.textContent = err.message
+          errBox.hidden = false
+          btn.disabled = false
+          btn.textContent = '登录 / 进入游戏'
+        }
+      }
+    })
+  }
+
+  function renderTopAccountSlot() {
+    const slot = document.getElementById('nav-account-slot')
+    if (!slot) return
+    if (!state.player) {
+      slot.innerHTML = `<button type="button" class="nav-user-chip" id="top-login-chip" style="color:var(--brand);font-weight:600">登录</button>`
+      slot.querySelector('#top-login-chip').onclick = async () => { if (await openLoginModal()) route() }
+      return
+    }
+    slot.innerHTML = `
+      <button type="button" class="nav-user-chip" id="top-user-chip" title="查看个人主页">
+        ${avatarHtml(state.player.avatar_url || '', 'publisher-avatar nav-avatar')}
+        <span style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(state.player.nickname)}</span>
+      </button>
+    `
+    slot.querySelector('#top-user-chip').onclick = () => navigate('#/profile')
+  }
+
+  function updateHeaderAndTabs({ title = 'BIT 声控打卡', activeTab = '', showBack = false } = {}) {
+    document.getElementById('nav-title').textContent = title
+    const backBtn = document.getElementById('nav-back-btn')
+    backBtn.hidden = !showBack
+
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      const tab = btn.dataset.tab
+      const selected = tab === activeTab
+      btn.classList.toggle('selected', selected)
+      const img = btn.querySelector('img[data-icon]')
+      if (img) {
+        img.src = `/assets/tabbar/${tab}${selected ? '-selected' : ''}.png`
+      }
+    })
+  }
+
+  function updateTabBadges() {
+    document.querySelectorAll('[data-badge="pending"]').forEach(el => {
+      if (state.pendingCount > 0) {
+        el.textContent = String(state.pendingCount)
+        el.hidden = false
+      } else el.hidden = true
+    })
+    document.querySelectorAll('[data-badge="friends"]').forEach(el => {
+      if (state.incomingFriendsCount > 0) {
+        el.textContent = String(state.incomingFriendsCount)
+        el.hidden = false
+      } else el.hidden = true
+    })
+  }
+
+  async function refreshCounts() {
+    if (!state.player) {
+      state.pendingCount = 0
+      state.incomingFriendsCount = 0
+      updateTabBadges()
+      return
+    }
+    try {
+      const [tasksRes, friendsRes, meRes] = await Promise.all([
+        apiRequest('/tasks?scope=received'),
+        apiRequest('/friends'),
+        apiRequest('/me')
+      ])
+      state.pendingCount = tasksRes.pending_count || 0
+      state.incomingFriendsCount = Array.isArray(friendsRes.incoming) ? friendsRes.incoming.length : 0
+      if (meRes && state.player) {
+        saveStoredPlayer({ ...state.player, nickname: meRes.nickname, avatar_url: meRes.avatar_url || '' })
+      }
+      updateTabBadges()
+    } catch (_) {}
+  }
+
+  function createTileLayer() {
+    return window.L.tileLayer(
+      '/maptile?s={s}&x={x}&y={y}&z={z}',
+      { subdomains: ['1', '2', '3', '4'], maxZoom: 18, minZoom: 3, attribution: '&copy; 高德地图' }
+    )
+  }
+
+  function ensureHomeMap() {
+    if (homeMap || !window.L) return homeMap
+    const host = document.getElementById('home-map')
+    homeMap = window.L.map(host, { zoomControl: false, tap: false }).setView([BIT_CENTER.latitude, BIT_CENTER.longitude], 16)
+    window.L.control.zoom({ position: 'bottomleft' }).addTo(homeMap)
+    createTileLayer().addTo(homeMap)
+    homeMarkers = window.L.layerGroup().addTo(homeMap)
+    if (typeof window.ResizeObserver === 'function') {
+      new window.ResizeObserver(() => {
+        if (homeMap && !document.getElementById('page-map').hidden) homeMap.invalidateSize()
+      }).observe(host)
+    }
+    return homeMap
+  }
+
+  function syncHomeUserDot() {
+    if (!homeMap || !isCoordinate(state.position) || !window.L) return
+    const latlng = [state.position.latitude, state.position.longitude]
+    if (!homeUserDot) {
+      const icon = window.L.divIcon({ className: '', html: '<div class="wx-user-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] })
+      homeUserDot = window.L.marker(latlng, { icon, zIndexOffset: 1000 }).addTo(homeMap)
+    } else {
+      homeUserDot.setLatLng(latlng)
+    }
+  }
+
+  // ==================== 1. 地图首页（1:1 复刻 pages/index） ====================
+  function renderMapPage() {
+    const ms = state.map
+    const allTasks = sortTasksByDistance(ms.rawTasks)
+    const tasks = allTasks.filter(t => matchesTaskFilters(t, ms.filters))
+    const nearest = tasks.find(t => t.canChallenge) || null
+    const selected = tasks.find(t => t.id === ms.selectedId) || nearest || tasks[0] || null
+    const isWide = window.innerWidth >= 768
+
+    const filterPopup = document.getElementById('map-filter-popup')
+    filterPopup.hidden = !ms.filtersOpen
+    if (ms.filtersOpen) {
+      filterPopup.innerHTML = `
+        <div class="task-filters">
+          ${ms.filters.map(group => `
+            <div class="task-filter-group">
+              <span class="meta">${esc(group.label)}</span>
+              <div class="task-filter-options" data-fgroup="${group.value}">
+                ${group.options.map(item => `
+                  <label class="task-filter-option">
+                    <input type="checkbox" value="${item.value}" ${item.checked ? 'checked' : ''}>
+                    <span class="badge ${item.className}">${esc(item.label)}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `
+      filterPopup.querySelectorAll('[data-fgroup]').forEach(box => {
+        box.querySelectorAll('input[type="checkbox"]').forEach(chk => {
+          chk.onchange = () => {
+            const gName = box.dataset.fgroup
+            const vals = Array.from(box.querySelectorAll('input:checked')).map(c => c.value)
+            ms.filters.forEach(g => {
+              if (g.value === gName) g.options.forEach(o => { o.checked = vals.includes(o.value) })
+            })
+            renderMapPage()
+          }
+        })
+      })
+    }
+
+    const displayList = (ms.nearbyExpanded || isWide) ? tasks : (selected ? [selected] : [])
+    const sheet = document.getElementById('map-sheet')
+    sheet.innerHTML = `
+      ${state.locationError ? `
+        <div class="error" role="alert">
+          <div class="error-title">未能获取当前位置</div>
+          <div class="error-detail">${esc(state.locationError)}</div>
+          <div class="error-actions">
+            <button type="button" class="button-soft" data-size="mini" id="sheet-relocate">重新定位</button>
+          </div>
+        </div>
+      ` : ''}
+      ${ms.error ? `
+        <div class="error" role="alert">
+          <div class="error-title">未能加载任务</div>
+          <div class="error-detail">${esc(ms.error)}</div>
+          <div class="error-actions">
+            <button type="button" class="button-soft" data-size="mini" id="sheet-reload">重新加载任务</button>
+          </div>
+        </div>
+      ` : ''}
+      ${tasks.length ? `
+        <button type="button" class="sheet-toggle" id="sheet-toggle-btn" aria-expanded="${ms.nearbyExpanded}">
+          <span class="sheet-handle" aria-hidden="true"></span>
+          <span class="sheet-heading">
+            <span>附近任务</span>
+            <span class="meta">${isWide ? `共 ${tasks.length} 项` : (ms.nearbyExpanded ? '收起' : `展开 ${tasks.length} 项`)}</span>
+            ${isWide ? '' : `<span class="sheet-chevron ${ms.nearbyExpanded ? 'sheet-chevron-up' : ''}" aria-hidden="true"></span>`}
+          </span>
+        </button>
+      ` : ''}
+      ${displayList.length ? `
+        <div class="nearby-list">
+          ${displayList.map(item => `
+            <button type="button" class="card nearby-card ${(ms.nearbyExpanded || isWide) && selected && item.id === selected.id ? 'nearby-selected' : ''}" data-open-id="${item.id}">
+              <div class="nearby-content">
+                <div class="title nearby-title">${esc(item.title)}</div>
+                <div class="meta nearby-place">${esc(item.place_name)}</div>
+                ${item.participationText && (!item.canChallenge || item.myCompleted) ? `<div class="meta participation-note">${esc(item.participationText)}</div>` : ''}
+                <div class="publisher">
+                  ${avatarHtml(item.creatorAvatarSrc)}
+                  <div class="publisher-name meta">${esc(item.creator_name)} 发布</div>
+                </div>
+              </div>
+              <div class="nearby-aside">
+                <span class="badge ${item.statusClass}">${esc(item.statusText)}</span>
+                <span class="badge ${item.completionClass}">${esc(item.completionText)}</span>
+                ${item.distanceText ? `<span class="distance">${esc(item.distanceText)}</span>` : ''}
+              </div>
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
+      ${ms.loading ? '<div class="loading">正在加载任务</div>' : ''}
+      ${!ms.loading && !ms.error && !state.locationError && !tasks.length ? `
+        <div class="empty">
+          <div class="title">${allTasks.length ? '当前筛选下没有附近任务' : '暂无附近任务'}</div>
+          <button type="button" class="button-primary" id="empty-create-btn">发布任务</button>
+        </div>
+      ` : ''}
+    `
+
+    const reloc = sheet.querySelector('#sheet-relocate')
+    if (reloc) reloc.onclick = () => triggerMapLocate()
+    const reload = sheet.querySelector('#sheet-reload')
+    if (reload) reload.onclick = () => loadMapData()
+    const toggleBtn = sheet.querySelector('#sheet-toggle-btn')
+    if (toggleBtn && !isWide) {
+      toggleBtn.onclick = () => {
+        ms.nearbyExpanded = !ms.nearbyExpanded
+        renderMapPage()
+      }
+    }
+    const emptyCreate = sheet.querySelector('#empty-create-btn')
+    if (emptyCreate) emptyCreate.onclick = () => navigate('#/create')
+    sheet.querySelectorAll('[data-open-id]').forEach(btn => {
+      btn.onclick = () => navigate('#/task/' + btn.dataset.openId)
+    })
+
+    if (homeMap && homeMarkers && window.L) {
+      homeMarkers.clearLayers()
+      tasks.forEach(task => {
+        const isSel = selected && task.id === selected.id
+        const cls = ['wx-map-pin', task.participationStatus === 'ended' ? 'ended' : '', isSel ? 'selected' : ''].filter(Boolean).join(' ')
+        const sz = isSel ? 34 : 28
+        const icon = window.L.divIcon({ className: '', html: `<div class="${cls}"></div>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz] })
+        const marker = window.L.marker([task.latitude, task.longitude], { icon, zIndexOffset: isSel ? 500 : 100 })
+        marker.bindTooltip(`${esc(task.title)} · ${esc(task.statusText)} · ${esc(task.completionText)}`, {
+          permanent: isSel,
+          direction: 'top',
+          offset: [0, -sz + 2]
+        })
+        marker.on('click', () => {
+          if (ms.selectedId === task.id) navigate('#/task/' + task.id)
+          else {
+            ms.selectedId = task.id
+            renderMapPage()
+          }
+        })
+        marker.addTo(homeMarkers)
+      })
+      if (!homeCentered && selected) {
+        homeCentered = true
+        homeMap.setView([selected.latitude, selected.longitude], 16)
+      }
+    }
+  }
+
+  async function loadMapData() {
+    state.map.loading = true
+    state.map.error = ''
+    renderMapPage()
+    try {
+      const { tasks, pending_count } = await apiRequest('/tasks' + (state.player ? '?scope=available' : ''))
+      state.map.rawTasks = tasks || []
+      if (typeof pending_count === 'number') {
+        state.pendingCount = pending_count
+        updateTabBadges()
+      }
+    } catch (err) {
+      state.map.error = err.message
+    } finally {
+      state.map.loading = false
+      renderMapPage()
+    }
+  }
+
+  async function triggerMapLocate() {
+    try {
+      const pos = await locateDevice()
+      state.map.selectedId = null
+      if (homeMap) homeMap.setView([pos.latitude, pos.longitude], 16)
+      renderMapPage()
+    } catch (_) {
+      renderMapPage()
+    }
+  }
+
+  // ==================== 2. 任务总览（1:1 复刻 pages/tasks） ====================
+  async function renderTasksPage(stage) {
+    const ts = state.tasks
+    let loading = false
+    let error = ''
+
+    const draw = () => {
+      const filtered = queryTasks(ts.rawTasks, {
+        mode: ts.mode,
+        keyword: ts.keyword,
+        filters: ts.filters,
+        sort: TASK_SORTS[ts.sortIndex].value
+      })
+      const visible = filtered.slice(0, ts.visibleCount)
+      const hasMore = filtered.length > ts.visibleCount
+      const filtersActive = hasTaskFilters(ts.filters)
+      const hasLocation = isCoordinate(state.position)
+
+      stage.innerHTML = `
+        <div class="page tasks-page">
+          <div class="home-toolbar">
+            <div class="home-toolbar-title">任务总览</div>
+            <button type="button" class="toolbar-button button-primary" data-size="mini" id="t-create">＋ 发布</button>
+          </div>
+          <div class="tabs task-tabs">
+            <button type="button" class="tab ${ts.mode === 'public' ? 'selected' : ''}" data-size="mini" data-mode="public">公开任务</button>
+            <button type="button" class="tab ${ts.mode === 'mine' ? 'selected' : ''}" data-size="mini" data-mode="mine">我发布的</button>
+            <button type="button" class="tab ${ts.mode === 'received' ? 'selected' : ''}" data-size="mini" data-mode="received">
+              收到任务${state.pendingCount ? `<span class="pending-count">${state.pendingCount}</span>` : ''}
+            </button>
+          </div>
+
+          <div class="search-field task-search">
+            <span class="meta" aria-hidden="true">搜索</span>
+            <input id="t-search" value="${esc(ts.keyword)}" maxlength="100" placeholder="搜索标题、地点、咒语或发布者" aria-label="搜索任务">
+            ${ts.keyword ? '<button type="button" data-size="mini" class="clear-search button-link" id="t-clear">×</button>' : ''}
+          </div>
+
+          ${ts.activeDropdown ? '<div class="query-filter-backdrop" id="t-backdrop"></div>' : ''}
+          <div class="query-options">
+            <div class="query-filter query-sort">
+              <button type="button" class="query-filter-button" data-size="mini" data-dd="sort">
+                <span>${esc(TASK_SORTS[ts.sortIndex].shortLabel)}</span>
+                <span class="query-chevron"></span>
+              </button>
+              ${ts.activeDropdown === 'sort' ? `
+                <div class="query-filter-menu query-sort-menu">
+                  <div class="sort-menu-grid">
+                    ${TASK_SORTS.map((item, idx) => `
+                      <button type="button" class="sort-menu-option ${idx === 0 ? 'sort-menu-default' : ''} ${ts.sortIndex === idx ? 'sort-menu-selected' : ''}" data-size="mini" data-sort-idx="${idx}">${esc(item.label)}</button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+
+            ${ts.filters.map(group => `
+              <div class="query-filter">
+                <button type="button" class="query-filter-button" data-size="mini" data-dd="${group.value}">
+                  <span>${esc(group.label)}</span>
+                  <span class="query-chevron"></span>
+                </button>
+                ${ts.activeDropdown === group.value ? `
+                  <div class="query-filter-menu query-filter-menu-${group.value}" data-fgroup="${group.value}">
+                    <div class="task-filter-options" style="flex-direction:column;gap:2px">
+                      ${group.options.map(opt => `
+                        <label class="task-filter-option">
+                          <input type="checkbox" value="${opt.value}" ${opt.checked ? 'checked' : ''}>
+                          <span class="badge ${opt.className}">${esc(opt.label)}</span>
+                        </label>
+                      `).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+
+            <button type="button" class="button-link locate-list" data-size="mini" id="t-locate">
+              <img src="/assets/tabbar/map.png" class="pin-icon" alt="">
+              <span>定位</span>
+            </button>
+          </div>
+
+          ${ts.sortIndex === 0 ? `<div class="meta sort-caption">${hasLocation ? '进行中按距离 · 已结束按结束时间' : '进行中优先 · 定位后按距离排序'}</div>` : ''}
+          ${ts.sortIndex !== 0 && TASK_SORTS[ts.sortIndex].field === 'distance' && !hasLocation ? '<div class="meta sort-caption">定位后按距离排序</div>' : ''}
+
+          ${state.locationError ? `
+            <div class="error" role="alert">
+              <div class="error-title">未能获取当前位置</div>
+              <div class="error-detail">${esc(state.locationError)}</div>
+              <div class="error-actions"><button type="button" class="button-soft" data-size="mini" id="t-relocate">重新定位</button></div>
+            </div>
+          ` : ''}
+
+          ${loading ? '<div class="loading">正在加载任务</div>' : ''}
+          ${error ? `
+            <div class="error" role="alert">
+              <div class="error-title">未能加载任务</div>
+              <div class="error-detail">${esc(error)}</div>
+              <div class="error-actions"><button type="button" class="button-soft" data-size="mini" id="t-reload">重新加载任务</button></div>
+            </div>
+          ` : ''}
+
+          ${!loading && !error && !visible.length ? `
+            <div class="empty">
+              <div class="title">${ts.keyword || filtersActive ? '未找到任务' : ts.mode === 'received' ? '暂无收到的任务' : '暂无任务'}</div>
+              ${ts.keyword || filtersActive || ts.mode === 'received' ? `<div class="hint">${ts.keyword || filtersActive ? '调整搜索或状态后重试' : '好友发来的挑战会显示在这里'}</div>` : ''}
+            </div>
+          ` : ''}
+
+          <div class="tasks-grid-responsive">
+            ${visible.map(item => `
+              <div class="card task-card" data-task-id="${item.id}">
+                <div class="task-card-heading">
+                  <img class="pin-icon" src="/assets/tabbar/map-selected.png" alt="">
+                  <div class="title">${esc(item.title)}</div>
+                  ${item.distanceText ? `<span class="distance">${esc(item.distanceText)}</span>` : ''}
+                </div>
+                <div class="meta task-place">${esc(item.place_name)}</div>
+                <div class="task-state">
+                  <span class="badge ${item.statusClass}">${esc(item.statusText)}</span>
+                  <span class="badge ${item.completionClass}">${esc(item.completionText)}</span>
+                  ${item.myCompleted || (item.participationText && !item.canChallenge) ? `
+                    <div class="task-participation">
+                      ${item.myCompleted ? `<span class="badge info">成功 ${item.my_checkin_count} 次</span>` : ''}
+                      ${item.participationText ? `<span class="meta participation-note">${esc(item.participationText)}</span>` : ''}
+                    </div>
+                  ` : ''}
+                </div>
+                <div class="task-spell"><span class="meta">咒语</span><span>${esc(item.spell)}</span></div>
+                ${item.assignmentText ? `<div class="task-tags"><span class="badge ${item.assignment_state === 'pending' ? 'pending' : 'info'}">${esc(item.assignmentText)}</span></div>` : ''}
+                <div class="publisher">
+                  ${avatarHtml(item.creatorAvatarSrc)}
+                  <div class="publisher-name meta">${esc(item.creator_name)} 发布</div>
+                  <span class="task-progress">${esc(item.progressText)}</span>
+                </div>
+                <div class="card-footer meta">
+                  <div>发布于 ${esc(item.timeText)}</div>
+                  ${item.status === 'open' && item.deadline ? `<div>截止于 ${esc(item.deadlineText)}</div>` : ''}
+                  ${item.status !== 'open' && item.completedTimeText ? `<div>结束于 ${esc(item.completedTimeText)}</div>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          ${visible.length && !loading ? `
+            <div class="list-footer">
+              ${hasMore
+                ? '<button type="button" class="button-soft" data-size="mini" id="t-more">加载更多任务</button>'
+                : `已显示全部任务 · ${filtered.length} 项`}
+            </div>
+          ` : ''}
+        </div>
+      `
+
+      stage.querySelector('#t-create').onclick = () => navigate('#/create')
+      stage.querySelectorAll('[data-mode]').forEach(btn => {
+        btn.onclick = async () => {
+          const nextMode = btn.dataset.mode
+          if (nextMode !== 'public' && !state.player) {
+            if (!await openLoginModal()) return
+          }
+          ts.mode = nextMode
+          ts.visibleCount = PAGE_SIZE
+          ts.activeDropdown = ''
+          fetchTasks()
+        }
+      })
+
+      const searchEl = stage.querySelector('#t-search')
+      searchEl.oninput = e => {
+        ts.keyword = e.target.value
+        ts.visibleCount = PAGE_SIZE
+        const pos = searchEl.selectionStart
+        draw()
+        const nextInput = stage.querySelector('#t-search')
+        nextInput.focus()
+        try { nextInput.setSelectionRange(pos, pos) } catch (_) {}
+      }
+      const clearBtn = stage.querySelector('#t-clear')
+      if (clearBtn) {
+        clearBtn.onclick = () => {
+          ts.keyword = ''
+          ts.visibleCount = PAGE_SIZE
+          draw()
+        }
+      }
+      const backdrop = stage.querySelector('#t-backdrop')
+      if (backdrop) backdrop.onclick = () => { ts.activeDropdown = ''; draw() }
+
+      stage.querySelectorAll('[data-dd]').forEach(btn => {
+        btn.onclick = () => {
+          ts.activeDropdown = ts.activeDropdown === btn.dataset.dd ? '' : btn.dataset.dd
+          draw()
+        }
+      })
+      stage.querySelectorAll('[data-sort-idx]').forEach(btn => {
+        btn.onclick = () => {
+          ts.sortIndex = Number(btn.dataset.sortIdx)
+          ts.visibleCount = PAGE_SIZE
+          ts.activeDropdown = ''
+          draw()
+        }
+      })
+      stage.querySelectorAll('[data-fgroup]').forEach(menu => {
+        menu.querySelectorAll('input[type="checkbox"]').forEach(chk => {
+          chk.onchange = () => {
+            const gName = menu.dataset.fgroup
+            const vals = Array.from(menu.querySelectorAll('input:checked')).map(c => c.value)
+            ts.filters.forEach(g => {
+              if (g.value === gName) g.options.forEach(o => { o.checked = vals.includes(o.value) })
+            })
+            ts.visibleCount = PAGE_SIZE
+            draw()
+          }
+        })
+      })
+
+      const doLocate = async () => {
+        try { await locateDevice() } catch (_) {}
+        draw()
+      }
+      stage.querySelector('#t-locate').onclick = doLocate
+      const reloc = stage.querySelector('#t-relocate')
+      if (reloc) reloc.onclick = doLocate
+      const reload = stage.querySelector('#t-reload')
+      if (reload) reload.onclick = fetchTasks
+      const more = stage.querySelector('#t-more')
+      if (more) more.onclick = () => { ts.visibleCount += PAGE_SIZE; draw() }
+
+      stage.querySelectorAll('[data-task-id]').forEach(card => {
+        card.onclick = () => navigate('#/task/' + card.dataset.taskId)
+      })
+    }
+
+    const fetchTasks = async () => {
+      loading = true
+      error = ''
+      draw()
+      try {
+        const suffix = ts.mode === 'public' ? '' : '?scope=' + ts.mode
+        const res = await apiRequest('/tasks' + suffix, { auth: ts.mode === 'public' ? 'optional' : 'required' })
+        ts.rawTasks = res.tasks || []
+        if (typeof res.pending_count === 'number') {
+          state.pendingCount = res.pending_count
+          updateTabBadges()
+        }
+      } catch (err) {
+        error = err.message
+        ts.rawTasks = []
+      } finally {
+        loading = false
+        draw()
+      }
+    }
+
+    await fetchTasks()
+    if (!state.position) locateDevice().then(() => draw()).catch(() => draw())
+  }
+
+  // ==================== 3. 任务详情与声控打卡（1:1 复刻 pages/task） ====================
+  async function renderTaskDetailPage(stage, taskId) {
+    let detailMap = null
+    let mediaRecorder = null
+    let mediaStream = null
+    let recordTimer = null
+    let recordSeconds = 0
+    let discardCurrent = false
+    let stopStartedAt = 0
+    let pendingSubmission = null
+
+    let loading = true
+    let error = ''
+    let errorArea = ''
+    let resultData = null
+    let assignments = []
+    let recordScope = 'task'
+    let visibleRecords = []
+    let recordsCursor = null
+    let recordCount = 0
+    let recordsLoading = false
+    let locationExpanded = true
+    let phase = 'idle'
+    let statusText = ''
+    let elapsedText = ''
+    let managing = false
+
+    const cleanup = () => {
+      clearInterval(recordTimer)
+      recordTimer = null
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        discardCurrent = true
+        try { mediaRecorder.stop() } catch (_) {}
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop())
+        mediaStream = null
+      }
+      if (detailMap) {
+        detailMap.remove()
+        detailMap = null
+      }
+    }
+    state.cleanup = cleanup
+
+    const draw = () => {
+      if (detailMap) {
+        detailMap.remove()
+        detailMap = null
+      }
+
+      if (loading && !resultData) {
+        stage.innerHTML = '<div class="page task-page"><div class="loading">正在加载任务</div></div>'
+        return
+      }
+      if (!resultData) {
+        stage.innerHTML = `
+          <div class="page task-page">
+            <div class="error" role="alert">
+              <div class="error-title">未能打开任务</div>
+              <div class="error-detail">${esc(error || '任务不存在或无访问权限')}</div>
+              <div class="error-actions"><button type="button" class="button-soft" data-size="mini" id="td-reload">重新加载任务</button></div>
+            </div>
+          </div>
+        `
+        stage.querySelector('#td-reload').onclick = loadAll
+        return
+      }
+
+      const task = taskView(resultData.task)
+      const maxSeconds = recordingLimitSeconds(task.spell)
+      const canManage = !!(state.player && state.player.id === task.creator_id)
+      const canEdit = typeof task.can_edit === 'boolean'
+        ? task.can_edit
+        : (canManage && task.status === 'open' && task.success_count === 0)
+
+      const loc = assessLocation(state.position, task)
+      const withinRadius = loc.withinRadius
+      const distanceText = Number.isFinite(loc.distance) ? formatDistance(loc.distance) : ''
+      const accuracyText = Number.isFinite(loc.accuracy) ? `定位精度 ±${Math.round(loc.accuracy)} 米` : ''
+      let locationHint = '先定位，确认是否到达任务地点'
+      if (loc.status === 'inside') locationHint = '已到达打卡范围，可以开始语音打卡'
+      else if (loc.status === 'outside') locationHint = `尚未进入打卡范围（需在 ${Math.round(loc.allowedDistance)} 米内）`
+      else if (loc.status === 'uncertain') locationHint = '尚未获得有效定位精度，请重新定位'
+
+      const micDisabled = loading || managing || state.locating || phase === 'preparing' || phase === 'submitting'
+        || (phase === 'idle' && state.player && (loc.status === 'outside' || loc.status === 'uncertain'))
+
+      stage.innerHTML = `
+        <div class="page task-page">
+          <div class="section task-overview">
+            <div class="task-heading">
+              <div class="page-title">${esc(task.title)}</div>
+              <span class="badge ${task.statusClass}">${esc(task.statusText)}</span>
+              <span class="badge ${task.completionClass}">${esc(task.completionText)}</span>
+            </div>
+            <div class="meta task-place">${esc(task.place_name)}</div>
+            <div class="publisher">
+              ${avatarHtml(task.creatorAvatarSrc)}
+              <div class="publisher-name meta">${esc(task.creator_name)} 发布</div>
+              <span class="badge ${task.visibility === 'directed' ? 'pending' : 'public-task'}">${task.visibility === 'directed' ? '好友定向' : '公开任务'}</span>
+            </div>
+            <div class="meta published-time"><span>发布于 ${esc(task.timeText)}</span></div>
+            ${task.participationText ? `<div class="participation-note" role="status">${esc(task.participationText)}</div>` : ''}
+          </div>
+
+          ${task.assignment_state === 'pending' && task.status === 'open' ? `
+            <div class="section invitation">
+              <div class="section-heading">
+                <div class="title">好友邀请你挑战</div>
+                <span class="badge pending">待接受</span>
+              </div>
+              <div class="decision-actions">
+                <button type="button" data-decision="rejected" ${managing ? 'disabled' : ''}>拒绝</button>
+                <button type="button" class="button-primary" data-decision="accepted" ${managing ? 'disabled' : ''}>接受任务</button>
+              </div>
+              ${error && errorArea === 'invitation' ? `<div class="error"><div class="error-title">未能处理好友邀请</div><div class="error-detail">${esc(error)}</div></div>` : ''}
+            </div>
+          ` : ''}
+
+          ${!task.canChallenge && state.player ? `
+            <div class="section result-section">
+              <div class="title ${task.myCompleted ? 'success' : ''}">${esc(task.myCompleted ? '你已打卡成功' : task.participationText || task.statusText)}</div>
+              ${task.myCompleted ? `<div class="meta">累计 ${task.my_checkin_count} 次 · ${esc(task.myCompletedAt)}</div>` : ''}
+              ${task.status !== 'open' ? '<div class="hint">打卡记录已保留</div>' : ''}
+              ${elapsedText ? `<div class="meta">本次验证用时 ${esc(elapsedText)}</div>` : ''}
+              <div class="saved-spell">咒语：${esc(task.spell)}</div>
+            </div>
+          ` : ''}
+
+          <div class="detail-columns">
+            <div>
+              <div class="section location-section ${task.canChallenge ? 'checkin-step' : ''}">
+                <div class="section-heading">
+                  ${task.canChallenge ? `
+                    <div class="title step-title">
+                      <span class="step-label">第 1 步</span>
+                      <span>校验定位</span>
+                      ${withinRadius ? '<span class="location-success">定位成功</span>' : ''}
+                    </div>
+                  ` : '<div class="title">任务地点</div>'}
+                  ${task.canChallenge && withinRadius ? `<button type="button" class="button-link" data-size="mini" id="td-toggle-loc">${locationExpanded ? '收起' : '展开'}</button>` : ''}
+                </div>
+
+                ${!task.canChallenge || locationExpanded ? `
+                  <div class="location-address-row">
+                    <div class="meta location-address">${esc(task.address || task.place_name)}</div>
+                    <button type="button" class="button-link" data-size="mini" id="td-open-amap">查看地点</button>
+                  </div>
+                  <div id="td-map" class="map-preview task-map"></div>
+                  ${!task.canChallenge ? `<div class="meta" style="margin-top:8px">打卡半径 ${task.radius} 米</div>` : ''}
+                  ${task.canChallenge ? `
+                    <div class="location-control">
+                      <button type="button" class="checkin-action" id="td-locate-btn" ${state.locating || phase !== 'idle' ? 'disabled' : ''} aria-label="重新定位">
+                        <span class="checkin-action-disc">
+                          <img class="location-icon" src="/assets/tabbar/map.png" alt="">
+                        </span>
+                      </button>
+                      <div class="meta">${state.locating ? '正在校验定位' : '重新定位'}</div>
+                    </div>
+                    <div class="checkin-location">
+                      <div class="location-facts">
+                        <div class="location-distance">${esc(distanceText || '尚未定位')}</div>
+                        <div class="meta">打卡半径 ${task.radius} 米${accuracyText ? ' · ' + esc(accuracyText) : ''}</div>
+                      </div>
+                      <div class="${loc.status === 'outside' || loc.status === 'uncertain' ? 'notice' : 'meta'} ${withinRadius ? 'success' : ''}">${esc(locationHint)}</div>
+                    </div>
+                  ` : ''}
+                  ${error && errorArea === 'location' ? `
+                    <div class="error">
+                      <div class="error-title">未能确认当前位置</div>
+                      <div class="error-detail">${esc(error)}</div>
+                      <div class="error-actions"><button type="button" class="button-soft" data-size="mini" id="td-retry-loc">重新定位</button></div>
+                    </div>
+                  ` : ''}
+                ` : ''}
+              </div>
+
+              <div class="section rules-summary">
+                <div><div class="meta">首次打卡人数</div><div class="rule-value">${task.success_count} / ${task.max_success_count}</div></div>
+                <div><div class="meta">截止时间</div><div class="rule-value rule-deadline">${esc(task.deadline ? task.deadlineText : '不限时间')}</div></div>
+              </div>
+
+              ${canManage ? `
+                <div class="section">
+                  <div class="section-heading">
+                    <div class="title">任务管理</div>
+                    ${canEdit ? '<button type="button" class="button-link" data-size="mini" id="td-edit">编辑任务</button>' : ''}
+                  </div>
+                  <div class="management">
+                    ${task.status === 'open' ? `<button type="button" data-size="mini" id="td-close" ${managing || phase !== 'idle' ? 'disabled' : ''}>结束任务</button>` : ''}
+                    <button type="button" class="button-danger" data-size="mini" id="td-delete" ${managing || phase !== 'idle' ? 'disabled' : ''}>删除任务</button>
+                  </div>
+                </div>
+              ` : ''}
+
+              ${canManage && assignments.length ? `
+                <div class="section participants">
+                  <div class="title">任务参与者</div>
+                  ${assignments.map(item => `
+                    <div class="record participant-row">
+                      <div class="participant-name">${esc(item.nickname)}</div>
+                      <div>
+                        <div class="meta">${esc(({ pending: '待接受', accepted: '已接受', rejected: '已拒绝', cancelled: '已取消' })[item.state] || item.state)}</div>
+                        <div class="meta">完成 ${item.checkin_count || 0} 次</div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+
+            <div>
+              ${task.canChallenge || !state.player ? `
+                <div class="section checkin-step challenge-section">
+                  <div class="section-heading">
+                    <div class="title step-title"><span class="step-label">第 2 步</span><span>语音打卡</span></div>
+                    ${task.myCompleted ? `<span class="badge info">已成功 ${task.my_checkin_count} 次</span>` : ''}
+                  </div>
+                  <div class="spell-panel">
+                    <div class="meta">打卡咒语</div>
+                    <div class="spell">${esc(task.spell)}</div>
+                  </div>
+                  <div class="mic-controls">
+                    <button type="button" id="record-mic" class="checkin-action ${phase === 'recording' ? 'mic-ring-recording' : ''}" ${micDisabled ? 'disabled' : ''}>
+                      <span class="checkin-action-disc">
+                        ${phase === 'recording' ? '<span class="mic-stop-icon"></span>' : '<span class="mic-icon"><span class="mic-capsule"></span></span>'}
+                      </span>
+                    </button>
+                  </div>
+                  ${phase === 'idle' ? `<div class="meta mic-hint"><div>${state.player ? '点按圆形按钮开始录音' : '点按圆形按钮登录后打卡'}</div><div>本任务最长录音 ${maxSeconds} 秒</div></div>` : ''}
+                  ${phase === 'recording' ? '<div class="meta mic-hint">点按圆形按钮结束并打卡</div>' : ''}
+                  ${phase === 'recording' ? `
+                    <div class="voice-wave" aria-hidden="true">
+                      ${WAVE_BARS.map(h => `<span style="height:${h}px"></span>`).join('')}
+                    </div>
+                    <div class="recording-status recording-live" role="status">
+                      <span class="live-dot"></span>正在录音
+                      <span class="recording-time" id="td-rec-clock">${formatClock(recordSeconds)} / ${formatClock(maxSeconds)}</span>
+                    </div>
+                  ` : (statusText ? `<div class="recording-status" role="status">${esc(statusText)}</div>` : '')}
+                  ${phase === 'submitting' ? '<div class="verification-progress"><div class="verification-progress-segment"></div></div>' : ''}
+                  ${phase === 'recording' ? '<button type="button" class="button-link cancel-recording" id="td-cancel-rec">取消录音</button>' : ''}
+                  ${elapsedText && task.myCompleted ? `<div class="meta" style="text-align:center;color:var(--brand)">本次验证用时 ${esc(elapsedText)}</div>` : ''}
+                  ${error && errorArea === 'voice' ? `
+                    <div class="error" role="alert">
+                      <div class="error-title">语音打卡未完成</div>
+                      <div class="error-detail">${esc(error)}</div>
+                      <div class="error-actions">
+                        ${pendingSubmission ? '<button type="button" class="button-soft" data-size="mini" id="td-retry-submit">重传原录音</button>' : ''}
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : ''}
+
+              <div class="section history-section">
+                <div class="section-heading">
+                  <div class="title">打卡记录</div>
+                  <span class="meta">${recordCount} 条</span>
+                </div>
+                ${state.player ? `
+                  <div class="tabs record-filters" style="margin-bottom:10px">
+                    <button type="button" data-size="mini" class="tab ${recordScope === 'task' ? 'selected' : ''}" data-rscope="task">全部记录</button>
+                    <button type="button" data-size="mini" class="tab ${recordScope === 'mine' ? 'selected' : ''}" data-rscope="mine">我的记录</button>
+                  </div>
+                ` : ''}
+                ${recordsLoading ? '<div class="loading">正在读取记录</div>' : ''}
+                ${!visibleRecords.length && !recordsLoading ? '<div class="hint">暂无打卡记录</div>' : ''}
+                ${visibleRecords.map(item => `
+                  <div class="record record-player">
+                    ${avatarHtml(item.avatarSrc)}
+                    <div class="record-info">
+                      <div class="record-heading">
+                        <span class="record-name">${esc(item.nickname)}</span>
+                        <span class="badge info">第 ${item.ordinal} 次</span>
+                      </div>
+                      <div class="meta">${esc(item.timeText)}</div>
+                    </div>
+                  </div>
+                `).join('')}
+                ${recordsCursor ? `<button type="button" data-size="mini" id="td-more-rec" style="width:100%;margin-top:8px" ${recordsLoading ? 'disabled' : ''}>更多记录</button>` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      `
+
+      const mapEl = stage.querySelector('#td-map')
+      if (mapEl && window.L) {
+        detailMap = window.L.map(mapEl, { zoomControl: false, touchZoom: false, doubleClickZoom: false, scrollWheelZoom: false, boxZoom: false, tap: false }).setView([task.latitude, task.longitude], 17)
+        createTileLayer().addTo(detailMap)
+        window.L.circle([task.latitude, task.longitude], { radius: task.radius, color: '#096448', fillColor: '#096448', fillOpacity: 0.14, weight: 2 }).addTo(detailMap)
+        const icon = window.L.divIcon({ className: '', html: '<div class="wx-map-pin selected"></div>', iconSize: [34, 34], iconAnchor: [17, 34] })
+        window.L.marker([task.latitude, task.longitude], { icon }).addTo(detailMap)
+        if (isCoordinate(state.position)) {
+          const uIcon = window.L.divIcon({ className: '', html: '<div class="wx-user-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] })
+          window.L.marker([state.position.latitude, state.position.longitude], { icon: uIcon }).addTo(detailMap)
+        }
+        setTimeout(() => { if (detailMap) detailMap.invalidateSize() }, 80)
+      }
+
+      const toggleLoc = stage.querySelector('#td-toggle-loc')
+      if (toggleLoc) toggleLoc.onclick = () => { locationExpanded = !locationExpanded; draw() }
+
+      const openAmap = stage.querySelector('#td-open-amap')
+      if (openAmap) {
+        openAmap.onclick = () => {
+          window.open(`https://uri.amap.com/marker?position=${task.longitude},${task.latitude}&name=${encodeURIComponent(task.place_name)}`, '_blank', 'noopener')
+        }
+      }
+
+      const doLoc = async () => {
+        error = ''
+        errorArea = ''
+        draw()
+        try { await locateDevice() } catch (err) { error = err.message; errorArea = 'location' }
+        draw()
+      }
+      const locBtn = stage.querySelector('#td-locate-btn')
+      if (locBtn) locBtn.onclick = doLoc
+      const retryLoc = stage.querySelector('#td-retry-loc')
+      if (retryLoc) retryLoc.onclick = doLoc
+
+      stage.querySelectorAll('[data-decision]').forEach(btn => {
+        btn.onclick = async () => {
+          managing = true
+          error = ''
+          draw()
+          try {
+            await apiRequest(`/tasks/${task.id}/assignment`, {
+              method: 'PATCH',
+              data: { decision: btn.dataset.decision, version: task.version },
+              auth: 'required'
+            })
+            refreshCounts()
+            await loadAll()
+          } catch (err) {
+            error = err.message
+            errorArea = 'invitation'
+            managing = false
+            draw()
+          }
+        }
+      })
+
+      const editBtn = stage.querySelector('#td-edit')
+      if (editBtn) editBtn.onclick = () => navigate(`#/edit/${task.id}`)
+
+      const closeBtn = stage.querySelector('#td-close')
+      if (closeBtn) {
+        closeBtn.onclick = async () => {
+          if (!await showModalDialog({ title: '结束任务', content: '结束后无法继续打卡，确认结束这项任务？' })) return
+          managing = true; draw()
+          try {
+            await apiRequest(`/tasks/${task.id}/close`, { method: 'POST', data: { version: task.version }, auth: 'required' })
+            await loadAll()
+          } catch (err) { error = err.message; errorArea = 'management'; managing = false; draw() }
+        }
+      }
+
+      const delBtn = stage.querySelector('#td-delete')
+      if (delBtn) {
+        delBtn.onclick = async () => {
+          if (!await showModalDialog({ title: '删除任务', content: '永久删除将同时清除关联打卡记录与排行统计，确认删除？', confirmText: '删除', danger: true })) return
+          managing = true; draw()
+          try {
+            await apiRequest(`/tasks/${task.id}?version=${task.version}`, { method: 'DELETE', auth: 'required' })
+            showToast('已删除任务')
+            navigate('#/tasks')
+          } catch (err) { error = err.message; errorArea = 'management'; managing = false; draw() }
+        }
+      }
+
+      stage.querySelectorAll('[data-rscope]').forEach(btn => {
+        btn.onclick = async () => {
+          recordScope = btn.dataset.rscope
+          recordsLoading = true; draw()
+          try {
+            const r = await apiRequest(`/tasks/${task.id}/records?scope=${recordScope}`, { auth: 'required' })
+            visibleRecords = (r.records || []).map(recordView)
+            recordsCursor = r.next_cursor || null
+            recordCount = r.visible_record_count ?? visibleRecords.length
+          } catch (err) { showToast(err.message) }
+          recordsLoading = false; draw()
+        }
+      })
+
+      const moreRec = stage.querySelector('#td-more-rec')
+      if (moreRec) {
+        moreRec.onclick = async () => {
+          recordsLoading = true; draw()
+          try {
+            const r = await apiRequest(`/tasks/${task.id}/records?scope=${recordScope}&before=${recordsCursor}`, { auth: 'required' })
+            visibleRecords = visibleRecords.concat((r.records || []).map(recordView))
+            recordsCursor = r.next_cursor || null
+            recordCount = r.visible_record_count ?? recordCount
+          } catch (err) { showToast(err.message) }
+          recordsLoading = false; draw()
+        }
+      }
+
+      const submitBlob = async sub => {
+        phase = 'submitting'
+        statusText = '正在核对位置与语音咒语'
+        error = ''
+        errorArea = ''
+        draw()
+        try {
+          let pos = state.position
+          try { pos = await locateDevice(6000) } catch (e) { if (!isCoordinate(pos)) throw e }
+          const fd = new FormData()
+          fd.append('file', sub.blob, sub.filename)
+          fd.append('latitude', String(pos.latitude))
+          fd.append('longitude', String(pos.longitude))
+          fd.append('accuracy', String(pos.accuracy))
+          fd.append('version', String(sub.version))
+          fd.append('request_id', sub.requestId)
+          const res = await apiRequest(`/tasks/${task.id}/checkins`, { method: 'POST', formData: fd, auth: 'required' })
+          pendingSubmission = null
+          const secs = Math.max(0.1, (performance.now() - sub.startedAt) / 1000)
+          elapsedText = `${secs.toFixed(1)} 秒`
+          resultData = res
+          visibleRecords = (res.records || []).map(recordView)
+          recordsCursor = res.next_cursor || null
+          recordCount = res.visible_record_count ?? visibleRecords.length
+          phase = 'idle'
+          statusText = '打卡成功'
+          showToast('打卡成功')
+          draw()
+        } catch (err) {
+          pendingSubmission = sub
+          phase = 'idle'
+          statusText = ''
+          error = err.message
+          errorArea = 'voice'
+          draw()
+        }
+      }
+
+      const retrySub = stage.querySelector('#td-retry-submit')
+      if (retrySub && pendingSubmission) {
+        retrySub.onclick = () => {
+          pendingSubmission.startedAt = performance.now()
+          submitBlob(pendingSubmission)
+        }
+      }
+
+      const cancelRec = stage.querySelector('#td-cancel-rec')
+      if (cancelRec) {
+        cancelRec.onclick = () => {
+          discardCurrent = true
+          if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop()
+        }
+      }
+
+      const micBtn = stage.querySelector('#record-mic')
+      if (micBtn) {
+        micBtn.onclick = async () => {
+          if (!state.player) {
+            if (await openLoginModal()) await loadAll()
+            return
+          }
+          if (phase === 'recording' && mediaRecorder && mediaRecorder.state === 'recording') {
+            stopStartedAt = performance.now()
+            discardCurrent = false
+            mediaRecorder.stop()
+            return
+          }
+          if (!isCoordinate(state.position)) {
+            await doLoc()
+            if (!isCoordinate(state.position)) return
+          }
+          const check = assessLocation(state.position, task)
+          if (!check.withinRadius) {
+            error = '尚未到达任务地点，请进入打卡半径后再录音'
+            errorArea = 'voice'
+            draw()
+            return
+          }
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            error = '当前浏览器不支持麦克风访问，请使用 HTTPS 地址打开'
+            errorArea = 'voice'
+            draw()
+            return
+          }
+          phase = 'preparing'
+          error = ''
+          draw()
+          try {
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+              audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+            })
+          } catch (_) {
+            phase = 'idle'
+            error = '麦克风权限未开启，请在浏览器地址栏开启麦克风访问权限'
+            errorArea = 'voice'
+            draw()
+            return
+          }
+
+          const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+          const mime = (window.MediaRecorder && window.MediaRecorder.isTypeSupported)
+            ? candidates.find(m => window.MediaRecorder.isTypeSupported(m)) || ''
+            : ''
+          const chunks = []
+          discardCurrent = false
+          recordSeconds = 0
+          stopStartedAt = 0
+
+          mediaRecorder = mime ? new window.MediaRecorder(mediaStream, { mimeType: mime }) : new window.MediaRecorder(mediaStream)
+          mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data) }
+          mediaRecorder.onstop = () => {
+            clearInterval(recordTimer)
+            recordTimer = null
+            if (mediaStream) {
+              mediaStream.getTracks().forEach(t => t.stop())
+              mediaStream = null
+            }
+            if (discardCurrent) {
+              phase = 'idle'
+              statusText = ''
+              draw()
+              return
+            }
+            const blob = new Blob(chunks, { type: mediaRecorder.mimeType || mime || 'audio/webm' })
+            if (!blob.size) {
+              phase = 'idle'
+              error = '录音内容为空，请重新录制'
+              errorArea = 'voice'
+              draw()
+              return
+            }
+            const ext = (blob.type || '').includes('mp4') ? 'm4a' : (blob.type || '').includes('ogg') ? 'ogg' : 'webm'
+            submitBlob({
+              blob,
+              filename: `speech.${ext}`,
+              version: task.version,
+              requestId: `web_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+              startedAt: stopStartedAt || performance.now()
+            })
+          }
+
+          mediaRecorder.start(200)
+          phase = 'recording'
+          statusText = '正在录音'
+          draw()
+          recordTimer = setInterval(() => {
+            recordSeconds += 1
+            const clockEl = stage.querySelector('#td-rec-clock')
+            if (clockEl) clockEl.textContent = `${formatClock(recordSeconds)} / ${formatClock(maxSeconds)}`
+            if (recordSeconds >= maxSeconds && mediaRecorder && mediaRecorder.state === 'recording') {
+              stopStartedAt = performance.now()
+              mediaRecorder.stop()
+            }
+          }, 1000)
+        }
+      }
+    }
+
+    const loadAll = async () => {
+      loading = true
+      managing = false
+      error = ''
+      draw()
+      try {
+        resultData = await apiRequest(`/tasks/${taskId}`)
+        visibleRecords = (resultData.records || []).map(recordView)
+        recordsCursor = resultData.next_cursor || null
+        recordCount = resultData.visible_record_count ?? visibleRecords.length
+        if (state.player && resultData.task.creator_id === state.player.id && resultData.task.visibility === 'directed') {
+          const ar = await apiRequest(`/tasks/${taskId}/assignments`, { auth: 'required' })
+          assignments = ar.assignments || []
+        }
+      } catch (err) {
+        error = err.message
+        resultData = null
+      } finally {
+        loading = false
+        draw()
+      }
+      if (resultData && taskView(resultData.task).canChallenge && !state.position) {
+        locateDevice().then(() => draw()).catch(() => draw())
+      }
+    }
+
+    await loadAll()
+  }
+
+  // ==================== 4. 发布与编辑任务（1:1 复刻 pages/create + 选点/选好友弹窗） ====================
+  function openPlacePickerModal(initialPlace) {
+    return new Promise(resolve => {
+      const backdrop = document.getElementById('modal-backdrop')
+      let lat = initialPlace ? initialPlace.latitude : (state.position ? state.position.latitude : BIT_CENTER.latitude)
+      let lon = initialPlace ? initialPlace.longitude : (state.position ? state.position.longitude : BIT_CENTER.longitude)
+      let pMap = null
+      let pMarker = null
+
+      backdrop.innerHTML = `
+        <div class="modal-dialog modal-dialog-wide page" style="min-height:0;margin:0">
+          <div class="section-heading">
+            <div class="title">选择任务地点</div>
+            <button type="button" class="button-link" data-size="mini" id="pm-locate">定位当前位置</button>
+          </div>
+          <div class="search-controls" style="margin-bottom:8px">
+            <div class="search-field">
+              <input id="pm-q" maxlength="60" placeholder="搜索校园、建筑或路名辅助定位">
+            </div>
+            <button type="button" class="button-soft" data-size="mini" id="pm-search">搜索</button>
+          </div>
+          <div id="pm-results" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"></div>
+          <div id="pm-map" class="picker-modal-map"></div>
+          <div class="meta" id="pm-coords" style="margin-bottom:10px">点击地图或拖动图钉选点：${lat.toFixed(6)}, ${lon.toFixed(6)}</div>
+          <div class="field" style="margin:8px 0">
+            <input id="pm-name" class="input" maxlength="100" placeholder="填写地点名称（必填，如：中心教学楼前）" value="${esc(initialPlace ? initialPlace.name : '')}">
+          </div>
+          <div class="field" style="margin:8px 0 14px">
+            <input id="pm-addr" class="input" maxlength="300" placeholder="详细地址（选填）" value="${esc(initialPlace ? initialPlace.address : '')}">
+          </div>
+          <div id="pm-err" class="field-error" hidden></div>
+          <div class="row" style="justify-content:flex-end;margin-top:8px">
+            <button type="button" data-size="mini" id="pm-cancel">取消</button>
+            <button type="button" class="button-primary" data-size="mini" id="pm-ok">完成选点</button>
+          </div>
+        </div>
+      `
+      backdrop.hidden = false
+
+      const finish = val => {
+        if (pMap) pMap.remove()
+        closeModal()
+        resolve(val)
+      }
+
+      const updatePin = (newLat, newLon, pan = false) => {
+        lat = newLat
+        lon = newLon
+        backdrop.querySelector('#pm-coords').textContent = `点击地图或拖动图钉选点：${lat.toFixed(6)}, ${lon.toFixed(6)}`
+        if (pMarker) pMarker.setLatLng([lat, lon])
+        if (pan && pMap) pMap.setView([lat, lon], 17)
+      }
+
+      if (window.L) {
+        pMap = window.L.map('pm-map').setView([lat, lon], 16)
+        createTileLayer().addTo(pMap)
+        const icon = window.L.divIcon({ className: '', html: '<div class="wx-map-pin selected"></div>', iconSize: [34, 34], iconAnchor: [17, 34] })
+        pMarker = window.L.marker([lat, lon], { icon, draggable: true }).addTo(pMap)
+        pMap.on('click', e => updatePin(e.latlng.lat, e.latlng.lng))
+        pMarker.on('dragend', () => {
+          const ll = pMarker.getLatLng()
+          updatePin(ll.lat, ll.lng)
+        })
+      }
+
+      backdrop.querySelector('#pm-locate').onclick = async () => {
+        try {
+          const pos = await locateDevice()
+          updatePin(pos.latitude, pos.longitude, true)
+        } catch (err) { showToast(err.message) }
+      }
+
+      const runSearch = async () => {
+        const q = backdrop.querySelector('#pm-q').value.trim()
+        const box = backdrop.querySelector('#pm-results')
+        if (!q) return
+        box.innerHTML = '<span class="meta">正在搜索...</span>'
+        try {
+          const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=zh-CN&q=${encodeURIComponent(q)}`)
+          const arr = await r.json()
+          if (!Array.isArray(arr) || !arr.length) {
+            box.innerHTML = '<span class="meta">未搜到结果，请直接点击地图选点</span>'
+            return
+          }
+          box.innerHTML = arr.map((it, i) => `<button type="button" class="button-soft" data-size="mini" data-idx="${i}">${esc((it.name || it.display_name.split(',')[0]).slice(0, 20))}</button>`).join('')
+          box.querySelectorAll('[data-idx]').forEach(b => {
+            b.onclick = () => {
+              const item = arr[Number(b.dataset.idx)]
+              const gcj = wgs84ToGcj02(Number(item.lat), Number(item.lon))
+              updatePin(gcj.latitude, gcj.longitude, true)
+              const nEl = backdrop.querySelector('#pm-name')
+              const aEl = backdrop.querySelector('#pm-addr')
+              if (!nEl.value.trim()) nEl.value = (item.name || item.display_name.split(',')[0] || '').slice(0, 100)
+              if (!aEl.value.trim()) aEl.value = (item.display_name || '').slice(0, 300)
+              box.innerHTML = ''
+            }
+          })
+        } catch (_) {
+          box.innerHTML = '<span class="meta">可直接点击地图选点并填写名称</span>'
+        }
+      }
+      backdrop.querySelector('#pm-search').onclick = runSearch
+      backdrop.querySelector('#pm-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); runSearch() } }
+
+      backdrop.querySelector('#pm-cancel').onclick = () => finish(null)
+      backdrop.querySelector('#pm-ok').onclick = () => {
+        const name = backdrop.querySelector('#pm-name').value.trim()
+        const address = backdrop.querySelector('#pm-addr').value.trim()
+        const errEl = backdrop.querySelector('#pm-err')
+        if (!name) {
+          errEl.textContent = '请填写地点名称'
+          errEl.hidden = false
+          return
+        }
+        finish({ latitude: lat, longitude: lon, name, address })
+      }
+    })
+  }
+
+  function openRecipientsModal(friends, currentSelected) {
+    return new Promise(resolve => {
+      const backdrop = document.getElementById('modal-backdrop')
+      const selectedIds = new Set(currentSelected.map(r => r.id))
+      let kw = ''
+
+      const render = () => {
+        const list = kw ? friends.filter(f => f.nickname.toLowerCase().includes(kw.toLowerCase())) : friends
+        const allChecked = list.length > 0 && list.every(f => selectedIds.has(f.id))
+        backdrop.innerHTML = `
+          <div class="modal-dialog page" style="min-height:0;margin:0">
+            <div class="section-heading">
+              <div class="title">选择接收好友</div>
+              <button type="button" class="button-link" data-size="mini" id="rc-close">关闭</button>
+            </div>
+            <div class="search-field" style="margin-bottom:10px">
+              <input id="rc-search" maxlength="20" placeholder="搜索好友昵称" value="${esc(kw)}">
+            </div>
+            <div class="row" style="margin-bottom:8px">
+              <span class="meta">已选 ${selectedIds.size} 人</span>
+              ${list.length ? `<button type="button" class="button-link" data-size="mini" id="rc-all">${allChecked ? '取消全选' : '全选'}</button>` : ''}
+            </div>
+            <div class="section" style="max-height:46vh;overflow-y:auto;padding:4px 12px">
+              ${list.length ? list.map(f => `
+                <label class="friend-row" style="cursor:pointer">
+                  <input type="checkbox" value="${f.id}" ${selectedIds.has(f.id) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--brand)">
+                  <span class="friend-name">${esc(f.nickname)}</span>
+                  ${selectedIds.has(f.id) ? '<span class="badge active">已选</span>' : ''}
+                </label>
+              `).join('') : '<div class="hint">暂无匹配好友</div>'}
+            </div>
+            <button type="button" class="button-primary" style="width:100%" id="rc-confirm">确定 · ${selectedIds.size} 人</button>
+          </div>
+        `
+        backdrop.hidden = false
+        backdrop.querySelector('#rc-close').onclick = () => { closeModal(); resolve(null) }
+        backdrop.querySelector('#rc-search').oninput = e => {
+          kw = e.target.value
+          render()
+          backdrop.querySelector('#rc-search').focus()
+        }
+        const allBtn = backdrop.querySelector('#rc-all')
+        if (allBtn) {
+          allBtn.onclick = () => {
+            if (allChecked) list.forEach(f => selectedIds.delete(f.id))
+            else list.forEach(f => selectedIds.add(f.id))
+            render()
+          }
+        }
+        backdrop.querySelectorAll('input[type="checkbox"]').forEach(chk => {
+          chk.onchange = () => {
+            const id = Number(chk.value)
+            if (chk.checked) selectedIds.add(id)
+            else selectedIds.delete(id)
+            render()
+          }
+        })
+        backdrop.querySelector('#rc-confirm').onclick = () => {
+          const chosen = friends.filter(f => selectedIds.has(f.id)).map(f => ({ id: f.id, nickname: f.nickname }))
+          closeModal()
+          resolve(chosen)
+        }
+      }
+      render()
+    })
+  }
+
+  async function renderCreatePage(stage, editId = null) {
+    if (!state.player) {
+      if (!await openLoginModal('发布任务前请先登录玩家账号')) {
+        navigate('#/tasks')
+        return
+      }
+    }
+
+    let previewMap = null
+    state.cleanup = () => { if (previewMap) { previewMap.remove(); previewMap = null } }
+
+    const nowPlus = new Date(Date.now() + 3600 * 1000)
+    const todayStr = `${nowPlus.getFullYear()}-${String(nowPlus.getMonth() + 1).padStart(2, '0')}-${String(nowPlus.getDate()).padStart(2, '0')}`
+    const timeStr = `${String(nowPlus.getHours()).padStart(2, '0')}:${String(nowPlus.getMinutes()).padStart(2, '0')}`
+
+    const data = {
+      editing: !!editId,
+      loading: !!editId,
+      publishing: false,
+      title: '',
+      place: null,
+      spell: '',
+      visibility: 'public',
+      recipients: [],
+      maxSuccessCount: '1',
+      allowRepeat: false,
+      radius: '10',
+      radiusSlider: 10,
+      showDeadline: false,
+      hasDeadline: false,
+      deadlineDate: todayStr,
+      deadlineTime: timeStr,
+      version: 1,
+      error: '',
+      fieldErrors: {}
+    }
+
+    let allFriends = []
+    try {
+      const fr = await apiRequest('/friends', { auth: 'required' })
+      allFriends = fr.friends || []
+    } catch (_) {}
+
+    if (editId) {
+      stage.innerHTML = '<div class="page create-page"><div class="loading">正在加载任务</div></div>'
+      try {
+        const { task } = await apiRequest(`/tasks/${editId}`, { auth: 'required' })
+        data.title = taskView(task).title
+        data.place = { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address || '' }
+        data.spell = task.spell
+        data.visibility = task.visibility || 'public'
+        data.maxSuccessCount = String(task.participant_limit || task.max_success_count || 1)
+        data.allowRepeat = !!task.allow_repeat
+        data.radius = String(task.radius || 10)
+        data.radiusSlider = Math.min(100, task.radius || 10)
+        data.version = task.version
+        if (task.deadline) {
+          const dl = new Date(task.deadline)
+          data.hasDeadline = true
+          data.showDeadline = true
+          data.deadlineDate = `${dl.getFullYear()}-${String(dl.getMonth() + 1).padStart(2, '0')}-${String(dl.getDate()).padStart(2, '0')}`
+          data.deadlineTime = `${String(dl.getHours()).padStart(2, '0')}:${String(dl.getMinutes()).padStart(2, '0')}`
+        }
+        if (data.visibility === 'directed') {
+          const ar = await apiRequest(`/tasks/${editId}/assignments`, { auth: 'required' })
+          data.recipients = (ar.assignments || []).map(a => ({ id: a.player_id, nickname: a.nickname }))
+        }
+        data.loading = false
+      } catch (err) {
+        stage.innerHTML = `<div class="page create-page"><div class="error"><div class="error-title">未能加载任务</div><div class="error-detail">${esc(err.message)}</div></div></div>`
+        return
+      }
+    }
+
+    const draw = () => {
+      if (previewMap) { previewMap.remove(); previewMap = null }
+      const spellLen = Array.from(data.spell).length
+      const submitHint = !data.place ? '请选择任务地点' : !data.spell.trim() ? '请填写打卡咒语' : (data.visibility === 'directed' && !data.recipients.length ? '请选择接收好友' : '')
+
+      stage.innerHTML = `
+        <div class="page create-page">
+          <div class="section">
+            <div class="section-heading"><div class="title">任务标题</div><span class="meta">选填</span></div>
+            <input id="c-title" class="input" maxlength="100" value="${esc(data.title)}" placeholder="留空按发布时间自动命名">
+          </div>
+
+          <div class="section">
+            <div class="section-heading">
+              <div class="title">任务地点</div>
+              <button type="button" data-size="mini" class="button-link" id="c-choose-place">${data.place ? '更换地点' : '选择地点'}</button>
+            </div>
+            ${data.place ? `
+              <div class="chosen-place">
+                <div class="place-name">${esc(data.place.name)}</div>
+                ${data.place.address ? `<div class="meta">${esc(data.place.address)}</div>` : ''}
+              </div>
+              <div id="c-place-map" class="map-preview place-preview"></div>
+            ` : '<div class="place-empty"><span>尚未选择地点</span></div>'}
+            ${data.fieldErrors.place ? `<div class="field-error">${esc(data.fieldErrors.place)}</div>` : ''}
+
+            <div class="field spell-field">
+              <div class="section-heading"><div class="title">打卡咒语</div><span class="meta" id="c-spell-count">${spellLen} / 20</span></div>
+              <input id="c-spell" class="input" maxlength="20" value="${esc(data.spell)}" placeholder="例如：芝麻开门">
+              ${data.fieldErrors.spell ? `<div class="field-error">${esc(data.fieldErrors.spell)}</div>` : ''}
+            </div>
+          </div>
+
+          <div class="section recipients-section">
+            <div class="section-heading"><div class="title">谁可以参与</div></div>
+            <div class="tabs audience-options">
+              <div class="audience-option ${data.visibility === 'public' ? 'selected' : ''}" data-vis="public">公开任务</div>
+              <div class="audience-option ${data.visibility === 'directed' ? 'selected' : ''}" data-vis="directed">好友定向</div>
+            </div>
+            ${data.visibility === 'directed' ? `
+              <div class="setting-row">
+                <div>接收好友 <span class="selection-count">${data.recipients.length} 人</span></div>
+                <button type="button" class="button-link" data-size="mini" id="c-choose-friends">选择好友</button>
+              </div>
+              ${data.recipients.length ? `<div class="recipient-names">${data.recipients.map(r => `<span class="recipient-name">${esc(r.nickname)}</span>`).join('')}</div>` : ''}
+              <div class="meta">选中的好友接受任务后即可参与</div>
+              ${data.fieldErrors.recipients ? `<div class="field-error">${esc(data.fieldErrors.recipients)}</div>` : ''}
+            ` : `
+              <div class="setting-row">
+                <div>首次打卡人数上限</div>
+                <div class="number-field"><input id="c-limit" type="number" min="1" value="${esc(data.maxSuccessCount)}"><span>人</span></div>
+              </div>
+              ${data.fieldErrors.maxSuccessCount ? `<div class="field-error">${esc(data.fieldErrors.maxSuccessCount)}</div>` : ''}
+            `}
+          </div>
+
+          <div class="section rules-section">
+            <div class="title">挑战规则</div>
+            <div class="setting-row">
+              <div><div>允许重复打卡</div><div class="meta">每次成功独立保留记录</div></div>
+              <label class="wx-switch"><input id="c-repeat" type="checkbox" ${data.allowRepeat ? 'checked' : ''}><span class="wx-switch-track"></span></label>
+            </div>
+            <div>
+              <div class="setting-row">
+                <div>打卡半径</div>
+                <div class="number-field"><input id="c-radius" type="number" min="1" value="${esc(data.radius)}"><span>米</span></div>
+              </div>
+              <input id="c-slider" class="slider-input" type="range" min="1" max="100" step="1" value="${data.radiusSlider}">
+              <div class="slider-labels meta"><span>1 米</span><span>100 米</span></div>
+            </div>
+            <button type="button" class="disclosure" id="c-dl-toggle">
+              <span>截止时间</span>
+              <span class="disclosure-value meta">${data.hasDeadline ? `${esc(data.deadlineDate)} ${esc(data.deadlineTime)}` : '不限'} <span class="chevron ${data.showDeadline ? 'chevron-expanded' : ''}">›</span></span>
+            </button>
+            ${data.showDeadline ? `
+              <div class="expanded-rules">
+                <div class="setting-row">
+                  <div>设置截止时间</div>
+                  <label class="wx-switch"><input id="c-has-dl" type="checkbox" ${data.hasDeadline ? 'checked' : ''}><span class="wx-switch-track"></span></label>
+                </div>
+                ${data.hasDeadline ? `
+                  <div class="deadline-pickers">
+                    <input id="c-dl-date" type="date" value="${esc(data.deadlineDate)}">
+                    <input id="c-dl-time" type="time" value="${esc(data.deadlineTime)}">
+                  </div>
+                ` : ''}
+                ${data.fieldErrors.deadline ? `<div class="field-error">${esc(data.fieldErrors.deadline)}</div>` : ''}
+              </div>
+            ` : ''}
+          </div>
+
+          ${data.error ? `
+            <div class="error" role="alert">
+              <div class="error-title">${data.editing ? '未能完成任务编辑' : '未能完成任务发布'}</div>
+              <div class="error-detail">${esc(data.error)}</div>
+            </div>
+          ` : ''}
+
+          <div class="submit-bar">
+            <div class="submit-bar-inner">
+              ${submitHint ? `<div class="meta submit-hint">${esc(submitHint)}</div>` : ''}
+              <button type="button" class="button-primary" id="c-submit" ${data.publishing || !data.place || !data.spell.trim() ? 'disabled' : ''}>
+                ${data.publishing ? (data.editing ? '正在保存' : '正在发布') : data.editing ? '保存修改' : data.visibility === 'directed' ? '发布定向任务' : '发布公开任务'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `
+
+      const pMapEl = stage.querySelector('#c-place-map')
+      if (pMapEl && data.place && window.L) {
+        previewMap = window.L.map(pMapEl, { zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, doubleClickZoom: false, scrollWheelZoom: false, boxZoom: false, tap: false }).setView([data.place.latitude, data.place.longitude], 17)
+        createTileLayer().addTo(previewMap)
+        const icon = window.L.divIcon({ className: '', html: '<div class="wx-map-pin selected"></div>', iconSize: [34, 34], iconAnchor: [17, 34] })
+        window.L.marker([data.place.latitude, data.place.longitude], { icon }).addTo(previewMap)
+        setTimeout(() => { if (previewMap) previewMap.invalidateSize() }, 80)
+        pMapEl.onclick = async () => {
+          const chosen = await openPlacePickerModal(data.place)
+          if (chosen) { data.place = chosen; data.fieldErrors = {}; draw() }
+        }
+      }
+
+      stage.querySelector('#c-title').oninput = e => { data.title = e.target.value }
+      stage.querySelector('#c-spell').oninput = e => {
+        data.spell = e.target.value
+        stage.querySelector('#c-spell-count').textContent = `${Array.from(data.spell).length} / 20`
+        const subBtn = stage.querySelector('#c-submit')
+        subBtn.disabled = data.publishing || !data.place || !data.spell.trim()
+      }
+      stage.querySelector('#c-choose-place').onclick = async () => {
+        const chosen = await openPlacePickerModal(data.place)
+        if (chosen) { data.place = chosen; data.fieldErrors = {}; draw() }
+      }
+      stage.querySelectorAll('[data-vis]').forEach(el => {
+        el.onclick = () => {
+          if (data.editing) return
+          data.visibility = el.dataset.vis
+          data.fieldErrors = {}
+          draw()
+        }
+      })
+      const chooseFriends = stage.querySelector('#c-choose-friends')
+      if (chooseFriends) {
+        chooseFriends.onclick = async () => {
+          const picked = await openRecipientsModal(allFriends, data.recipients)
+          if (picked) { data.recipients = picked; draw() }
+        }
+      }
+      const limitEl = stage.querySelector('#c-limit')
+      if (limitEl) limitEl.oninput = e => { data.maxSuccessCount = e.target.value }
+
+      stage.querySelector('#c-repeat').onchange = e => { data.allowRepeat = e.target.checked }
+      const radInput = stage.querySelector('#c-radius')
+      const radSlider = stage.querySelector('#c-slider')
+      radInput.oninput = e => {
+        data.radius = e.target.value
+        data.radiusSlider = Math.max(1, Math.min(100, Number(data.radius) || 10))
+        radSlider.value = String(data.radiusSlider)
+      }
+      radSlider.oninput = e => {
+        data.radiusSlider = Number(e.target.value)
+        data.radius = String(data.radiusSlider)
+        radInput.value = data.radius
+      }
+      stage.querySelector('#c-dl-toggle').onclick = () => { data.showDeadline = !data.showDeadline; draw() }
+      const hasDl = stage.querySelector('#c-has-dl')
+      if (hasDl) hasDl.onchange = e => { data.hasDeadline = e.target.checked; draw() }
+      const dlDate = stage.querySelector('#c-dl-date')
+      if (dlDate) dlDate.onchange = e => { data.deadlineDate = e.target.value }
+      const dlTime = stage.querySelector('#c-dl-time')
+      if (dlTime) dlTime.onchange = e => { data.deadlineTime = e.target.value }
+
+      stage.querySelector('#c-submit').onclick = async () => {
+        data.error = ''
+        data.fieldErrors = {}
+        const spell = data.spell.trim()
+        if (!data.place) { data.fieldErrors.place = '请选择任务地点'; draw(); return }
+        if (!spell || !/[A-Za-z0-9\u4e00-\u9fff]/.test(spell)) { data.fieldErrors.spell = '咒语需要包含可朗读的文字'; draw(); return }
+        const radiusNum = Number.parseInt(data.radius, 10)
+        if (!Number.isSafeInteger(radiusNum) || radiusNum < 1) { data.error = '打卡半径须为正整数'; draw(); return }
+
+        let limitNum = 1
+        let recipientIds = []
+        if (data.visibility === 'directed') {
+          recipientIds = data.recipients.map(r => r.id)
+          if (!recipientIds.length) { data.fieldErrors.recipients = '请至少选择一位接收好友'; draw(); return }
+          limitNum = recipientIds.length
+        } else {
+          limitNum = Number.parseInt(data.maxSuccessCount, 10)
+          if (!Number.isSafeInteger(limitNum) || limitNum < 1) { data.fieldErrors.maxSuccessCount = '首次打卡人数上限须为正整数'; draw(); return }
+        }
+
+        let deadline = null
+        if (data.hasDeadline) {
+          const dt = new Date(`${data.deadlineDate}T${data.deadlineTime}`)
+          if (Number.isNaN(dt.getTime()) || dt.getTime() <= Date.now()) {
+            data.fieldErrors.deadline = '请选择未来的截止时间'
+            data.showDeadline = true
+            draw()
+            return
+          }
+          deadline = dt.toISOString()
+        }
+
+        data.publishing = true
+        draw()
+        try {
+          const body = {
+            title: data.title.trim(),
+            place_name: data.place.name,
+            address: data.place.address,
+            latitude: data.place.latitude,
+            longitude: data.place.longitude,
+            spell,
+            radius: radiusNum,
+            participant_limit: limitNum,
+            max_success_count: limitNum,
+            visibility: data.visibility,
+            allow_repeat: data.allowRepeat,
+            recipient_ids: recipientIds,
+            deadline,
+            ...(data.editing ? { version: data.version } : {})
+          }
+          const saved = await apiRequest(data.editing ? `/tasks/${editId}` : '/tasks', {
+            method: data.editing ? 'PATCH' : 'POST',
+            data: body,
+            auth: 'required'
+          })
+          showToast(data.editing ? '已保存' : '已发布')
+          navigate(`#/task/${saved.id}`)
+        } catch (err) {
+          data.error = err.message
+          data.publishing = false
+          draw()
+        }
+      }
+    }
+
+    draw()
+  }
+
+  // ==================== 5. 个人主页、编辑资料、设置（1:1 复刻 pages/profile & profile-edit & settings） ====================
+  async function renderProfilePage(stage) {
+    if (!state.player) {
+      stage.innerHTML = `
+        <div class="page profile-page">
+          <div class="section profile-identity" style="text-align:center;padding:24px 16px">
+            <div class="avatar publisher-placeholder" style="margin:0 auto 10px">BIT</div>
+            <div class="title">登录后同步个人资料与打卡记录</div>
+            <div class="meta" style="margin-bottom:14px">支持手机、电脑、平板多端同号登录</div>
+            <button type="button" class="button-primary" id="p-login">登录 / 创建账号</button>
+          </div>
+          <div class="section profile-navigation">
+            <button type="button" class="navigation-row" id="p-nav-rank"><span class="navigation-label"><span class="rank-icon"><span></span><span></span><span></span></span>打卡排行</span><span class="chevron">›</span></button>
+            <button type="button" class="navigation-row" id="p-nav-settings"><span class="navigation-label"><span class="settings-icon">⚙</span>设置</span><span class="chevron">›</span></button>
+          </div>
+        </div>
+      `
+      stage.querySelector('#p-login').onclick = async () => { if (await openLoginModal()) renderProfilePage(stage) }
+      stage.querySelector('#p-nav-rank').onclick = () => navigate('#/rankings')
+      stage.querySelector('#p-nav-settings').onclick = () => navigate('#/settings')
+      return
+    }
+
+    stage.innerHTML = '<div class="page profile-page"><div class="loading">正在读取玩家信息</div></div>'
+    try {
+      const player = await apiRequest('/me', { auth: 'required' })
+      saveStoredPlayer({ ...state.player, nickname: player.nickname, avatar_url: player.avatar_url || '' })
+      const records = (player.records || []).slice(0, 2).map(recordView)
+      stage.innerHTML = `
+        <div class="page profile-page">
+          <div class="section profile-identity">
+            <div class="profile-heading">
+              ${avatarHtml(player.avatar_url || '', 'avatar')}
+              <div class="profile-name">
+                <div class="title">${esc(player.nickname)}</div>
+                <div class="meta">ID：${player.id}</div>
+              </div>
+              <button type="button" class="button-outline" data-size="mini" id="p-edit">编辑资料</button>
+            </div>
+            <div class="profile-counts">
+              <button type="button" class="profile-count" id="p-pub"><div class="count-value">${player.published_count}</div><div class="meta">发布任务</div></button>
+              <button type="button" class="profile-count" id="p-comp"><div class="count-value">${player.completed_task_count}</div><div class="meta">完成任务</div></button>
+              <button type="button" class="profile-count" id="p-chk"><div class="count-value">${player.checkin_count}</div><div class="meta">打卡次数</div></button>
+            </div>
+          </div>
+
+          <div class="section profile-navigation">
+            <button type="button" class="navigation-row" id="p-friends">
+              <span class="navigation-label"><img class="pin-icon" src="/assets/tabbar/profile-selected.png" alt="">我的好友${state.incomingFriendsCount ? `<span class="badge pending">${state.incomingFriendsCount}</span>` : ''}</span>
+              <span class="chevron">›</span>
+            </button>
+            <button type="button" class="navigation-row" id="p-rankings">
+              <span class="navigation-label"><span class="rank-icon"><span></span><span></span><span></span></span>打卡排行</span>
+              <span class="chevron">›</span>
+            </button>
+            <button type="button" class="navigation-row" id="p-settings">
+              <span class="navigation-label"><span class="settings-icon">⚙</span>设置</span>
+              <span class="chevron">›</span>
+            </button>
+          </div>
+
+          <div class="section history-section">
+            <div class="section-heading history-section-heading">
+              <div class="title">我的打卡记录</div>
+              <span class="meta">共 ${player.checkin_count} 次打卡</span>
+            </div>
+            ${!records.length ? '<div class="empty"><div class="title">暂无打卡记录</div></div>' : records.map(item => `
+              <div class="record history-link" data-tid="${item.task_id}">
+                <img class="pin-icon" src="/assets/tabbar/map-selected.png" alt="">
+                <div class="history-main">
+                  <div class="history-heading">
+                    <div class="history-title">${esc(item.place_name)}</div>
+                    ${item.ordinal > 1 ? `<span class="badge info">本任务第 ${item.ordinal} 次</span>` : ''}
+                  </div>
+                  <div class="meta history-place">咒语：${esc(item.spell)}</div>
+                  <div class="meta">${esc(item.timeText)}</div>
+                </div>
+                <span class="chevron">›</span>
+              </div>
+            `).join('')}
+            <button type="button" class="button-link history-all" id="p-all-rec">查看全部记录<span class="chevron">›</span></button>
+          </div>
+        </div>
+      `
+      stage.querySelector('#p-edit').onclick = () => navigate('#/profile-edit')
+      stage.querySelector('#p-pub').onclick = () => navigate('#/me-list/published')
+      stage.querySelector('#p-comp').onclick = () => navigate('#/me-list/completed')
+      stage.querySelector('#p-chk').onclick = () => navigate('#/me-list/records')
+      stage.querySelector('#p-all-rec').onclick = () => navigate('#/me-list/records')
+      stage.querySelector('#p-friends').onclick = () => navigate('#/friends')
+      stage.querySelector('#p-rankings').onclick = () => navigate('#/rankings')
+      stage.querySelector('#p-settings').onclick = () => navigate('#/settings')
+      stage.querySelectorAll('[data-tid]').forEach(el => {
+        el.onclick = () => navigate('#/task/' + el.dataset.tid)
+      })
+    } catch (err) {
+      stage.innerHTML = `<div class="page profile-page"><div class="error"><div class="error-title">未能读取个人资料</div><div class="error-detail">${esc(err.message)}</div></div></div>`
+    }
+  }
+
+  function cropAvatarFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file)
+      const img = new Image()
+      img.onload = () => {
+        URL.revokeObjectURL(url)
+        const side = Math.min(img.naturalWidth, img.naturalHeight)
+        const out = Math.min(640, side)
+        const canvas = document.createElement('canvas')
+        canvas.width = out
+        canvas.height = out
+        canvas.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out)
+        canvas.toBlob(b => (b ? resolve(b) : reject(new Error('头像处理失败'))), 'image/jpeg', 0.88)
+      }
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('请选择有效的 JPG、PNG 或 WebP 图片')) }
+      img.src = url
+    })
+  }
+
+  async function renderProfileEditPage(stage) {
+    stage.innerHTML = '<div class="page profile-edit-page"><div class="loading">正在读取个人资料</div></div>'
+    try {
+      const player = await apiRequest('/me', { auth: 'required' })
+      stage.innerHTML = `
+        <div class="page profile-edit-page">
+          <div id="pe-err" class="error" hidden><div class="error-title">保存未完成</div><div class="error-detail" id="pe-err-msg"></div></div>
+          <div class="section">
+            <label class="avatar-row">
+              <span class="field-label">头像（点击更换）</span>
+              <span id="pe-avatar-box">${avatarHtml(player.avatar_url || '', 'editor-avatar')}</span>
+              <input id="pe-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            </label>
+            <div class="profile-id"><span class="field-label">ID</span><span class="meta">${player.id}</span></div>
+            <div class="field" style="margin-bottom:0">
+              <label for="pe-nick" class="field-label" style="display:block;margin-bottom:8px">昵称</label>
+              <input id="pe-nick" class="input" maxlength="20" value="${esc(player.nickname)}" placeholder="填写昵称">
+            </div>
+          </div>
+          <button type="button" class="button-primary save-profile" id="pe-save">保存昵称</button>
+        </div>
+      `
+      const showErr = msg => {
+        stage.querySelector('#pe-err-msg').textContent = msg
+        stage.querySelector('#pe-err').hidden = false
+      }
+      stage.querySelector('#pe-file').onchange = async e => {
+        const f = e.target.files && e.target.files[0]
+        if (!f) return
+        stage.querySelector('#pe-err').hidden = true
+        try {
+          const blob = await cropAvatarFile(f)
+          const fd = new FormData()
+          fd.append('file', blob, 'avatar.jpg')
+          const up = await apiRequest('/me/avatar', { method: 'POST', formData: fd, auth: 'required' })
+          saveStoredPlayer({ ...state.player, avatar_url: up.avatar_url })
+          stage.querySelector('#pe-avatar-box').innerHTML = avatarHtml(up.avatar_url, 'editor-avatar')
+          showToast('头像已更新')
+        } catch (err) { showErr(err.message) }
+      }
+      stage.querySelector('#pe-save').onclick = async () => {
+        const nickname = stage.querySelector('#pe-nick').value.trim()
+        if (!nickname) { showErr('昵称不能为空'); return }
+        stage.querySelector('#pe-err').hidden = true
+        try {
+          const res = await apiRequest('/me', { method: 'PATCH', data: { nickname }, auth: 'required' })
+          saveStoredPlayer({ ...state.player, nickname: res.nickname })
+          showToast('昵称已保存')
+          history.back()
+        } catch (err) { showErr(err.message) }
+      }
+    } catch (err) {
+      stage.innerHTML = `<div class="page profile-edit-page"><div class="error"><div class="error-title">未能读取个人资料</div><div class="error-detail">${esc(err.message)}</div></div></div>`
+    }
+  }
+
+  function renderSettingsPage(stage) {
+    stage.innerHTML = `
+      <div class="page settings-page">
+        <div class="section settings-list">
+          <button type="button" class="settings-row" id="s-edit"><span>个人资料</span><span class="chevron">›</span></button>
+          <button type="button" class="settings-row" id="s-switch"><span>${state.player ? '切换账号' : '登录账号'}</span><span class="chevron">›</span></button>
+          ${state.player ? '<button type="button" class="settings-row" id="s-logout"><span style="color:var(--danger)">退出当前账号</span><span class="chevron">›</span></button>' : ''}
+          <button type="button" class="settings-row" id="s-about"><span>关于声控打卡</span><span class="chevron">›</span></button>
+        </div>
+      </div>
+    `
+    stage.querySelector('#s-edit').onclick = () => navigate('#/profile-edit')
+    stage.querySelector('#s-switch').onclick = async () => {
+      if (await openLoginModal('输入用户名与口令切换玩家身份')) navigate('#/profile')
+    }
+    const logoutBtn = stage.querySelector('#s-logout')
+    if (logoutBtn) {
+      logoutBtn.onclick = async () => {
+        if (!await showModalDialog({ title: '退出登录', content: '确认退出当前账号？', danger: true })) return
+        saveStoredPlayer(null)
+        state.pendingCount = 0
+        state.incomingFriendsCount = 0
+        updateTabBadges()
+        showToast('已退出登录')
+        navigate('#/profile')
+      }
+    }
+    stage.querySelector('#s-about').onclick = () => {
+      showModalDialog({ title: '关于声控打卡', content: 'BIT 声控打卡 · 多端网页版\n支持手机、平板与电脑浏览器访问，与 V2 游戏服务实时互通。', showCancel: false })
+    }
+  }
+
+  // ==================== 6. 好友与历史记录（1:1 复刻 pages/friends & friend-profile） ====================
+  async function renderFriendsPage(stage, subview = 'friends') {
+    let friendKeyword = ''
+    let searchKeyword = ''
+    let searched = false
+    let searchResults = []
+    let hasMore = false
+    let reqTab = 'incoming'
+
+    const load = async () => {
+      stage.innerHTML = '<div class="page friends-page"><div class="loading">正在加载好友</div></div>'
+      try {
+        const res = await apiRequest('/friends', { auth: 'required' })
+        state.incomingFriendsCount = (res.incoming || []).length
+        updateTabBadges()
+
+        const draw = () => {
+          const friends = (res.friends || []).slice().sort((a, b) => a.nickname.localeCompare(b.nickname, 'zh-CN'))
+          const visibleFriends = friendKeyword
+            ? friends.filter(f => f.nickname.toLowerCase().includes(friendKeyword.toLowerCase()))
+            : friends
+
+          stage.innerHTML = `
+            <div class="page friends-page">
+              ${subview === 'friends' ? `
+                <div class="friends-toolbar">
+                  <button type="button" class="button-outline friends-request-button" data-size="mini" id="f-open-req">
+                    好友申请${res.incoming.length ? `<span class="badge pending">${res.incoming.length}</span><span class="friend-request-dot"></span>` : ''}
+                  </button>
+                  <button type="button" class="button-primary" data-size="mini" id="f-open-add">添加好友</button>
+                </div>
+                <div class="search-field" style="margin-bottom:12px">
+                  <input id="f-filter" maxlength="20" value="${esc(friendKeyword)}" placeholder="搜索好友昵称">
+                </div>
+                <div class="section">
+                  <div class="section-heading"><span class="meta">好友 · ${friends.length} 人</span></div>
+                  ${!friends.length ? '<div class="hint">还没有好友</div>' : (!visibleFriends.length ? '<div class="hint">未找到匹配的好友</div>' : visibleFriends.map(item => `
+                    <div class="friend-row" style="cursor:pointer" data-fid="${item.id}">
+                      ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
+                      <div class="friend-name">${esc(item.nickname)}</div>
+                      <span class="chevron">›</span>
+                    </div>
+                  `).join(''))}
+                </div>
+              ` : ''}
+
+              ${subview === 'add' ? `
+                <div class="search-controls">
+                  <div class="search-field">
+                    <input id="f-q" maxlength="20" value="${esc(searchKeyword)}" placeholder="输入玩家昵称">
+                  </div>
+                  <button type="button" class="button-primary" data-size="mini" id="f-do-search">搜索</button>
+                </div>
+                ${searched ? `
+                  <div class="section">
+                    ${!searchResults.length ? '<div class="hint">未找到玩家</div>' : searchResults.map(item => `
+                      <div class="friend-row">
+                        ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
+                        <div class="friend-name">
+                          ${esc(item.nickname)}
+                          ${item.relationship === 'friends' || item.relationship === 'outgoing' ? `<div class="meta">${item.relationship === 'friends' ? '已是好友' : '已申请'}</div>` : ''}
+                        </div>
+                        ${item.relationship === 'none' ? `<button type="button" class="button-soft" data-size="mini" data-add-id="${item.id}">添加</button>` : ''}
+                        ${item.relationship === 'incoming' ? '<button type="button" class="button-soft" data-size="mini" id="f-goto-in">处理申请</button>' : ''}
+                      </div>
+                    `).join('')}
+                    ${hasMore ? '<div class="hint">匹配较多，请补充昵称</div>' : ''}
+                  </div>
+                ` : ''}
+              ` : ''}
+
+              ${subview === 'requests' ? `
+                <div class="tabs" style="margin-bottom:12px">
+                  <button type="button" class="tab ${reqTab === 'incoming' ? 'selected' : ''}" data-rtab="incoming">收到的${res.incoming.length ? ` (${res.incoming.length})` : ''}</button>
+                  <button type="button" class="tab ${reqTab === 'outgoing' ? 'selected' : ''}" data-rtab="outgoing">发出的</button>
+                </div>
+                <div class="section">
+                  ${reqTab === 'incoming' ? (
+                    !res.incoming.length ? '<div class="hint">暂无收到的申请</div>' : res.incoming.map(item => `
+                      <div>
+                        <div class="friend-row" style="border-bottom:0">
+                          ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
+                          <div class="friend-name">${esc(item.nickname)}</div>
+                        </div>
+                        <div class="request-actions">
+                          <button type="button" class="button-link" data-size="mini" data-dec-id="${item.id}" data-ok="no">拒绝</button>
+                          <button type="button" class="button-soft" data-size="mini" data-dec-id="${item.id}" data-ok="yes">接受</button>
+                        </div>
+                      </div>
+                    `).join('')
+                  ) : (
+                    !res.outgoing.length ? '<div class="hint">暂无发出的申请</div>' : res.outgoing.map(item => `
+                      <div class="friend-row">
+                        ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
+                        <div class="friend-name">${esc(item.nickname)}<div class="meta">等待对方处理</div></div>
+                        <button type="button" class="button-link" data-size="mini" data-cancel-id="${item.id}">撤回</button>
+                      </div>
+                    `).join('')
+                  )}
+                </div>
+              ` : ''}
+            </div>
+          `
+
+          const openReq = stage.querySelector('#f-open-req')
+          if (openReq) openReq.onclick = () => navigate('#/friends/requests')
+          const openAdd = stage.querySelector('#f-open-add')
+          if (openAdd) openAdd.onclick = () => navigate('#/friends/add')
+          const fFilter = stage.querySelector('#f-filter')
+          if (fFilter) {
+            fFilter.oninput = e => {
+              friendKeyword = e.target.value
+              draw()
+              stage.querySelector('#f-filter').focus()
+            }
+          }
+          stage.querySelectorAll('[data-fid]').forEach(row => {
+            row.onclick = () => navigate('#/friend/' + row.dataset.fid)
+          })
+
+          const runPlayerSearch = async () => {
+            searchKeyword = stage.querySelector('#f-q').value.trim()
+            if (!searchKeyword) return
+            try {
+              const sr = await apiRequest('/players/search?q=' + encodeURIComponent(searchKeyword), { auth: 'required' })
+              searchResults = sr.players || []
+              hasMore = !!sr.has_more
+              searched = true
+              draw()
+            } catch (err) { showToast(err.message) }
+          }
+          const searchBtn = stage.querySelector('#f-do-search')
+          if (searchBtn) {
+            searchBtn.onclick = runPlayerSearch
+            stage.querySelector('#f-q').onkeydown = e => { if (e.key === 'Enter') runPlayerSearch() }
+          }
+          stage.querySelectorAll('[data-add-id]').forEach(btn => {
+            btn.onclick = async () => {
+              try {
+                await apiRequest('/friends', { method: 'POST', data: { player_id: Number(btn.dataset.addId) }, auth: 'required' })
+                showToast('已发送申请')
+                await runPlayerSearch()
+              } catch (err) { showToast(err.message) }
+            }
+          })
+          const gotoIn = stage.querySelector('#f-goto-in')
+          if (gotoIn) gotoIn.onclick = () => navigate('#/friends/requests')
+
+          stage.querySelectorAll('[data-rtab]').forEach(btn => {
+            btn.onclick = () => { reqTab = btn.dataset.rtab; draw() }
+          })
+          stage.querySelectorAll('[data-dec-id]').forEach(btn => {
+            btn.onclick = async () => {
+              try {
+                await apiRequest(`/friends/${btn.dataset.decId}`, { method: 'PATCH', data: { accept: btn.dataset.ok === 'yes' }, auth: 'required' })
+                showToast('操作成功')
+                await load()
+              } catch (err) { showToast(err.message) }
+            }
+          })
+          stage.querySelectorAll('[data-cancel-id]').forEach(btn => {
+            btn.onclick = async () => {
+              if (!await showModalDialog({ title: '撤回申请', content: '确认撤回这条好友申请？' })) return
+              try {
+                await apiRequest(`/friends/${btn.dataset.cancelId}`, { method: 'DELETE', auth: 'required' })
+                showToast('已撤回')
+                await load()
+              } catch (err) { showToast(err.message) }
+            }
+          })
+        }
+
+        draw()
+      } catch (err) {
+        stage.innerHTML = `<div class="page friends-page"><div class="error"><div class="error-title">好友操作未完成</div><div class="error-detail">${esc(err.message)}</div></div></div>`
+      }
+    }
+
+    await load()
+  }
+
+  async function renderPersonRecordsPage(stage, { self = false, friendId = null, view = 'profile' } = {}) {
+    stage.innerHTML = `<div class="page friend-profile-page"><div class="loading">${view === 'profile' ? '正在读取好友主页' : '正在加载详情'}</div></div>`
+    let cursor = null
+    let records = []
+    let tasks = []
+    let profile = null
+
+    const uniqueByTask = list => {
+      const seen = new Set()
+      return list.filter(r => {
+        if (seen.has(r.task_id)) return false
+        seen.add(r.task_id)
+        return true
+      })
+    }
+
+    const fetchPage = async append => {
+      if (self && view === 'published') {
+        const res = await apiRequest('/tasks?scope=mine', { auth: 'required' })
+        profile = state.player
+        tasks = (res.tasks || []).sort((a, b) => b.id - a.id).map(taskView)
+        cursor = null
+        return
+      }
+      const url = (self ? '/me' : `/friends/${friendId}/profile`) + (append && cursor ? `?before=${cursor}` : '')
+      const res = await apiRequest(url, { auth: 'required' })
+      profile = res
+      cursor = res.next_cursor || null
+      const mapped = (res.records || []).map(recordView)
+      records = append ? records.concat(mapped) : mapped
+      if (view === 'completed') records = uniqueByTask(records)
+    }
+
+    const draw = () => {
+      const shownRecords = view === 'profile' ? records.slice(0, 2) : records
+      stage.innerHTML = `
+        <div class="page friend-profile-page">
+          ${view === 'profile' ? `
+            <div class="section">
+              <div class="profile-heading">
+                ${avatarHtml(profile.avatar_url || '', 'avatar')}
+                <div class="profile-name">
+                  <div class="title">${esc(profile.nickname)}</div>
+                  <div class="meta">ID：${profile.id}</div>
+                </div>
+              </div>
+              <div class="profile-counts">
+                <div><div class="count-value">${profile.completed_task_count}</div><div class="meta">完成任务</div></div>
+                <div><div class="count-value">${profile.checkin_count}</div><div class="meta">打卡次数</div></div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${view === 'published' ? `
+            <div class="section">
+              ${!tasks.length ? '<div class="empty"><div class="title">暂无发布任务</div></div>' : tasks.map(item => `
+                <div class="record history-link" data-tid="${item.id}">
+                  <div class="history-main">
+                    <div class="history-heading">
+                      <div class="history-title">${esc(item.title)}</div>
+                      <span class="badge ${item.statusClass}">${esc(item.statusText)}</span>
+                      <span class="badge ${item.completionClass}">${esc(item.completionText)}</span>
+                    </div>
+                    <div class="meta history-place">${esc(item.place_name)}</div>
+                    <div class="meta">${esc(item.spell)} · ${esc(item.timeText)}</div>
+                  </div>
+                  <span class="chevron">›</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="section">
+              <div class="section-heading history-section-heading">
+                ${view === 'profile' ? '<div class="title">成功打卡记录</div>' : ''}
+                <span class="meta">${view === 'completed' ? `${profile.completed_task_count} 项` : `共 ${self ? profile.checkin_count : profile.visible_record_count} 次打卡`}</span>
+              </div>
+              ${!shownRecords.length ? `<div class="empty"><div class="title">${view === 'completed' ? '暂无完成任务' : '暂无打卡记录'}</div></div>` : shownRecords.map(item => `
+                <div class="record history-link" data-tid="${item.task_id}">
+                  <div class="history-main">
+                    <div class="history-heading">
+                      <div class="history-title">${esc(item.place_name)}</div>
+                      ${view !== 'completed' && item.ordinal > 1 ? `<span class="badge info">本任务第 ${item.ordinal} 次</span>` : ''}
+                    </div>
+                    <div class="meta history-place">咒语：${esc(item.spell)}</div>
+                    <div class="meta">${esc(item.timeText)}</div>
+                  </div>
+                  <span class="chevron">›</span>
+                </div>
+              `).join('')}
+              ${view === 'profile' ? '<button type="button" class="button-link history-all" id="fp-all">查看全部记录<span class="chevron">›</span></button>' : ''}
+              ${view !== 'profile' && cursor ? '<button type="button" class="button-link history-all" id="fp-more">加载更多</button>' : ''}
+              ${view !== 'profile' && shownRecords.length && !cursor ? '<div class="list-footer">已显示全部记录</div>' : ''}
+            </div>
+          `}
+
+          ${view === 'profile' ? '<button type="button" class="button-danger" style="width:100%" id="fp-remove">解除好友</button>' : ''}
+        </div>
+      `
+
+      stage.querySelectorAll('[data-tid]').forEach(el => {
+        el.onclick = () => navigate('#/task/' + el.dataset.tid)
+      })
+      const allBtn = stage.querySelector('#fp-all')
+      if (allBtn) allBtn.onclick = () => navigate(`#/friend/${friendId}/records`)
+      const moreBtn = stage.querySelector('#fp-more')
+      if (moreBtn) moreBtn.onclick = async () => { await fetchPage(true); draw() }
+      const rmBtn = stage.querySelector('#fp-remove')
+      if (rmBtn) {
+        rmBtn.onclick = async () => {
+          if (!await showModalDialog({ title: '解除好友', content: `确认解除与“${profile.nickname}”的好友关系？`, confirmText: '解除', danger: true })) return
+          try {
+            await apiRequest(`/friends/${friendId}`, { method: 'DELETE', auth: 'required' })
+            showToast('已解除好友')
+            navigate('#/friends')
+          } catch (err) { showToast(err.message) }
+        }
+      }
+    }
+
+    try {
+      await fetchPage(false)
+      draw()
+    } catch (err) {
+      stage.innerHTML = `<div class="page friend-profile-page"><div class="error"><div class="error-title">操作未完成</div><div class="error-detail">${esc(err.message)}</div></div></div>`
+    }
+  }
+
+  // ==================== 7. 打卡排行（1:1 复刻 pages/rankings） ====================
+  async function renderRankingsPage(stage) {
+    const metric = state.rankingsMetric
+    const metricText = metric === 'checkins' ? '累计打卡次数' : '完成任务数'
+    stage.innerHTML = '<div class="page rankings-page"><div class="loading">正在读取排行</div></div>'
+    try {
+      const res = await apiRequest(`/rankings?metric=${metric}`, { auth: 'required' })
+      const myRank = res.my_rank
+      const players = res.players || []
+      const myId = state.player && state.player.id
+      stage.innerHTML = `
+        <div class="page rankings-page">
+          <div class="tabs metric-tabs" style="margin-bottom:12px">
+            <button type="button" class="tab ${metric === 'completed_tasks' ? 'selected' : ''}" data-m="completed_tasks">完成任务</button>
+            <button type="button" class="tab ${metric === 'checkins' ? 'selected' : ''}" data-m="checkins">累计打卡</button>
+          </div>
+          <div class="section my-rank">
+            <div><div class="meta">我的排名</div><div class="rank-value ${myRank ? '' : 'unranked'}">${myRank ? myRank.rank : '暂未上榜'}</div></div>
+            <div class="my-count"><div class="meta">${esc(metricText)}</div><div class="rank-value">${myRank ? myRank.score : 0}</div></div>
+          </div>
+          ${players.length ? `
+            <div class="section ranking-list">
+              ${players.slice(0, 10).map(item => `
+                <div class="ranking-row ${item.id === myId ? 'current-player' : ''}">
+                  <div class="rank-number">
+                    <span class="rank-badge ${item.rank <= 3 ? 'rank-medal rank-medal-' + item.rank : ''}"><span class="rank-digit">${item.rank}</span></span>
+                  </div>
+                  <div class="rank-player">
+                    ${avatarHtml(item.avatar_url || '')}
+                    <div class="rank-name">${esc(item.nickname)}${item.id === myId ? '<span class="badge active current-label">我</span>' : ''}</div>
+                  </div>
+                  <div class="rank-score">${item.score}</div>
+                </div>
+              `).join('')}
+              ${res.total_count > 10 ? '<div class="list-footer">前 10 名</div>' : ''}
+            </div>
+          ` : `
+            <div class="empty">
+              <div class="title">还没有人上榜</div>
+              <div class="meta">成功打卡后留下你的名次</div>
+              <button type="button" class="button-primary" id="rk-tasks">查看任务</button>
+            </div>
+          `}
+        </div>
+      `
+      stage.querySelectorAll('[data-m]').forEach(btn => {
+        btn.onclick = () => {
+          state.rankingsMetric = btn.dataset.m
+          renderRankingsPage(stage)
+        }
+      })
+      const rkTasks = stage.querySelector('#rk-tasks')
+      if (rkTasks) rkTasks.onclick = () => navigate('#/tasks')
+    } catch (err) {
+      stage.innerHTML = `<div class="page rankings-page"><div class="error"><div class="error-title">未能加载打卡排行</div><div class="error-detail">${esc(err.message)}</div></div></div>`
+    }
+  }
+
+  // ==================== 路由与生命周期 ====================
+  function navigate(hash) {
+    if (window.location.hash === hash) route()
+    else window.location.hash = hash
+  }
+
+  function route() {
+    if (typeof state.cleanup === 'function') {
+      try { state.cleanup() } catch (_) {}
+      state.cleanup = null
+    }
+    const raw = (window.location.hash || '#/map').replace(/^#\/?/, '')
+    const parts = raw.split('/').filter(Boolean)
+    const head = parts[0] || 'map'
+
+    const mapPage = document.getElementById('page-map')
+    const stage = document.getElementById('page-stage')
+
+    if (head === 'map') {
+      mapPage.hidden = false
+      stage.hidden = true
+      stage.innerHTML = ''
+      updateHeaderAndTabs({ title: 'BIT 声控打卡', activeTab: 'map', showBack: false })
+      ensureHomeMap()
+      setTimeout(() => { if (homeMap) homeMap.invalidateSize() }, 50)
+      loadMapData()
+      if (!state.position) triggerMapLocate()
+      else syncHomeUserDot()
+      return
+    }
+
+    mapPage.hidden = true
+    stage.hidden = false
+    window.scrollTo(0, 0)
+
+    if (head === 'tasks') {
+      updateHeaderAndTabs({ title: 'BIT 声控打卡', activeTab: 'tasks', showBack: false })
+      renderTasksPage(stage)
+    } else if (head === 'profile') {
+      updateHeaderAndTabs({ title: 'BIT 声控打卡', activeTab: 'profile', showBack: false })
+      renderProfilePage(stage)
+    } else if (head === 'profile-edit') {
+      updateHeaderAndTabs({ title: '个人资料', activeTab: 'profile', showBack: true })
+      renderProfileEditPage(stage)
+    } else if (head === 'settings') {
+      updateHeaderAndTabs({ title: '设置', activeTab: 'profile', showBack: true })
+      renderSettingsPage(stage)
+    } else if (head === 'rankings') {
+      updateHeaderAndTabs({ title: '打卡排行', activeTab: 'profile', showBack: true })
+      renderRankingsPage(stage)
+    } else if (head === 'friends') {
+      const sub = parts[1] || 'friends'
+      const titles = { friends: '我的好友', add: '添加好友', requests: '好友申请' }
+      updateHeaderAndTabs({ title: titles[sub] || '我的好友', activeTab: 'profile', showBack: true })
+      renderFriendsPage(stage, sub)
+    } else if (head === 'friend' && parts[1]) {
+      const view = parts[2] === 'records' ? 'records' : 'profile'
+      updateHeaderAndTabs({ title: view === 'records' ? '成功打卡记录' : '好友主页', activeTab: 'profile', showBack: true })
+      renderPersonRecordsPage(stage, { self: false, friendId: Number(parts[1]), view })
+    } else if (head === 'me-list' && parts[1]) {
+      const view = parts[1]
+      const titles = { records: '我的打卡记录', published: '发布任务', completed: '完成任务' }
+      updateHeaderAndTabs({ title: titles[view] || '我的记录', activeTab: 'profile', showBack: true })
+      renderPersonRecordsPage(stage, { self: true, view })
+    } else if (head === 'create') {
+      updateHeaderAndTabs({ title: 'BIT 声控打卡', activeTab: 'tasks', showBack: true })
+      renderCreatePage(stage, null)
+    } else if (head === 'edit' && parts[1]) {
+      updateHeaderAndTabs({ title: '编辑任务', activeTab: 'tasks', showBack: true })
+      renderCreatePage(stage, Number(parts[1]))
+    } else if (head === 'task' && parts[1]) {
+      updateHeaderAndTabs({ title: 'BIT 声控打卡', activeTab: 'tasks', showBack: true })
+      renderTaskDetailPage(stage, Number(parts[1]))
+    } else {
+      navigate('#/map')
+    }
+  }
+
+  function preventNonMapZoom() {
+    const inZoomableMap = target => !!(target && target.closest && target.closest('#home-map, #pm-map'))
+    document.addEventListener('gesturestart', e => {
+      if (!inZoomableMap(e.target)) e.preventDefault()
+    }, { passive: false })
+    document.addEventListener('gesturechange', e => {
+      if (!inZoomableMap(e.target)) e.preventDefault()
+    }, { passive: false })
+    document.addEventListener('gestureend', e => {
+      if (!inZoomableMap(e.target)) e.preventDefault()
+    }, { passive: false })
+    document.addEventListener('touchmove', e => {
+      if (e.touches && e.touches.length > 1 && !inZoomableMap(e.target)) {
+        e.preventDefault()
+      }
+    }, { passive: false })
+    let lastTouchEnd = 0
+    document.addEventListener('touchend', e => {
+      if (inZoomableMap(e.target)) return
+      const now = Date.now()
+      if (now - lastTouchEnd <= 300) e.preventDefault()
+      lastTouchEnd = now
+    }, { passive: false })
+  }
+
+  function init() {
+    preventNonMapZoom()
+    renderTopAccountSlot()
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      btn.onclick = () => navigate('#/' + btn.dataset.tab)
+    })
+    document.getElementById('nav-back-btn').onclick = () => {
+      if (window.history.length > 1) window.history.back()
+      else navigate('#/map')
+    }
+    document.getElementById('map-publish-btn').onclick = () => navigate('#/create')
+    document.getElementById('map-filter-btn').onclick = () => {
+      state.map.filtersOpen = !state.map.filtersOpen
+      renderMapPage()
+    }
+    document.getElementById('map-refresh-btn').onclick = () => loadMapData()
+    document.getElementById('map-locate-btn').onclick = () => triggerMapLocate()
+
+    window.addEventListener('hashchange', route)
+    window.addEventListener('resize', () => {
+      if (homeMap && !document.getElementById('page-map').hidden) {
+        homeMap.invalidateSize()
+        renderMapPage()
+      }
+    })
+    refreshCounts()
+    route()
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init)
+  else init()
+})()

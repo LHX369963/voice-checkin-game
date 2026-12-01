@@ -1,0 +1,416 @@
+# AI-created: company=Google; model=Gemini 4 Carbon; agent=Antigravity; date=2026-11-30
+"""网页端与个人提审版共用数据库适配入口：提供网页账号登录、多格式录音转码及个人模式数据隔离。"""
+
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import Depends, Header, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+V1_ROOT = Path('/opt/voice-checkin-game')
+USERNAME_PATTERN = re.compile(r'^[A-Za-z0-9_\-\u4e00-\u9fff]{2,32}$')
+PRESET_SPELLS = (
+    '今日打卡完成',
+    '按时到达地点',
+    '坚持运动打卡',
+    '早起学习打卡',
+    '目标地点打卡',
+    '散步打卡成功',
+)
+
+WEB_ACCOUNTS_SQL = """CREATE TABLE IF NOT EXISTS web_accounts (
+    username TEXT PRIMARY KEY,
+    secret TEXT NOT NULL,
+    player_id INTEGER NOT NULL UNIQUE REFERENCES players(id),
+    created_at TEXT NOT NULL
+)"""
+
+
+class WebLoginInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    username: str = Field(min_length=2, max_length=32)
+    password: str = Field(min_length=4, max_length=64)
+
+
+def normalize_browser_audio(raw: bytes) -> bytes:
+    """将上传音频统一转换为语音服务要求的 16kHz 单声道 24kbps MP3。"""
+    if not raw:
+        raise HTTPException(status_code=400, detail='录音为空，请重新录制')
+    try:
+        result = subprocess.run(
+            [
+                'ffmpeg', '-nostdin', '-loglevel', 'error',
+                '-i', 'pipe:0', '-vn', '-t', '65',
+                '-ar', '16000', '-ac', '1',
+                '-c:a', 'libmp3lame', '-b:a', '24k', '-write_xing', '0',
+                '-f', 'mp3', 'pipe:1',
+            ],
+            input=raw,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=15,
+        )
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail='录音转码超时，请重新录制') from None
+    except OSError:
+        raise HTTPException(status_code=503, detail='录音处理服务暂不可用，请稍后重试') from None
+    if result.returncode != 0 or not result.stdout:
+        raise HTTPException(status_code=400, detail='录音格式无法解码，请重新录制')
+    return result.stdout
+
+
+def sanitize_personal_task(task: dict) -> dict:
+    cleaned = dict(task)
+    cleaned['creator_name'] = ''
+    cleaned['creator_avatar_url'] = ''
+    cleaned['visibility'] = 'public'
+    return cleaned
+
+
+def sanitize_personal_record(record: dict) -> dict:
+    cleaned = dict(record)
+    cleaned['nickname'] = ''
+    cleaned['avatar_url'] = ''
+    return cleaned
+
+
+def create_app():
+    if os.environ.get('WEB_GAME_DATABASE'):
+        os.environ['GAME_DATABASE'] = os.environ['WEB_GAME_DATABASE']
+    configured = os.environ.get('GAME_DATABASE', '')
+    if not configured:
+        raise RuntimeError('GAME_DATABASE is required')
+    db_path = Path(configured).resolve()
+    if db_path == V1_ROOT or db_path.is_relative_to(V1_ROOT):
+        raise RuntimeError('V1 database path is forbidden')
+    speech_url = os.environ.get('SPEECH_URL', 'http://127.0.0.1:18181').rstrip('/')
+    revision = os.environ.get('VOICE_CHECKIN_REVISION', 'web')
+
+    import game
+    import task_management
+    import task_policy
+
+    if Path(game.DATABASE).resolve() != db_path:
+        raise RuntimeError('A different game database was already imported')
+
+    original_init_database = game.init_database
+    original_check_spell = game.check_spell
+    original_health = game.health
+    original_list_tasks = game.list_tasks
+    original_create_task = game.create_task
+    original_task_detail = game.task_detail
+    original_edit_task = game.edit_task
+    original_me = game.me
+
+    def init_web_database():
+        original_init_database()
+        with game.database() as db:
+            db.execute(WEB_ACCOUNTS_SQL)
+
+    def check_spell_mixed(spell, player_id):
+        with game.database() as db:
+            row = db.execute('SELECT openid FROM players WHERE id = ?', (player_id,)).fetchone()
+        openid = row['openid'] if row else ''
+        if openid.startswith('web:'):
+            return
+        original_check_spell(spell, player_id)
+
+    def verify_audio_mixed(raw, spell):
+        mp3_bytes = normalize_browser_audio(raw)
+        return game.verify_speech_audio(mp3_bytes, spell, speech_url)
+
+    game.init_database = init_web_database
+    game.check_spell = check_spell_mixed
+    game.verify_audio = verify_audio_mixed
+    init_web_database()
+
+    def is_personal(edition: str | None) -> bool:
+        return (edition or '').strip().lower() == 'personal'
+
+    def personal_task_read(task_id: int, player_id: int, protocol: int = 2) -> dict:
+        with game.database() as db:
+            raw = task_policy.read(db, task_id, player_id, game.now(), game.avatar_url)
+        if raw['creator_id'] != player_id:
+            raise HTTPException(status_code=404, detail='打卡项不存在')
+        return sanitize_personal_task(game.wire_task(raw, protocol))
+
+    def personal_list_tasks(
+        scope: str = 'public',
+        protocol=Depends(game.client_protocol),
+        player=Depends(game.optional_player),
+        edition: str | None = Header(default=None, alias='X-Client-Edition'),
+    ):
+        if not is_personal(edition):
+            return original_list_tasks(scope=scope, protocol=protocol, player=player)
+        if not player:
+            raise HTTPException(status_code=401, detail='请先通过微信登录')
+        with game.database() as db:
+            db.execute('BEGIN')
+            rows = db.execute(
+                task_policy.TASK_SELECT + ' WHERE t.deleted_at IS NULL AND t.creator_id = :viewer ORDER BY t.id DESC',
+                {'viewer': player['id']},
+            ).fetchall()
+        tasks = [
+            sanitize_personal_task(game.wire_task(task_policy.value(row, game.now(), game.avatar_url), protocol))
+            for row in rows
+        ]
+        return {'tasks': tasks, 'pending_count': 0}
+
+    def personal_create_task(
+        body: game.TaskInput,
+        protocol=Depends(game.client_protocol),
+        player=Depends(game.current_player),
+        edition: str | None = Header(default=None, alias='X-Client-Edition'),
+    ):
+        if not is_personal(edition):
+            return original_create_task(body=body, protocol=protocol, player=player)
+        if body.spell not in PRESET_SPELLS:
+            raise HTTPException(status_code=422, detail='请选择内置固定打卡口令')
+        timestamp = game.now()
+        values = task_management.fields(body, timestamp)
+        place_name, address, lat, lon, spell, radius, _, deadline_iso, allow_repeat = values
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            task_id = db.execute('''UPDATE task_sequence
+                SET value = MAX(value, (SELECT COALESCE(MAX(id), 0) FROM tasks)) + 1
+                RETURNING value''').fetchone()[0]
+            db.execute(
+                """INSERT INTO tasks(id, place_name, address, latitude, longitude, spell, radius,
+                participant_limit, deadline, allow_repeat, creator_id, created_at, visibility, title)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 'directed', ?)""",
+                (task_id, place_name, address, lat, lon, spell, radius, deadline_iso, allow_repeat,
+                 player['id'], timestamp, place_name[:100]),
+            )
+            db.execute(
+                "INSERT INTO task_assignments VALUES (?, ?, 'directed', 'accepted', ?, NULL)",
+                (task_id, player['id'], timestamp),
+            )
+        return personal_task_read(task_id, player['id'], protocol)
+
+    def personal_task_detail(
+        task_id: game.ResourceId,
+        protocol=Depends(game.client_protocol),
+        player=Depends(game.optional_player),
+        edition: str | None = Header(default=None, alias='X-Client-Edition'),
+    ):
+        if not is_personal(edition):
+            return original_task_detail(task_id=task_id, protocol=protocol, player=player)
+        if not player:
+            raise HTTPException(status_code=401, detail='请先通过微信登录')
+        task = personal_task_read(task_id, player['id'], protocol)
+        rec_data = game.place_records(task, player['id'], scope='mine', paginated=True)
+        rec_data['records'] = [sanitize_personal_record(r) for r in rec_data['records']]
+        return {'task': task, **rec_data}
+
+    def personal_edit_task(
+        task_id: game.ResourceId,
+        body: game.TaskUpdate,
+        protocol=Depends(game.client_protocol),
+        player=Depends(game.current_player),
+        edition: str | None = Header(default=None, alias='X-Client-Edition'),
+    ):
+        if not is_personal(edition):
+            return original_edit_task(task_id=task_id, body=body, protocol=protocol, player=player)
+        if body.spell not in PRESET_SPELLS:
+            raise HTTPException(status_code=422, detail='请选择内置固定打卡口令')
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            timestamp = game.now()
+            current = task_policy.read(db, task_id, player['id'], timestamp, game.avatar_url)
+            task_policy.require_edit(current, player['id'], body.version)
+            values = task_management.fields(body, timestamp)
+            place_name, address, lat, lon, spell, radius, _, deadline_iso, allow_repeat = values
+            db.execute(
+                """UPDATE tasks SET place_name = ?, address = ?, latitude = ?, longitude = ?, spell = ?,
+                radius = ?, participant_limit = 1, deadline = ?, allow_repeat = ?, title = ?, version = version + 1
+                WHERE id = ?""",
+                (place_name, address, lat, lon, spell, radius, deadline_iso, allow_repeat, place_name[:100], task_id),
+            )
+        return personal_task_read(task_id, player['id'], protocol)
+
+    def personal_me(
+        before: int | None = Query(default=None, gt=0, le=9007199254740991),
+        player=Depends(game.current_player),
+        edition: str | None = Header(default=None, alias='X-Client-Edition'),
+    ):
+        result = original_me(before=before, player=player)
+        if not is_personal(edition):
+            return result
+        with game.database() as db:
+            db.execute('BEGIN')
+            own_tasks = db.execute(
+                'SELECT COUNT(*) FROM tasks WHERE creator_id = ? AND deleted_at IS NULL',
+                (player['id'],),
+            ).fetchone()[0]
+            own_completed = db.execute(
+                '''SELECT COUNT(DISTINCT c.task_id) FROM checkins c JOIN tasks t ON t.id = c.task_id
+                WHERE c.player_id = ? AND t.creator_id = ? AND t.deleted_at IS NULL''',
+                (player['id'], player['id']),
+            ).fetchone()[0]
+            own_checkins = db.execute(
+                '''SELECT COUNT(*) FROM checkins c JOIN tasks t ON t.id = c.task_id
+                WHERE c.player_id = ? AND t.creator_id = ? AND t.deleted_at IS NULL''',
+                (player['id'], player['id']),
+            ).fetchone()[0]
+            rows = db.execute(
+                '''SELECT c.id, c.task_id, c.player_id, c.created_at, c.ordinal, c.task_version,
+                t.spell, t.place_name, t.title
+                FROM checkins c JOIN tasks t ON t.id = c.task_id
+                WHERE c.player_id = :pid AND t.creator_id = :pid AND t.deleted_at IS NULL
+                AND (:before IS NULL OR c.id < :before)
+                ORDER BY c.id DESC LIMIT 21''',
+                {'pid': player['id'], 'before': before},
+            ).fetchall()
+        visible = rows[:20]
+        records = [
+            {
+                'id': r['id'],
+                'task_id': r['task_id'],
+                'player_id': r['player_id'],
+                'nickname': '',
+                'avatar_url': '',
+                'created_at': r['created_at'],
+                'ordinal': r['ordinal'],
+                'task_version': r['task_version'],
+                'spell': r['spell'],
+                'place_name': r['place_name'],
+                'title': r['title'] or r['place_name'],
+            }
+            for r in visible
+        ]
+        return {
+            'id': player['id'],
+            'nickname': f"编号 {player['id']}",
+            'avatar_url': '',
+            'published_count': own_tasks,
+            'completed_task_count': own_completed,
+            'checkin_count': own_checkins,
+            'completed_count': own_checkins,
+            'visible_record_count': own_checkins,
+            'records': records,
+            'next_cursor': visible[-1]['id'] if len(rows) > 20 else None,
+        }
+
+    route_overrides = {
+        ('/api/tasks', 'GET'): personal_list_tasks,
+        ('/api/tasks', 'POST'): personal_create_task,
+        ('/api/tasks/{task_id}', 'GET'): personal_task_detail,
+        ('/api/tasks/{task_id}', 'PATCH'): personal_edit_task,
+        ('/api/me', 'GET'): personal_me,
+    }
+
+    for index, route in enumerate(list(game.app.router.routes)):
+        path = getattr(route, 'path', None)
+        methods = getattr(route, 'methods', set()) or set()
+        if path == '/api/health':
+            def web_health():
+                base = original_health()
+                caps = list(base.get('capabilities', []))
+                if 'web_auth' not in caps:
+                    caps.append('web_auth')
+                return {**base, 'capabilities': caps}
+            route.endpoint = web_health
+            route.dependant.call = web_health
+            continue
+        for (target_path, target_method), handler in route_overrides.items():
+            if path == target_path and target_method in methods:
+                status_code = getattr(route, 'status_code', 200)
+                game.app.router.routes.remove(route)
+                game.app.add_api_route(target_path, handler, methods=[target_method], status_code=status_code)
+
+    @game.app.post('/api/web/login')
+    def web_login(body: WebLoginInput):
+        raw_name = body.username.strip()
+        if not USERNAME_PATTERN.fullmatch(raw_name):
+            raise HTTPException(status_code=422, detail='用户名需为 2 至 32 位中文、字母、数字、下划线或连字符')
+        username_key = raw_name.lower()
+        timestamp = game.now()
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            account = db.execute(
+                'SELECT username, secret, player_id FROM web_accounts WHERE username = ?',
+                (username_key,),
+            ).fetchone()
+            if account is not None:
+                if account['secret'] != body.password:
+                    raise HTTPException(status_code=401, detail='口令不正确；首次注册请更换其他用户名')
+                player = db.execute(
+                    'SELECT id, nickname, token FROM players WHERE id = ?',
+                    (account['player_id'],),
+                ).fetchone()
+                return {
+                    **dict(player),
+                    'username': username_key,
+                    'created': False,
+                    'identity_mode': 'web',
+                }
+
+            token = uuid4().hex
+            openid = f'web:{username_key}'
+            player_id = db.execute(
+                'INSERT INTO players(nickname, token, openid) VALUES (?, ?, ?)',
+                ('', token, openid),
+            ).lastrowid
+            preferred = raw_name[:20]
+            if db.execute('SELECT 1 FROM players WHERE nickname = ?', (preferred,)).fetchone() is None:
+                nickname = preferred
+            else:
+                nickname_id = player_id
+                nickname = f'玩家{nickname_id}'
+                while db.execute('SELECT 1 FROM players WHERE nickname = ?', (nickname,)).fetchone():
+                    nickname_id += 1
+                    nickname = f'玩家{nickname_id}'
+            db.execute('UPDATE players SET nickname = ? WHERE id = ?', (nickname, player_id))
+            db.execute(
+                'INSERT INTO web_accounts(username, secret, player_id, created_at) VALUES (?, ?, ?, ?)',
+                (username_key, body.password, player_id, timestamp),
+            )
+        return {
+            'id': player_id,
+            'nickname': nickname,
+            'token': token,
+            'username': username_key,
+            'created': True,
+            'identity_mode': 'web',
+        }
+
+    @game.app.middleware('http')
+    async def release_and_personal_guard(request: Request, call_next):
+        if is_personal(request.headers.get('X-Client-Edition')):
+            path = request.url.path
+            if (path.startswith('/api/friends') or path.startswith('/api/players')
+                    or path.startswith('/api/rankings') or path == '/api/me/avatar'
+                    or (path == '/api/me' and request.method == 'PATCH')):
+                return JSONResponse(status_code=404, content={'code': 'NOT_FOUND', 'detail': '内容不存在'})
+        response = await call_next(request)
+        if is_personal(request.headers.get('X-Client-Edition')) and response.status_code == 200:
+            path = request.url.path
+            if path.endswith('/checkins') or path.startswith('/api/checkins/by-request/') or path.endswith('/records'):
+                chunks = [chunk async for chunk in response.body_iterator]
+                raw_body = b''.join(chunks)
+                data = json.loads(raw_body)
+                if isinstance(data.get('task'), dict):
+                    data['task'] = sanitize_personal_task(data['task'])
+                if isinstance(data.get('record'), dict):
+                    data['record'] = sanitize_personal_record(data['record'])
+                if isinstance(data.get('records'), list):
+                    player_id = data.get('record', {}).get('player_id') or data.get('task', {}).get('creator_id')
+                    own_recs = [
+                        sanitize_personal_record(r) for r in data['records']
+                        if not player_id or r.get('player_id') == player_id
+                    ]
+                    data['records'] = own_recs
+                    data['visible_record_count'] = len(own_recs)
+                headers = dict(response.headers)
+                headers.pop('content-length', None)
+                response = JSONResponse(status_code=response.status_code, content=data, headers=headers)
+        response.headers['X-Voice-Checkin-Version'] = 'v2'
+        response.headers['X-Voice-Checkin-Revision'] = revision
+        return response
+
+    return game.app
