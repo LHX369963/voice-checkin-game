@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "我的打卡",
+  "navigationBarTitleText": "任务",
   "enablePullDownRefresh": true,
   "usingComponents": {}
 }

@@ -1,4 +1,5 @@
 // index.js
+// 地图首页：并行获取公开任务与设备位置，推荐最近待打卡任务，保留手动选中的标记。
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
@@ -6,9 +7,11 @@ const { sortTasksByDistance } = require('../../utils/location')
 const { createTaskFilters, updateTaskFilters, matchesTaskFilters } = require('../../utils/task-query')
 
 Page({
+  // data 是可渲染状态；_position、_selectedId、请求代次等内部状态放在页面实例上。
   data: { loading: true, error: '', permissionScope: '', locationError: '', tasks: [], markers: [], selected: null, recommended: false,
     latitude: 0, longitude: 0, hasCenter: false, hasLocation: false, locating: false, nearbyExpanded: false,
     filtersOpen: false, filters: createTaskFilters(), totalTaskCount: 0 },
+  // 任务刷新和定位各用一个计数器，较早返回的请求不能覆盖新结果。
   onPermissionSettings(event) {
     if (event.detail.authSetting && event.detail.authSetting[this.data.permissionScope]) {
       this.setData({ permissionScope: '', locationError: '' })
@@ -22,14 +25,15 @@ Page({
   },
   onHide() { this._visible = false; this._load += 1; this._locate += 1; this.setData({ locating: false }) },
   onUnload() { this.onHide() },
+  // 位置与任务互不等待；任一结果返回后都可基于已知数据更新画面。
   refresh() { return Promise.all([this.loadTasks(), this.locate()]) },
   async loadTasks() {
     const request = ++this._load
     this.setData({ loading: true, error: '' })
     try {
-      await api.ensurePlayer()
+      if (api.player()) await api.ensurePlayer()
       if (!this._visible || request !== this._load) return
-      const { tasks } = await api.request('/tasks?scope=available')
+      const { tasks } = await api.request('/tasks')
       if (!this._visible || request !== this._load) return
       this._tasks = tasks
       this.applyTasks()
@@ -79,9 +83,12 @@ Page({
       const position = await api.location()
       if (!this._visible || request !== this._locate) return
       this._position = position
+      // 主动更新定位后恢复就近推荐，单纯刷新任务时则保持用户的手选任务。
       this._selectedId = null
       this.setData({ latitude: position.latitude, longitude: position.longitude, hasCenter: true, hasLocation: true }, () => {
-        if (this._visible && request === this._locate) wx.createMapContext('game-map', this).moveToLocation()
+        if (this._visible && request === this._locate) wx.createMapContext('game-map', this)
+          // 原生重新居中；坐标与上次相同时，仍能将用户拖动后的地图移回当前位置。
+          .moveToLocation()
       })
       this.applyTasks()
     } catch (error) {

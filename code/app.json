@@ -3,6 +3,8 @@
     "pages/index/index",
     "pages/tasks/index",
     "pages/profile/index",
+    "pages/profile-edit/index",
+    "pages/rankings/index",
     "pages/create/index",
     "pages/task/index",
     "pages/settings/index"
@@ -26,7 +28,7 @@
       },
       {
         "pagePath": "pages/tasks/index",
-        "text": "打卡",
+        "text": "任务",
         "iconPath": "assets/tabbar/tasks.png",
         "selectedIconPath": "assets/tabbar/tasks-selected.png"
       },
@@ -40,7 +42,7 @@
   },
   "permission": {
     "scope.userLocation": {
-      "desc": "用于展示当前位置、选择个人打卡地点并计算与目标地点的距离"
+      "desc": "用于展示当前位置、选择验证地点并计算与目标地点的距离"
     }
   },
   "requiredPrivateInfos": ["getLocation", "chooseLocation"],

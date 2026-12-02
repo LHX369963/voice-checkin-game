@@ -1,23 +1,24 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page profile-page">
-  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在读取统计信息</view>
+  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在读取玩家信息</view>
   <view class="error" wx:if="{{error}}" aria-role="alert">
-    <view class="error-title">未能读取统计信息</view>
+    <view class="error-title">未能读取个人资料</view>
     <view class="error-detail">{{error}}</view>
     <view class="error-actions">
-      <button class="button-soft" size="mini" bindtap="loadProfile" disabled="{{loading}}">重新加载</button>
+      <button class="button-soft" size="mini" bindtap="loadProfile" disabled="{{loading}}">重新加载资料</button>
     </view>
   </view>
   <view class="section profile-identity" wx:if="{{player}}">
-    <view class="profile-heading"><view class="avatar publisher-placeholder">打卡</view><view class="profile-name"><view class="title">个人打卡统计</view><view class="meta">本人账号编号：{{player.id}}</view></view></view>
-    <view class="profile-counts"><button class="profile-count" bindtap="openTasksTab" disabled="{{loading}}"><view class="count-value">{{player.published_count}}</view><view class="meta">打卡点数</view></button><button class="profile-count" bindtap="openTasksTab" disabled="{{loading}}"><view class="count-value">{{player.completed_task_count}}</view><view class="meta">已完地点</view></button><view class="profile-count"><view class="count-value">{{player.checkin_count}}</view><view class="meta">打卡次数</view></view></view>
+    <view class="profile-heading"><image wx:if="{{avatarSrc}}" class="avatar" src="{{avatarSrc}}" mode="aspectFill" /><view wx:else class="avatar publisher-placeholder">BIT</view><view class="profile-name"><view class="title">{{player.nickname}}</view><view class="meta">ID：{{player.id}}</view></view><button class="button-outline" size="mini" bindtap="openProfileEditor" disabled="{{loading}}">编辑资料</button></view>
+    <view class="profile-counts"><button class="profile-count" bindtap="openTasksTab" disabled="{{loading}}"><view class="count-value">{{player.published_count}}</view><view class="meta">发布任务</view></button><button class="profile-count" bindtap="openRankings" disabled="{{loading}}"><view class="count-value">{{player.completed_task_count}}</view><view class="meta">完成任务</view></button><view class="profile-count"><view class="count-value">{{player.checkin_count}}</view><view class="meta">打卡次数</view></view></view>
   </view>
   <view class="section profile-navigation">
-    <button class="navigation-row" bindtap="openSettings"><view class="navigation-label"><text class="settings-icon" aria-hidden="true">⚙︎</text>设置与隐私</view><text class="chevron">›</text></button>
+    <button class="navigation-row" bindtap="openRankings"><view class="navigation-label"><view class="rank-icon" aria-hidden="true"><view /><view /><view /></view>打卡排行</view><text class="chevron">›</text></button>
+    <button class="navigation-row" bindtap="openSettings"><view class="navigation-label"><text class="settings-icon" aria-hidden="true">⚙︎</text>设置</view><text class="chevron">›</text></button>
   </view>
-  <view class="section history-section"><view class="section-heading history-section-heading"><view class="title">本人打卡记录</view><text class="meta" wx:if="{{player}}">共 {{player.checkin_count}} 次</text></view>
+  <view class="section history-section"><view class="section-heading history-section-heading"><view class="title">我的打卡记录</view><text class="meta" wx:if="{{player}}">共 {{player.checkin_count}} 次打卡</text></view>
     <view class="empty" wx:if="{{!loading && !records.length && !error}}"><view class="title">暂无打卡记录</view></view>
-    <view class="record history-link" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask" hover-class="history-pressed" aria-role="button"><image class="pin-icon" src="/assets/tabbar/map-selected.png" mode="aspectFit" aria-hidden="true" /><view class="history-main"><view class="history-heading"><view class="history-title">{{item.title}}</view><text class="badge info" wx:if="{{item.ordinal > 1}}">第 {{item.ordinal}} 次</text></view><view class="meta history-place">口令：{{item.spell}}</view><view class="meta">{{item.timeText}}</view></view><text class="chevron">›</text></view>
+    <view class="record history-link" wx:for="{{records}}" wx:key="id" data-id="{{item.task_id}}" bindtap="openTask" hover-class="history-pressed" aria-role="button"><image class="pin-icon" src="/assets/tabbar/map-selected.png" mode="aspectFit" aria-hidden="true" /><view class="history-main"><view class="history-heading"><view class="history-title">{{item.title}}</view><text class="badge info" wx:if="{{item.ordinal > 1}}">本任务第 {{item.ordinal}} 次</text></view><view class="meta history-place">{{item.place_name}}</view><view class="meta">{{item.timeText}}</view></view><text class="chevron">›</text></view>
     <button wx:if="{{hasMore}}" class="button-link history-all" bindtap="loadMoreRecords" loading="{{loadingMore}}" disabled="{{loadingMore}}">加载更多记录</button>
   </view>
 </view>

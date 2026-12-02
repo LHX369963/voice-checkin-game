@@ -1,10 +1,11 @@
 <!-- AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14 -->
 <view class="page create-page">
-  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在读取打卡点</view>
+  <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载任务</view>
+  <view class="section" id="field-title"><view class="section-heading"><view class="title">任务标题</view><text class="meta">选填</text></view><input class="input" value="{{title}}" bindinput="onTitleInput" maxlength="100" disabled="{{publishing || !loaded}}" placeholder="留空按发布时间自动命名" placeholder-class="input-placeholder" aria-label="任务标题" /><view class="field-error" wx:if="{{fieldErrors.title}}" aria-role="alert">{{fieldErrors.title}}</view></view>
   <view class="section" id="field-place">
-    <view class="section-heading"><view class="title">打卡地点</view><button size="mini" class="button-link" bindtap="choosePlace" loading="{{choosing}}" disabled="{{choosing || publishing || !loaded}}">{{place ? '更换地点' : '选择地点'}}</button></view>
+    <view class="section-heading"><view class="title">任务地点</view><button size="mini" class="button-link" bindtap="choosePlace" loading="{{choosing}}" disabled="{{choosing || publishing || !loaded}}">{{place ? '更换地点' : '选择地点'}}</button></view>
     <view wx:if="{{place}}" class="chosen-place"><view class="place-name">{{place.name}}</view><view class="meta">{{place.address}}</view></view>
-    <view wx:else class="place-empty"><icon type="info" size="20" color="#55665d" /><text>点击右上角选择打卡地点</text></view>
+    <view wx:else class="place-empty"><icon type="info" size="20" color="#55665d" /><text>尚未选择地点</text></view>
     <view class="field-error" wx:if="{{fieldErrors.place}}" aria-role="alert">{{fieldErrors.place}}</view>
     <view class="error" wx:if="{{error && errorArea === 'place'}}" aria-role="alert">
       <view class="error-title">{{permissionScope ? '位置权限未开启' : '未能选择地点'}}</view>
@@ -15,25 +16,20 @@
       </view>
     </view>
     <map wx:if="{{place}}" class="map map-preview place-preview" latitude="{{place.latitude}}" longitude="{{place.longitude}}" scale="17" markers="{{markers}}" bindtap="choosePlace" />
+    <view class="field spell-field" id="field-spell"><view class="section-heading"><view class="title">打卡咒语</view><text class="meta">{{spell.length}} / 20</text></view><input class="input" value="{{spell}}" bindinput="onSpellInput" maxlength="20" disabled="{{publishing || !loaded}}" placeholder="例如：芝麻开门" placeholder-class="input-placeholder" aria-label="打卡咒语" /><view class="field-error" wx:if="{{fieldErrors.spell}}" aria-role="alert">{{fieldErrors.spell}}</view></view>
   </view>
-  <view class="section" id="field-spell">
-    <view class="section-heading"><view class="title">核验口令</view><text class="meta">选择固定口令</text></view>
-    <view class="preset-spells">
-      <button wx:for="{{presetSpells}}" wx:key="*this" class="preset-spell-option {{spell === item ? 'preset-spell-selected' : ''}}" size="mini" data-spell="{{item}}" bindtap="selectSpell" disabled="{{publishing || !loaded}}" aria-pressed="{{spell === item}}">{{item}}</button>
-    </view>
-    <view class="meta spell-note">到达地点后朗读所选口令即可完成本人打卡核验</view>
-    <view class="field-error" wx:if="{{fieldErrors.spell}}" aria-role="alert">{{fieldErrors.spell}}</view>
+  <view class="section" id="field-maxSuccessCount">
+    <view class="setting-row"><view>首次打卡人数上限</view><view class="number-field"><input type="number" value="{{maxSuccessCount}}" bindinput="onCountInput" disabled="{{publishing || !loaded}}" aria-label="首次打卡人数上限" /><text>人</text></view></view>
+    <view class="field-error" wx:if="{{fieldErrors.maxSuccessCount}}" aria-role="alert">{{fieldErrors.maxSuccessCount}}</view>
   </view>
   <view class="section rules-section">
-    <view class="title">打卡规则</view>
-    <view class="meta">新建打卡点公开可见，其他用户可到达地点后核验口令并打卡。</view>
-    <view class="setting-row"><view><view>参与名额</view><view class="meta">成功打卡人数达到名额后停止新增参与者</view></view><input class="picker-value" type="number" value="{{participantLimit}}" bindinput="onParticipantLimitChange" disabled="{{publishing || !loaded}}" aria-label="参与名额" /></view>
-    <view class="field-error" wx:if="{{fieldErrors.participantLimit}}" aria-role="alert">{{fieldErrors.participantLimit}}</view>
-    <view class="setting-row"><view><view>允许重复打卡</view><view class="meta">每次到达独立记录本人打卡时间</view></view><switch color="#096448" checked="{{allowRepeat}}" bindchange="onRepeatSwitch" disabled="{{publishing || !loaded}}" aria-label="允许重复打卡" /></view>
+    <view class="title">挑战规则</view>
+    <view class="setting-row"><view><view>允许重复打卡</view><view class="meta">每次成功独立保留记录</view></view><switch color="#096448" checked="{{allowRepeat}}" bindchange="onRepeatSwitch" disabled="{{publishing || !loaded}}" aria-label="允许重复打卡" /></view>
     <view id="field-radius">
-      <view class="setting-row"><view>打卡半径</view><view class="radius-value">{{radius}} 米</view></view>
-      <slider min="5" max="100" step="5" value="{{radius}}" activeColor="#096448" backgroundColor="#e4e9e2" block-size="24" bindchanging="onRadiusSlide" bindchange="onRadiusSlide" disabled="{{publishing || !loaded}}" aria-label="打卡半径" />
-      <view class="slider-labels meta"><text>5 米</text><text>100 米</text></view>
+      <view class="setting-row"><view>打卡半径</view><view class="number-field"><input type="number" value="{{radius}}" bindinput="onRadiusInput" disabled="{{publishing || !loaded}}" aria-label="打卡半径，米" /><text>米</text></view></view>
+      <view class="field-error" wx:if="{{fieldErrors.radius}}" aria-role="alert">{{fieldErrors.radius}}</view>
+      <slider min="1" max="100" step="1" value="{{radiusSlider}}" activeColor="#096448" backgroundColor="#e4e9e2" block-size="24" bindchanging="onRadiusSlide" bindchange="onRadiusSlide" disabled="{{publishing || !loaded}}" aria-label="打卡半径" />
+      <view class="slider-labels meta"><text>1 米</text><text>100 米</text></view>
     </view>
     <button class="disclosure" bindtap="toggleDeadline" aria-expanded="{{showDeadline}}"><text>截止时间</text><text class="disclosure-value meta">{{hasDeadline ? deadlineDate + ' ' + deadlineTime : '不限'}} <text class="chevron {{showDeadline ? 'chevron-expanded' : ''}}" aria-hidden="true">›</text></text></button>
     <view class="expanded-rules" id="field-deadline" wx:if="{{showDeadline}}">
@@ -46,15 +42,19 @@
     </view>
   </view>
   <view class="error" wx:if="{{serviceError}}" aria-role="alert">
-    <view class="error-title">暂时无法连接打卡服务</view>
+    <view class="error-title">暂时无法连接发布服务</view>
     <view class="error-detail">{{serviceError}}</view>
     <view class="error-actions">
       <button class="button-soft" size="mini" bindtap="checkService" disabled="{{checkingService}}">重新检查服务</button>
     </view>
   </view>
-  <view class="error" wx:if="{{error && errorArea !== 'place' && !serviceError}}" aria-role="alert">
-    <view class="error-title">{{editing ? '未能保存修改' : '未能保存打卡点'}}</view>
+  <view class="error" wx:if="{{error && !invalidField && errorArea !== 'place' && !serviceError}}" aria-role="alert">
+    <view class="error-title">{{editing ? '未能完成任务编辑' : '未能完成任务发布'}}</view>
     <view class="error-detail">{{error}}</view>
+    <view class="error-actions">
+      <button class="button-soft" size="mini" bindtap="loadTask" wx:if="{{editing && !loaded}}" disabled="{{loading}}">查看最新任务</button>
+      <button class="button-soft" size="mini" bindtap="publish" wx:elif="{{loaded && serviceReady}}" disabled="{{publishing || choosing || checkingService}}">{{editing ? '重新保存' : '重新发布'}}</button>
+    </view>
   </view>
-  <view class="submit-bar"><view class="meta submit-hint" wx:if="{{!publishing && !checkingService && !place}}">请先选择打卡地点</view><button class="button-primary" type="primary" bindtap="publish" loading="{{publishing || checkingService}}" disabled="{{publishing || checkingService || !serviceReady || choosing || !loaded || !place}}">{{checkingService ? '正在检查服务' : publishing ? '正在保存' : editing ? '保存修改' : '保存打卡点'}}</button></view>
+  <view class="submit-bar"><view class="meta submit-hint" wx:if="{{!publishing && !checkingService && (!place || !spell)}}">{{!place ? '请选择任务地点' : '请填写打卡咒语'}}</view><button class="button-primary" type="primary" bindtap="publish" loading="{{publishing || checkingService}}" disabled="{{publishing || checkingService || !serviceReady || choosing || !loaded || !place || !spell}}">{{checkingService ? '正在检查服务' : publishing ? (editing ? '正在保存' : '正在发布') : editing ? '保存修改' : '发布公开任务'}}</button></view>
 </view>
