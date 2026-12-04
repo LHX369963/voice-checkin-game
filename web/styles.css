@@ -368,8 +368,8 @@ button:disabled { cursor: not-allowed; }
 .mic-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin: 12px 0 8px; }
 .page button.checkin-action { display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--canvas); }
 .mic-controls .checkin-action { grid-area: 1 / 2; }
-.page button.checkin-action:disabled { background: var(--neutral); }
-.checkin-action:disabled .checkin-action-disc { background: var(--muted); }
+.page button.checkin-action:disabled, .page button.checkin-action[aria-disabled="true"] { background: var(--neutral); }
+.checkin-action:disabled .checkin-action-disc, .checkin-action[aria-disabled="true"] .checkin-action-disc { background: var(--muted); }
 .mic-hint { margin-bottom: 8px; text-align: center; }
 .checkin-action-disc { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: var(--brand); }
 .mic-icon { position: relative; width: 24px; height: 22px; margin-top: 5px; border: 2px solid white; border-top: 0; border-radius: 0 0 12px 12px; }

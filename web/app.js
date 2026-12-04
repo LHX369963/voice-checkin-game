@@ -1168,7 +1168,7 @@
       else if (loc.status === 'uncertain') locationHint = '尚未获得有效定位精度，请重新定位'
 
       const micDisabled = loading || managing || state.locating || phase === 'preparing' || phase === 'submitting'
-        || (phase === 'idle' && state.player && (loc.status === 'outside' || loc.status === 'uncertain'))
+      const micLocationBlocked = phase === 'idle' && !!state.player && (loc.status === 'outside' || loc.status === 'uncertain')
 
       stage.innerHTML = `
         <div class="page task-page">
@@ -1270,7 +1270,7 @@
                     <div class="spell">${esc(task.spell)}</div>
                   </div>
                   <div class="mic-controls">
-                    <button type="button" id="record-mic" class="checkin-action ${phase === 'recording' ? 'mic-ring-recording' : ''}" ${micDisabled ? 'disabled' : ''}>
+                    <button type="button" id="record-mic" class="checkin-action ${phase === 'recording' ? 'mic-ring-recording' : ''}" aria-disabled="${micDisabled || micLocationBlocked}" ${micDisabled ? 'disabled' : ''}>
                       <span class="checkin-action-disc">
                         ${phase === 'recording' ? '<span class="mic-stop-icon"></span>' : '<span class="mic-icon"><span class="mic-capsule"></span></span>'}
                       </span>
@@ -1553,9 +1553,7 @@
           }
           const check = assessLocation(state.position, task)
           if (!check.withinRadius) {
-            error = '尚未到达任务地点，请进入打卡半径后再录音'
-            errorArea = 'voice'
-            draw()
+            showToast(check.status === 'uncertain' ? '尚未获得有效定位精度，请重新定位' : '尚未到达任务地点，请进入打卡范围后再录音')
             return
           }
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
