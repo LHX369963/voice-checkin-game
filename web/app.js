@@ -981,14 +981,38 @@
       })
 
       const searchEl = stage.querySelector('#t-search')
-      searchEl.oninput = e => {
-        ts.keyword = e.target.value
+      let composing = false
+      let searchUpdateTimer = null
+      const updateSearch = () => {
+        if (ts.keyword === searchEl.value) return
+        ts.keyword = searchEl.value
         ts.visibleCount = PAGE_SIZE
-        const pos = searchEl.selectionStart
+        const start = searchEl.selectionStart
+        const end = searchEl.selectionEnd
         draw()
         const nextInput = stage.querySelector('#t-search')
         nextInput.focus()
-        try { nextInput.setSelectionRange(pos, pos) } catch (_) {}
+        try { nextInput.setSelectionRange(start, end) } catch (_) {}
+      }
+      const scheduleSearch = () => {
+        clearTimeout(searchUpdateTimer)
+        searchUpdateTimer = setTimeout(() => {
+          if (!composing && stage.querySelector('#t-search') === searchEl) updateSearch()
+        }, 0)
+      }
+      searchEl.oncompositionstart = () => {
+        composing = true
+        clearTimeout(searchUpdateTimer)
+      }
+      searchEl.oncompositionend = () => { composing = false; scheduleSearch() }
+      searchEl.oninput = e => {
+        if (!composing && !e.isComposing) scheduleSearch()
+      }
+      searchEl.onkeydown = e => {
+        if (e.key === 'Enter' && !composing && !e.isComposing && e.keyCode !== 229) {
+          e.preventDefault()
+          scheduleSearch()
+        }
       }
       const clearBtn = stage.querySelector('#t-clear')
       if (clearBtn) {
