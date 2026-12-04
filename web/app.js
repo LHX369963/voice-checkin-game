@@ -441,7 +441,7 @@
             <button type="button" class="button-link" data-size="mini" id="login-close">关闭</button>
           </div>
           <div class="meta" style="margin-bottom:12px">
-            ${esc(hint || '输入用户名和口令登录；首次输入新用户名将自动创建账号，手机、平板、电脑输入同一账号即可同步。')}
+            ${esc(hint || '输入用户名和密码登录；首次输入新用户名将自动创建账号，手机、平板、电脑输入同一账号即可同步。')}
           </div>
           <div id="login-error" class="error" hidden>
             <div class="error-title">登录未完成</div>
@@ -456,8 +456,8 @@
               </div>
             </div>
             <div class="field">
-              <div class="meta" style="margin-bottom:4px">口令</div>
-              <input id="login-pass" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" placeholder="4-64 位登录口令" required>
+              <div class="meta" style="margin-bottom:4px">密码</div>
+              <input id="login-pass" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" placeholder="4-64 位登录密码" required>
             </div>
             <button type="submit" id="login-submit" class="button-primary" style="width:100%">登录 / 进入游戏</button>
           </form>
@@ -2470,6 +2470,11 @@
       <div class="page settings-page">
         <div class="section settings-list">
           <button type="button" class="settings-row" id="s-edit"><span>个人资料</span><span class="chevron">›</span></button>
+          <button type="button" class="settings-row" id="s-password"><span>修改密码</span><span class="chevron">›</span></button>
+          <button type="button" class="settings-row" id="s-permissions"><span>检查权限</span><span class="chevron">›</span></button>
+          <button type="button" class="settings-row" id="s-help"><span>使用帮助</span><span class="chevron">›</span></button>
+          <button type="button" class="settings-row" id="s-feedback"><span>问题反馈</span><span class="chevron">›</span></button>
+          <button type="button" class="settings-row" id="s-privacy"><span>隐私说明</span><span class="chevron">›</span></button>
           <button type="button" class="settings-row" id="s-switch"><span>${state.player ? '切换账号' : '登录账号'}</span><span class="chevron">›</span></button>
           ${state.player ? '<button type="button" class="settings-row" id="s-logout"><span style="color:var(--danger)">退出当前账号</span><span class="chevron">›</span></button>' : ''}
           <button type="button" class="settings-row" id="s-about"><span>关于声控打卡</span><span class="chevron">›</span></button>
@@ -2477,8 +2482,11 @@
       </div>
     `
     stage.querySelector('#s-edit').onclick = () => navigate('#/profile-edit')
+    for (const section of ['password', 'permissions', 'help', 'feedback', 'privacy']) {
+      stage.querySelector('#s-' + section).onclick = () => navigate('#/settings/' + section)
+    }
     stage.querySelector('#s-switch').onclick = async () => {
-      if (await openLoginModal('输入用户名与口令切换玩家身份')) navigate('#/profile')
+      if (await openLoginModal('输入用户名与密码切换玩家身份')) navigate('#/profile')
     }
     const logoutBtn = stage.querySelector('#s-logout')
     if (logoutBtn) {
@@ -2493,11 +2501,144 @@
       }
     }
     stage.querySelector('#s-about').onclick = () => {
-      showModalDialog({ title: '关于声控打卡', content: 'BIT 声控打卡 · 多端网页版\n支持手机、平板与电脑浏览器访问。', showCancel: false })
+      showModalDialog({ title: '关于声控打卡', content: 'BIT 声控打卡 V2.0 · 多端网页版\n支持手机、平板与电脑浏览器访问。', showCancel: false })
     }
   }
 
   // ==================== 6. 好友与历史记录（1:1 复刻 pages/friends & friend-profile） ====================
+  async function renderPasswordPage(stage) {
+    if (!state.player && !await openLoginModal('修改密码前请先登录')) { navigate('#/settings'); return }
+    stage.innerHTML = `
+      <div class="page settings-page">
+        <form id="password-form" class="section">
+          <div class="field"><label for="password-old" class="field-label">原密码</label><input id="password-old" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" required></div>
+          <div class="field"><label for="password-new" class="field-label">新密码</label><input id="password-new" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="4-64 位密码" required></div>
+          <div class="field"><label for="password-confirm" class="field-label">确认新密码</label><input id="password-confirm" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" required></div>
+          <div class="meta">修改后，其他设备需使用新密码重新登录。</div>
+          <div class="field-error" id="password-error" role="alert" hidden></div>
+          <button type="submit" class="button-primary settings-submit" id="password-save">保存新密码</button>
+        </form>
+      </div>`
+    stage.querySelector('#password-form').onsubmit = async event => {
+      event.preventDefault()
+      const error = stage.querySelector('#password-error')
+      const button = stage.querySelector('#password-save')
+      if (button.disabled) return
+      const oldPassword = stage.querySelector('#password-old').value.trim()
+      const newPassword = stage.querySelector('#password-new').value.trim()
+      const confirm = stage.querySelector('#password-confirm').value.trim()
+      error.hidden = true
+      if (newPassword.length < 4 || newPassword.length > 64) { error.textContent = '新密码须为4-64位'; error.hidden = false; return }
+      if (newPassword !== confirm) { error.textContent = '两次输入的新密码不一致'; error.hidden = false; return }
+      if (oldPassword === newPassword) { error.textContent = '新密码不能与原密码相同'; error.hidden = false; return }
+      button.disabled = true
+      const account = state.player
+      try {
+        const result = await apiRequest('/web/password', { method: 'PATCH', data: { old_password: oldPassword, new_password: newPassword } })
+        if (state.player && state.player.token === account.token) saveStoredPlayer({ ...state.player, token: result.token })
+        showToast('密码已修改')
+        navigate('#/settings')
+      } catch (err) { error.textContent = err.message; error.hidden = false; button.disabled = false }
+    }
+  }
+
+  function renderPermissionsPage(stage) {
+    stage.innerHTML = `
+      <div class="page settings-page">
+        <div class="section">
+          <div class="section-heading"><div class="title">位置信息</div><span class="badge pending" id="permission-geolocation">正在检查</span></div>
+          <div class="meta">用于显示当前位置和校验打卡范围。</div>
+          <button type="button" class="button-soft settings-submit" id="permission-locate">检测定位</button>
+        </div>
+        <div class="section">
+          <div class="section-heading"><div class="title">麦克风</div><span class="badge pending" id="permission-microphone">正在检查</span></div>
+          <div class="meta">用于语音打卡。此处检测授权后会立即释放麦克风。</div>
+          <button type="button" class="button-soft settings-submit" id="permission-mic">检测麦克风</button>
+        </div>
+        <div class="section settings-copy"><div class="title">如何开启权限</div><p>在浏览器地址栏的站点信息或网站设置中，允许使用位置和麦克风。如果仍无法使用，请检查手机或电脑系统中的定位服务及浏览器权限，再刷新网页。</p><p>部分浏览器无法直接显示权限状态，可以点击检测按钮确认是否可用。</p></div>
+      </div>`
+    const updateStatus = (name, text, allowed = false) => {
+      const label = stage.querySelector('#permission-' + name)
+      if (label) { label.textContent = text; label.className = 'badge ' + (allowed ? 'active' : 'pending') }
+    }
+    for (const name of ['geolocation', 'microphone']) {
+      if (navigator.permissions && navigator.permissions.query) {
+        navigator.permissions.query({ name }).then(result => {
+          updateStatus(name, ({ granted: '已允许', denied: '已拒绝', prompt: '尚未授权' })[result.state] || '请点击检测', result.state === 'granted')
+        }).catch(() => updateStatus(name, '请点击检测'))
+      } else updateStatus(name, '请点击检测')
+    }
+    const locateButton = stage.querySelector('#permission-locate')
+    locateButton.onclick = async () => {
+      locateButton.disabled = true
+      try { await locateDevice(); updateStatus('geolocation', '定位正常', true); showToast('定位检测成功') }
+      catch (err) { updateStatus('geolocation', '定位未成功'); showToast(err.message) }
+      finally { locateButton.disabled = false }
+    }
+    const micButton = stage.querySelector('#permission-mic')
+    micButton.onclick = async () => {
+      micButton.disabled = true
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('当前浏览器不支持麦克风访问，请使用 HTTPS 地址打开')
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        stream.getTracks().forEach(track => track.stop())
+        updateStatus('microphone', '麦克风正常', true)
+        showToast('麦克风检测成功')
+      } catch (_) { updateStatus('microphone', '麦克风未可用'); showToast('无法使用麦克风，请检查浏览器和系统权限') }
+      finally { micButton.disabled = false }
+    }
+  }
+
+  function renderSettingsTextPage(stage, section) {
+    const help = [
+      ['账号与资料', '首次输入新的用户名和密码会创建账号。更换设备时使用同一账号登录，即可查看自己的任务和记录。可在个人资料中修改昵称、头像和个性签名。'],
+      ['发布任务', '选择任务地点并填写打卡咒语即可发布。任务标题选填，最多20个字符；留空会自动命名。地图选点时名称可留空，系统会采用附近最近的有名地点。'],
+      ['定位与语音打卡', '进入任务后会校验定位，满足范围要求时第1步自动折叠。位置距离不超过打卡半径加定位精度时可录音，按提示朗读咒语。范围外点击录音按钮会显示提示。'],
+      ['好友与定向任务', '可在我的好友中搜索玩家、添加好友。定向任务从好友列表选择接收者，对方接受任务后可参与。好友按中文拼音和英文字母排序。'],
+      ['遇到问题', '定位或录音异常时先使用检查权限；仍有问题可通过问题反馈描述发生的步骤与提示。']
+    ]
+    const privacy = [
+      ['账号与个人资料', '服务器保存账号信息、昵称、头像和个性签名，用于登录和展示个人资料。浏览器本地保存登录状态，请妥善保管密码，并在共用设备上退出账号。'],
+      ['位置与任务记录', '位置用于显示当前位置、计算距离和校验打卡范围。发布的任务包含所选地点与坐标，按公开或好友定向规则展示；打卡记录和统计保存在服务器。'],
+      ['麦克风与录音', '开始语音打卡时使用麦克风。录音上传至服务器进行转写与咒语核对，原始录音不会作为历史记录长期保存；成功记录会保存转写结果和打卡信息。检查权限中的麦克风检测不会录音或上传音频。'],
+      ['地图服务', '地图展示、地点搜索与地点名称查询使用高德地图服务，相关地图范围、搜索内容和选点坐标会发送给高德。'],
+      ['问题反馈', '反馈内容、提交账号与提交时间保存在现有服务器数据库，供小组排查问题。请勿在反馈中填写密码等敏感信息。'],
+      ['权限管理', '位置和麦克风权限由浏览器及设备系统管理，可随时在站点设置中关闭。关闭后，对应的定位或录音功能可能无法使用。']
+    ]
+    stage.innerHTML = `<div class="page settings-page settings-copy">${(section === 'privacy' ? privacy : help).map(([title, content]) => `<div class="section"><div class="title">${title}</div><p>${content}</p></div>`).join('')}</div>`
+  }
+
+  function renderFeedbackPage(stage) {
+    stage.innerHTML = `
+      <div class="page settings-page"><form id="feedback-form" class="section">
+        <div class="section-heading"><label for="feedback-content" class="title">问题描述</label><span class="meta" id="feedback-count">0 / 1000</span></div>
+        <textarea id="feedback-content" class="input" rows="6" maxlength="1000" placeholder="请描述遇到的问题、操作步骤和出现的提示" required></textarea>
+        <div class="meta">反馈会关联当前账号，供小组查看和排查问题。</div>
+        <div id="feedback-error" class="field-error" role="alert" hidden></div>
+        <button type="submit" class="button-primary settings-submit" id="feedback-submit">提交反馈</button>
+      </form></div>`
+    stage.querySelector('#feedback-content').oninput = event => {
+      stage.querySelector('#feedback-count').textContent = `${Array.from(event.target.value).length} / 1000`
+    }
+    stage.querySelector('#feedback-form').onsubmit = async event => {
+      event.preventDefault()
+      const content = stage.querySelector('#feedback-content').value.trim()
+      const error = stage.querySelector('#feedback-error')
+      const button = stage.querySelector('#feedback-submit')
+      if (button.disabled) return
+      error.hidden = true
+      if (!content) { error.textContent = '请填写问题描述'; error.hidden = false; return }
+      button.disabled = true
+      try {
+        await apiRequest('/feedback', { method: 'POST', data: { content }, auth: 'required' })
+        stage.querySelector('#feedback-content').value = ''
+        stage.querySelector('#feedback-count').textContent = '0 / 1000'
+        showToast('反馈成功')
+      } catch (err) { error.textContent = err.message; error.hidden = false }
+      finally { button.disabled = false }
+    }
+  }
+
   function sortPeopleByName(people) {
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'
     return people.map(person => {
@@ -3005,8 +3146,14 @@
       updateHeaderAndTabs({ title: '个人资料', activeTab: 'profile', showBack: true })
       renderProfileEditPage(stage)
     } else if (head === 'settings') {
-      updateHeaderAndTabs({ title: '设置', activeTab: 'profile', showBack: true })
-      renderSettingsPage(stage)
+      const section = parts[1]
+      const titles = { password: '修改密码', permissions: '检查权限', help: '使用帮助', feedback: '问题反馈', privacy: '隐私说明' }
+      updateHeaderAndTabs({ title: titles[section] || '设置', activeTab: 'profile', showBack: true })
+      if (section === 'password') renderPasswordPage(stage)
+      else if (section === 'permissions') renderPermissionsPage(stage)
+      else if (section === 'feedback') renderFeedbackPage(stage)
+      else if (section === 'help' || section === 'privacy') renderSettingsTextPage(stage, section)
+      else renderSettingsPage(stage)
     } else if (head === 'rankings') {
       updateHeaderAndTabs({ title: '打卡排行', activeTab: 'profile', showBack: true })
       renderRankingsPage(stage)

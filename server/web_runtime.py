@@ -31,6 +31,25 @@ WEB_ACCOUNTS_SQL = """CREATE TABLE IF NOT EXISTS web_accounts (
 )"""
 
 
+FEEDBACK_SQL = """CREATE TABLE IF NOT EXISTS feedback (
+    id INTEGER PRIMARY KEY,
+    player_id INTEGER NOT NULL REFERENCES players(id),
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL
+)"""
+
+
+class WebPasswordInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    old_password: str = Field(min_length=4, max_length=64)
+    new_password: str = Field(min_length=4, max_length=64)
+
+
+class FeedbackInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    content: str = Field(min_length=1, max_length=1000)
+
+
 class WebLoginInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     username: str = Field(min_length=2, max_length=32)
@@ -111,6 +130,7 @@ def create_app():
         original_init_database()
         with game.database() as db:
             db.execute(WEB_ACCOUNTS_SQL)
+            db.execute(FEEDBACK_SQL)
 
     def check_spell_mixed(spell, player_id):
         with game.database() as db:
@@ -338,7 +358,7 @@ def create_app():
             ).fetchone()
             if account is not None:
                 if account['secret'] != body.password:
-                    raise HTTPException(status_code=401, detail='口令不正确；首次注册请更换其他用户名')
+                    raise HTTPException(status_code=401, detail='密码不正确；首次注册请更换其他用户名')
                 player = db.execute(
                     'SELECT id, nickname, token FROM players WHERE id = ?',
                     (account['player_id'],),
@@ -378,6 +398,29 @@ def create_app():
             'created': True,
             'identity_mode': 'web',
         }
+
+    @game.app.patch('/api/web/password')
+    def change_web_password(body: WebPasswordInput, player=Depends(game.current_player)):
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            account = db.execute('SELECT secret FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone()
+            if account is None:
+                raise HTTPException(status_code=400, detail='当前账号不支持修改网页密码')
+            if account['secret'] != body.old_password:
+                raise HTTPException(status_code=400, detail='原密码不正确')
+            if body.old_password == body.new_password:
+                raise HTTPException(status_code=400, detail='新密码不能与原密码相同')
+            token = uuid4().hex
+            db.execute('UPDATE web_accounts SET secret = ? WHERE player_id = ?', (body.new_password, player['id']))
+            db.execute('UPDATE players SET token = ? WHERE id = ?', (token, player['id']))
+        return {'token': token}
+
+    @game.app.post('/api/feedback', status_code=201)
+    def submit_feedback(body: FeedbackInput, player=Depends(game.current_player)):
+        with game.database() as db:
+            feedback_id = db.execute('INSERT INTO feedback(player_id, content, created_at) VALUES (?, ?, ?)',
+                                     (player['id'], body.content, game.now())).lastrowid
+        return {'id': feedback_id}
 
     @game.app.middleware('http')
     async def release_and_personal_guard(request: Request, call_next):
