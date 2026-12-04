@@ -77,7 +77,6 @@
   let homeMap = null
   let homeMarkers = null
   let homeUserDot = null
-  let homeCentered = false
   let toastTimer = null
 
   function esc(value) {
@@ -742,10 +741,6 @@
         })
         return marker
       })
-      if (!homeCentered && selected) {
-        homeCentered = true
-        homeMap.setZoomAndCenter(16, [selected.longitude, selected.latitude])
-      }
     }
   }
 
