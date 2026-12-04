@@ -2785,6 +2785,8 @@
     let searchResults = []
     let hasMore = false
     let reqTab = 'incoming'
+    let playerSearchComposing = false
+    let playerSearchRequest = 0
 
     const load = async () => {
       stage.innerHTML = '<div class="page friends-page"><div class="loading">正在加载好友</div></div>'
@@ -2908,37 +2910,80 @@
               clearTimeout(filterTimer)
               filterTimer = setTimeout(() => {
                 if (composing || stage.querySelector('#f-filter') !== fFilter) return
+                if (friendKeyword === fFilter.value) return
                 friendKeyword = fFilter.value
-                const position = fFilter.selectionStart
+                const start = fFilter.selectionStart
+                const end = fFilter.selectionEnd
                 draw()
                 const next = stage.querySelector('#f-filter')
                 next.focus()
-                next.setSelectionRange(position, position)
+                next.setSelectionRange(start, end)
               }, 0)
             }
             fFilter.oncompositionstart = () => { composing = true; clearTimeout(filterTimer) }
             fFilter.oncompositionend = () => { composing = false; filterFriends() }
             fFilter.oninput = e => { if (!composing && !e.isComposing) filterFriends() }
+            fFilter.onkeydown = e => {
+              if (e.key === 'Enter' && !composing && !e.isComposing && e.keyCode !== 229) {
+                e.preventDefault()
+                filterFriends()
+              }
+            }
           }
           stage.querySelectorAll('[data-fid]').forEach(row => {
             row.onclick = () => navigate('#/friend/' + row.dataset.fid)
           })
 
           const runPlayerSearch = async () => {
-            searchKeyword = stage.querySelector('#f-q').value.trim()
-            if (!searchKeyword) return
+            const input = stage.querySelector('#f-q')
+            if (!input || playerSearchComposing) return
+            const keyword = input.value.trim()
+            searchKeyword = input.value
+            const request = ++playerSearchRequest
+            if (!keyword) {
+              const focused = document.activeElement === input
+              searchResults = []
+              hasMore = false
+              searched = false
+              draw()
+              if (focused) stage.querySelector('#f-q').focus()
+              return
+            }
             try {
-              const sr = await apiRequest('/players/search?q=' + encodeURIComponent(searchKeyword), { auth: 'required' })
+              const sr = await apiRequest('/players/search?q=' + encodeURIComponent(keyword), { auth: 'required' })
+              if (request !== playerSearchRequest || playerSearchComposing || stage.querySelector('#f-q') !== input || input.value.trim() !== keyword) return
+              const focused = document.activeElement === input
+              const start = input.selectionStart
+              const end = input.selectionEnd
               searchResults = sr.players || []
               hasMore = !!sr.has_more
               searched = true
               draw()
-            } catch (err) { showToast(err.message) }
+              if (focused) {
+                const next = stage.querySelector('#f-q')
+                next.focus()
+                next.setSelectionRange(start, end)
+              }
+            } catch (err) {
+              if (request === playerSearchRequest && stage.querySelector('#f-q') === input && !playerSearchComposing && input.value.trim() === keyword) showToast(err.message)
+            }
           }
           const searchBtn = stage.querySelector('#f-do-search')
           if (searchBtn) {
-            searchBtn.onclick = runPlayerSearch
-            stage.querySelector('#f-q').onkeydown = e => { if (e.key === 'Enter') runPlayerSearch() }
+            const input = stage.querySelector('#f-q')
+            const scheduleSearch = () => setTimeout(() => {
+              if (!playerSearchComposing && stage.querySelector('#f-q') === input) runPlayerSearch()
+            }, 0)
+            searchBtn.onclick = scheduleSearch
+            input.oncompositionstart = () => { playerSearchComposing = true }
+            input.oncompositionend = () => { playerSearchComposing = false; searchKeyword = input.value }
+            input.oninput = () => { searchKeyword = input.value }
+            input.onkeydown = e => {
+              if (e.key === 'Enter' && !playerSearchComposing && !e.isComposing && e.keyCode !== 229) {
+                e.preventDefault()
+                scheduleSearch()
+              }
+            }
           }
           stage.querySelectorAll('[data-add-id]').forEach(btn => {
             btn.onclick = async () => {
