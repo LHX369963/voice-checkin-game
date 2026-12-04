@@ -395,15 +395,48 @@ export async function buildStatusPayload(env) {
 
   const stateById = new Map((stateResult.results || []).map(row => [row.service_id, row]));
   const dailyByKey = new Map((dailyResult.results || []).map(row => [`${row.service_id}:${row.day}`, row]));
+
+  let aggregateUpMs = 0;
+  let aggregateDownMs = 0;
+  let aggregateFailures = 0;
+  let aggregateRecovered = 0;
+  let aggregateChecks = 0;
+  let aggregateOkChecks = 0;
+  let latencySum = 0;
+  let latencyCount = 0;
   let lastCheckedAt = null;
 
   const services = MONITORED_SERVICES.map(service => {
     const state = stateById.get(service.id);
+    const totalUpMs = Number(state?.total_up_ms || 0);
+    const totalDownMs = Number(state?.total_down_ms || 0);
     const totalChecks = Number(state?.total_checks || 0);
     const okChecks = Number(state?.ok_checks || 0);
+    const failureCount = Number(state?.failure_count || 0);
+    const recoveredCount = Number(state?.recovered_count || 0);
+    const observedMs = totalUpMs + totalDownMs;
+
+    aggregateUpMs += totalUpMs;
+    aggregateDownMs += totalDownMs;
+    aggregateFailures += failureCount;
+    aggregateRecovered += recoveredCount;
+    aggregateChecks += totalChecks;
+    aggregateOkChecks += okChecks;
+    if (state?.last_latency_ms > 0) {
+      latencySum += Number(state.last_latency_ms);
+      latencyCount += 1;
+    }
     if (state?.last_checked_at && (!lastCheckedAt || state.last_checked_at > lastCheckedAt)) {
       lastCheckedAt = state.last_checked_at;
     }
+
+    const ass = observedMs > 0
+      ? totalUpMs / observedMs
+      : (totalChecks > 0 ? okChecks / totalChecks : 1);
+    const mttfMs = failureCount > 0 ? Math.round(totalUpMs / failureCount) : totalUpMs;
+    const mttrMs = recoveredCount > 0
+      ? Math.round(totalDownMs / recoveredCount)
+      : (state?.last_ok === 0 ? totalDownMs : 0);
 
     const days = dayKeys.map(day => {
       const entry = dailyByKey.get(`${service.id}:${day}`);
@@ -425,11 +458,20 @@ export async function buildStatusPayload(env) {
       description: service.description,
       status: state?.status || "unknown",
       lastCheckedAt: state?.last_checked_at || null,
+      firstCheckedAt: state?.first_checked_at || null,
       lastStatusCode: state?.last_status_code ?? null,
       lastLatencyMs: state?.last_latency_ms ?? null,
+      lastError: state?.last_error || "",
       totalChecks,
       okChecks,
-      uptime: totalChecks > 0 ? okChecks / totalChecks : 1,
+      totalUpMs,
+      totalDownMs,
+      failureCount,
+      recoveredCount,
+      mttfMs,
+      mttfLowerBound: failureCount === 0,
+      mttrMs,
+      ass,
       days,
     };
   });
@@ -438,12 +480,33 @@ export async function buildStatusPayload(env) {
   const overallStatus = downCount === 0
     ? "operational"
     : (downCount === services.length ? "major_outage" : "partial_outage");
+  const aggregateObservedMs = aggregateUpMs + aggregateDownMs;
+  const overallAss = aggregateObservedMs > 0
+    ? aggregateUpMs / aggregateObservedMs
+    : (aggregateChecks > 0 ? aggregateOkChecks / aggregateChecks : 1);
+  const overallMttfMs = aggregateFailures > 0
+    ? Math.round(aggregateUpMs / aggregateFailures)
+    : Math.round(aggregateUpMs / Math.max(1, services.length));
+  const overallMttrMs = aggregateRecovered > 0
+    ? Math.round(aggregateDownMs / aggregateRecovered)
+    : (downCount > 0 ? aggregateDownMs : 0);
 
   return {
     overallStatus,
     intervalMinutes: CHECK_INTERVAL_MINUTES,
     windowDays: STATUS_DAYS,
     lastCheckedAt,
+    summary: {
+      ass: overallAss,
+      mttfMs: overallMttfMs,
+      mttfLowerBound: aggregateFailures === 0,
+      mttrMs: overallMttrMs,
+      avgLatencyMs: latencyCount > 0 ? Math.round(latencySum / latencyCount) : null,
+      totalChecks: aggregateChecks,
+      okChecks: aggregateOkChecks,
+      failureCount: aggregateFailures,
+      recoveredCount: aggregateRecovered,
+    },
     services,
   };
 }
