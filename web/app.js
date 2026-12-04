@@ -845,12 +845,12 @@
             <button type="button" class="tab ${ts.mode === 'public' ? 'selected' : ''}" data-size="mini" data-mode="public">公开任务</button>
             <button type="button" class="tab ${ts.mode === 'mine' ? 'selected' : ''}" data-size="mini" data-mode="mine">我发布的</button>
             <button type="button" class="tab ${ts.mode === 'received' ? 'selected' : ''}" data-size="mini" data-mode="received">
-              收到任务${state.pendingCount ? `<span class="pending-count">${state.pendingCount}</span>` : ''}
+              我收到的${state.pendingCount ? `<span class="pending-count">${state.pendingCount}</span>` : ''}
             </button>
           </div>
 
           <div class="search-field task-search">
-            <span class="meta" aria-hidden="true">搜索</span>
+            <span class="meta task-search-label" aria-hidden="true">搜索</span>
             <input id="t-search" value="${esc(ts.keyword)}" maxlength="100" placeholder="搜索标题、地点、咒语或发布者" aria-label="搜索任务">
             ${ts.keyword ? '<button type="button" data-size="mini" class="clear-search button-link" id="t-clear">×</button>' : ''}
           </div>
@@ -866,7 +866,7 @@
                 <div class="query-filter-menu query-sort-menu">
                   <div class="sort-menu-grid">
                     ${TASK_SORTS.map((item, idx) => `
-                      <button type="button" class="sort-menu-option ${idx === 0 ? 'sort-menu-default' : ''} ${ts.sortIndex === idx ? 'sort-menu-selected' : ''}" data-size="mini" data-sort-idx="${idx}">${esc(item.label)}</button>
+                      <button type="button" class="sort-menu-option ${idx === 0 ? 'sort-menu-default' : ''} ${ts.sortIndex === idx ? 'sort-menu-selected' : ''}" data-size="mini" data-sort-idx="${idx}">${esc(item.label)}${idx === 0 ? `（${hasLocation ? '进行中按距离 · 已结束按结束时间' : '进行中优先 · 定位后按距离排序'}）` : ''}</button>
                     `).join('')}
                   </div>
                 </div>
@@ -894,14 +894,8 @@
               </div>
             `).join('')}
 
-            <button type="button" class="button-link locate-list" data-size="mini" id="t-locate">
-              <img src="/assets/tabbar/map.png" class="pin-icon" alt="">
-              <span>定位</span>
-            </button>
           </div>
 
-          ${ts.sortIndex === 0 ? `<div class="meta sort-caption">${hasLocation ? '进行中按距离 · 已结束按结束时间' : '进行中优先 · 定位后按距离排序'}</div>` : ''}
-          ${ts.sortIndex !== 0 && TASK_SORTS[ts.sortIndex].field === 'distance' && !hasLocation ? '<div class="meta sort-caption">定位后按距离排序</div>' : ''}
 
           ${state.locationError ? `
             <div class="error" role="alert">
@@ -1039,7 +1033,6 @@
         try { await locateDevice() } catch (_) {}
         draw()
       }
-      stage.querySelector('#t-locate').onclick = doLocate
       const reloc = stage.querySelector('#t-relocate')
       if (reloc) reloc.onclick = doLocate
       const reload = stage.querySelector('#t-reload')
