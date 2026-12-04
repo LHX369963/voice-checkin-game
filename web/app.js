@@ -560,36 +560,44 @@
     } catch (_) {}
   }
 
-  function createTileLayer() {
-    return window.L.tileLayer(
-      '/maptile?s={s}&x={x}&y={y}&z={z}',
-      { subdomains: ['1', '2', '3', '4'], maxZoom: 18, minZoom: 3, attribution: '&copy; 高德地图' }
-    )
+  function createMap(host, latitude, longitude, zoom, interactive = true) {
+    return new window.AMap.Map(host, {
+      center: [longitude, latitude], zoom, zooms: [3, 20],
+      viewMode: '2D', resizeEnable: true,
+      dragEnable: interactive, zoomEnable: interactive,
+      doubleClickZoom: interactive, scrollWheel: interactive
+    })
+  }
+
+  function addMapMarker(map, latitude, longitude, selected = true, options = {}) {
+    const size = selected ? 34 : 28
+    return new window.AMap.Marker({
+      map, position: [longitude, latitude],
+      content: `<div class="wx-map-pin${selected ? ' selected' : ''}"></div>`,
+      offset: new window.AMap.Pixel(-size / 2, -size), ...options
+    })
   }
 
   function ensureHomeMap() {
-    if (homeMap || !window.L) return homeMap
-    const host = document.getElementById('home-map')
-    homeMap = window.L.map(host, { zoomControl: false, tap: false }).setView([BIT_CENTER.latitude, BIT_CENTER.longitude], 16)
-    window.L.control.zoom({ position: 'bottomleft' }).addTo(homeMap)
-    createTileLayer().addTo(homeMap)
-    homeMarkers = window.L.layerGroup().addTo(homeMap)
-    if (typeof window.ResizeObserver === 'function') {
-      new window.ResizeObserver(() => {
-        if (homeMap && !document.getElementById('page-map').hidden) homeMap.invalidateSize()
-      }).observe(host)
-    }
+    if (homeMap || !window.AMap) return homeMap
+    homeMap = createMap('home-map', BIT_CENTER.latitude, BIT_CENTER.longitude, 16)
+    window.AMap.plugin('AMap.ToolBar', () => {
+      homeMap.addControl(new window.AMap.ToolBar({ position: 'LB' }))
+    })
+    homeMarkers = []
     return homeMap
   }
 
   function syncHomeUserDot() {
-    if (!homeMap || !isCoordinate(state.position) || !window.L) return
-    const latlng = [state.position.latitude, state.position.longitude]
+    if (!homeMap || !isCoordinate(state.position) || !window.AMap) return
+    const position = [state.position.longitude, state.position.latitude]
     if (!homeUserDot) {
-      const icon = window.L.divIcon({ className: '', html: '<div class="wx-user-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] })
-      homeUserDot = window.L.marker(latlng, { icon, zIndexOffset: 1000 }).addTo(homeMap)
+      homeUserDot = new window.AMap.Marker({
+        map: homeMap, position, content: '<div class="wx-user-dot"></div>',
+        offset: new window.AMap.Pixel(-8, -8), zIndex: 1000
+      })
     } else {
-      homeUserDot.setLatLng(latlng)
+      homeUserDot.setPosition(position)
     }
   }
 
@@ -715,31 +723,28 @@
       btn.onclick = () => navigate('#/task/' + btn.dataset.openId)
     })
 
-    if (homeMap && homeMarkers && window.L) {
-      homeMarkers.clearLayers()
-      tasks.forEach(task => {
+    if (homeMap && homeMarkers && window.AMap) {
+      homeMap.remove(homeMarkers)
+      homeMarkers = tasks.map(task => {
         const isSel = selected && task.id === selected.id
         const cls = ['wx-map-pin', task.participationStatus === 'ended' ? 'ended' : '', isSel ? 'selected' : ''].filter(Boolean).join(' ')
-        const sz = isSel ? 34 : 28
-        const icon = window.L.divIcon({ className: '', html: `<div class="${cls}"></div>`, iconSize: [sz, sz], iconAnchor: [sz / 2, sz] })
-        const marker = window.L.marker([task.latitude, task.longitude], { icon, zIndexOffset: isSel ? 500 : 100 })
-        marker.bindTooltip(`${esc(task.title)} · ${esc(task.statusText)} · ${esc(task.completionText)}`, {
-          permanent: isSel,
-          direction: 'top',
-          offset: [0, -sz + 2]
+        const marker = addMapMarker(homeMap, task.latitude, task.longitude, isSel, {
+          content: `<div class="${cls}"></div>`, zIndex: isSel ? 500 : 100,
+          title: `${task.title} · ${task.statusText} · ${task.completionText}`
+        })
+        if (isSel) marker.setLabel({
+          content: `${esc(task.title)} · ${esc(task.statusText)} · ${esc(task.completionText)}`,
+          direction: 'top', offset: new window.AMap.Pixel(0, -8)
         })
         marker.on('click', () => {
           if (ms.selectedId === task.id) navigate('#/task/' + task.id)
-          else {
-            ms.selectedId = task.id
-            renderMapPage()
-          }
+          else { ms.selectedId = task.id; renderMapPage() }
         })
-        marker.addTo(homeMarkers)
+        return marker
       })
       if (!homeCentered && selected) {
         homeCentered = true
-        homeMap.setView([selected.latitude, selected.longitude], 16)
+        homeMap.setZoomAndCenter(16, [selected.longitude, selected.latitude])
       }
     }
   }
@@ -767,7 +772,7 @@
     try {
       const pos = await locateDevice()
       state.map.selectedId = null
-      if (homeMap) homeMap.setView([pos.latitude, pos.longitude], 16)
+      if (homeMap) homeMap.setZoomAndCenter(16, [pos.longitude, pos.latitude])
       renderMapPage()
     } catch (_) {
       renderMapPage()
@@ -1073,7 +1078,7 @@
         mediaStream = null
       }
       if (detailMap) {
-        detailMap.remove()
+        detailMap.destroy()
         detailMap = null
       }
     }
@@ -1081,7 +1086,7 @@
 
     const draw = () => {
       if (detailMap) {
-        detailMap.remove()
+        detailMap.destroy()
         detailMap = null
       }
 
@@ -1323,17 +1328,19 @@
       `
 
       const mapEl = stage.querySelector('#td-map')
-      if (mapEl && window.L) {
-        detailMap = window.L.map(mapEl, { zoomControl: false, touchZoom: false, doubleClickZoom: false, scrollWheelZoom: false, boxZoom: false, tap: false }).setView([task.latitude, task.longitude], 17)
-        createTileLayer().addTo(detailMap)
-        window.L.circle([task.latitude, task.longitude], { radius: task.radius, color: '#096448', fillColor: '#096448', fillOpacity: 0.14, weight: 2 }).addTo(detailMap)
-        const icon = window.L.divIcon({ className: '', html: '<div class="wx-map-pin selected"></div>', iconSize: [34, 34], iconAnchor: [17, 34] })
-        window.L.marker([task.latitude, task.longitude], { icon }).addTo(detailMap)
+      if (mapEl && window.AMap) {
+        detailMap = createMap(mapEl, task.latitude, task.longitude, 17, false)
+        detailMap.add(new window.AMap.Circle({
+          center: [task.longitude, task.latitude], radius: task.radius,
+          strokeColor: '#096448', fillColor: '#096448', fillOpacity: 0.14, strokeWeight: 2
+        }))
+        addMapMarker(detailMap, task.latitude, task.longitude)
         if (isCoordinate(state.position)) {
-          const uIcon = window.L.divIcon({ className: '', html: '<div class="wx-user-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] })
-          window.L.marker([state.position.latitude, state.position.longitude], { icon: uIcon }).addTo(detailMap)
+          new window.AMap.Marker({
+            map: detailMap, position: [state.position.longitude, state.position.latitude],
+            content: '<div class="wx-user-dot"></div>', offset: new window.AMap.Pixel(-8, -8)
+          })
         }
-        setTimeout(() => { if (detailMap) detailMap.invalidateSize() }, 80)
       }
 
       const toggleLoc = stage.querySelector('#td-toggle-loc')
@@ -1663,7 +1670,7 @@
       backdrop.hidden = false
 
       const finish = val => {
-        if (pMap) pMap.remove()
+        if (pMap) pMap.destroy()
         closeModal()
         resolve(val)
       }
@@ -1672,19 +1679,17 @@
         lat = newLat
         lon = newLon
         backdrop.querySelector('#pm-coords').textContent = `点击地图或拖动图钉选点：${lat.toFixed(6)}, ${lon.toFixed(6)}`
-        if (pMarker) pMarker.setLatLng([lat, lon])
-        if (pan && pMap) pMap.setView([lat, lon], 17)
+        if (pMarker) pMarker.setPosition([lon, lat])
+        if (pan && pMap) pMap.setZoomAndCenter(17, [lon, lat])
       }
 
-      if (window.L) {
-        pMap = window.L.map('pm-map').setView([lat, lon], 16)
-        createTileLayer().addTo(pMap)
-        const icon = window.L.divIcon({ className: '', html: '<div class="wx-map-pin selected"></div>', iconSize: [34, 34], iconAnchor: [17, 34] })
-        pMarker = window.L.marker([lat, lon], { icon, draggable: true }).addTo(pMap)
-        pMap.on('click', e => updatePin(e.latlng.lat, e.latlng.lng))
+      if (window.AMap) {
+        pMap = createMap('pm-map', lat, lon, 16)
+        pMarker = addMapMarker(pMap, lat, lon, true, { draggable: true })
+        pMap.on('click', e => updatePin(e.lnglat.getLat(), e.lnglat.getLng()))
         pMarker.on('dragend', () => {
-          const ll = pMarker.getLatLng()
-          updatePin(ll.lat, ll.lng)
+          const ll = pMarker.getPosition()
+          updatePin(ll.getLat(), ll.getLng())
         })
       }
 
@@ -1701,22 +1706,29 @@
         if (!q) return
         box.innerHTML = '<span class="meta">正在搜索...</span>'
         try {
-          const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=zh-CN&q=${encodeURIComponent(q)}`)
-          const arr = await r.json()
+          const arr = await new Promise((resolve, reject) => {
+            window.AMap.plugin('AMap.PlaceSearch', () => {
+              const search = new window.AMap.PlaceSearch({ pageSize: 5 })
+              search.search(q, (status, result) => {
+                if (status === 'complete') resolve(result.poiList.pois)
+                else if (status === 'no_data') resolve([])
+                else reject(new Error('地点搜索失败'))
+              })
+            })
+          })
           if (!Array.isArray(arr) || !arr.length) {
             box.innerHTML = '<span class="meta">未搜到结果，请直接点击地图选点</span>'
             return
           }
-          box.innerHTML = arr.map((it, i) => `<button type="button" class="button-soft" data-size="mini" data-idx="${i}">${esc((it.name || it.display_name.split(',')[0]).slice(0, 20))}</button>`).join('')
+          box.innerHTML = arr.map((it, i) => `<button type="button" class="button-soft" data-size="mini" data-idx="${i}">${esc((it.name || '').slice(0, 20))}</button>`).join('')
           box.querySelectorAll('[data-idx]').forEach(b => {
             b.onclick = () => {
               const item = arr[Number(b.dataset.idx)]
-              const gcj = wgs84ToGcj02(Number(item.lat), Number(item.lon))
-              updatePin(gcj.latitude, gcj.longitude, true)
+              updatePin(item.location.getLat(), item.location.getLng(), true)
               const nEl = backdrop.querySelector('#pm-name')
               const aEl = backdrop.querySelector('#pm-addr')
-              if (!nEl.value.trim()) nEl.value = (item.name || item.display_name.split(',')[0] || '').slice(0, 100)
-              if (!aEl.value.trim()) aEl.value = (item.display_name || '').slice(0, 300)
+              if (!nEl.value.trim()) nEl.value = (item.name || '').slice(0, 100)
+              if (!aEl.value.trim()) aEl.value = [item.pname, item.cityname, item.adname, item.address].filter(Boolean).join('').slice(0, 300)
               box.innerHTML = ''
             }
           })
@@ -1818,7 +1830,7 @@
     }
 
     let previewMap = null
-    state.cleanup = () => { if (previewMap) { previewMap.remove(); previewMap = null } }
+    state.cleanup = () => { if (previewMap) { previewMap.destroy(); previewMap = null } }
 
     const nowPlus = new Date(Date.now() + 3600 * 1000)
     const todayStr = `${nowPlus.getFullYear()}-${String(nowPlus.getMonth() + 1).padStart(2, '0')}-${String(nowPlus.getDate()).padStart(2, '0')}`
@@ -1884,7 +1896,7 @@
     }
 
     const draw = () => {
-      if (previewMap) { previewMap.remove(); previewMap = null }
+      if (previewMap) { previewMap.destroy(); previewMap = null }
       const spellLen = Array.from(data.spell).length
       const submitHint = !data.place ? '请选择任务地点' : !data.spell.trim() ? '请填写打卡咒语' : (data.visibility === 'directed' && !data.recipients.length ? '请选择接收好友' : '')
 
@@ -1993,12 +2005,9 @@
       `
 
       const pMapEl = stage.querySelector('#c-place-map')
-      if (pMapEl && data.place && window.L) {
-        previewMap = window.L.map(pMapEl, { zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, doubleClickZoom: false, scrollWheelZoom: false, boxZoom: false, tap: false }).setView([data.place.latitude, data.place.longitude], 17)
-        createTileLayer().addTo(previewMap)
-        const icon = window.L.divIcon({ className: '', html: '<div class="wx-map-pin selected"></div>', iconSize: [34, 34], iconAnchor: [17, 34] })
-        window.L.marker([data.place.latitude, data.place.longitude], { icon }).addTo(previewMap)
-        setTimeout(() => { if (previewMap) previewMap.invalidateSize() }, 80)
+      if (pMapEl && data.place && window.AMap) {
+        previewMap = createMap(pMapEl, data.place.latitude, data.place.longitude, 17, false)
+        addMapMarker(previewMap, data.place.latitude, data.place.longitude)
         pMapEl.onclick = async () => {
           const chosen = await openPlacePickerModal(data.place)
           if (chosen) { data.place = chosen; data.fieldErrors = {}; draw() }
@@ -2721,7 +2730,6 @@
       stage.innerHTML = ''
       updateHeaderAndTabs({ title: 'BIT 声控打卡', activeTab: 'map', showBack: false })
       ensureHomeMap()
-      setTimeout(() => { if (homeMap) homeMap.invalidateSize() }, 50)
       loadMapData()
       if (!state.position) triggerMapLocate()
       else syncHomeUserDot()
@@ -2821,7 +2829,6 @@
     window.addEventListener('hashchange', route)
     window.addEventListener('resize', () => {
       if (homeMap && !document.getElementById('page-map').hidden) {
-        homeMap.invalidateSize()
         renderMapPage()
       }
     })
