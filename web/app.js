@@ -3,7 +3,7 @@
   'use strict'
 
   const STORAGE_PLAYER = 'voice_checkin_web_player_v2'
-  const BIT_CENTER = { latitude: 39.9593, longitude: 116.3168 }
+  const BIT_CENTER = { latitude: 39.731737, longitude: 116.172181 }
   const EARTH_RADIUS = 6371008.8
   const PAGE_SIZE = 20
   const WAVE_BARS = [4, 8, 13, 9, 20, 33, 17, 10, 6, 11, 16, 14, 7, 12, 23, 34, 19, 15, 3, 5]
