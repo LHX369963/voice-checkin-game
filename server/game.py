@@ -155,7 +155,7 @@ def current_player(authorization: str | None = Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "请先通过微信登录")
     with database() as db:
-        row = db.execute("SELECT id, nickname FROM players WHERE token = ?", (authorization[7:],)).fetchone()
+        row = db.execute("SELECT id, nickname, signature FROM players WHERE token = ?", (authorization[7:],)).fetchone()
     if row is None:
         raise HTTPException(401, "登录状态已失效，请重新登录")
     return dict(row)
@@ -233,12 +233,32 @@ def friend_profile(other_id: ResourceId, before: int | None = Query(default=None
         relation = db.execute("SELECT status FROM friendships WHERE low_id = ? AND high_id = ?", (low, high)).fetchone()
         if not relation or relation["status"] != "accepted":
             raise HTTPException(403, "成为好友后可查看打卡记录，关系可能已解除")
-        friend = db.execute("""SELECT p.id, p.nickname, a.version FROM players p
+        friend = db.execute("""SELECT p.id, p.nickname, p.signature, a.version FROM players p
             LEFT JOIN avatars a ON a.player_id = p.id WHERE p.id = ?""", (other_id,)).fetchone()
         records = wire_records(player_records(db, other_id, before, viewer_id=player['id']))
-    return {"id": friend["id"], "nickname": friend["nickname"],
+    return {"id": friend["id"], "nickname": friend["nickname"], "signature": friend["signature"],
             "avatar_url": avatar_url(other_id, friend["version"]) if friend["version"] else "",
             **records}
+
+
+@app.get("/api/players/{other_id}/profile")
+def player_profile(other_id: ResourceId, before: int | None = Query(default=None, gt=0, le=9007199254740991), player=Depends(current_player)):
+    """公开资料与查看者可见的记录，不返回账号凭证。"""
+    with database() as db:
+        db.execute('BEGIN')
+        person = db.execute("""SELECT p.id, p.nickname, p.signature, a.version FROM players p
+            LEFT JOIN avatars a ON a.player_id = p.id WHERE p.id = ?""", (other_id,)).fetchone()
+        if person is None:
+            raise HTTPException(404, '玩家不存在')
+        low, high = sorted((player['id'], other_id))
+        relation = db.execute('SELECT status, requester_id FROM friendships WHERE low_id = ? AND high_id = ?', (low, high)).fetchone()
+        relationship = 'self' if other_id == player['id'] else 'none'
+        if relation:
+            relationship = 'friends' if relation['status'] == 'accepted' else ('outgoing' if relation['requester_id'] == player['id'] else 'incoming')
+        records = wire_records(player_records(db, other_id, before, viewer_id=player['id']))
+    return {'id': person['id'], 'nickname': person['nickname'], 'signature': person['signature'],
+            'avatar_url': avatar_url(other_id, person['version']) if person['version'] else '',
+            'relationship': relationship, **records}
 
 
 @app.post("/api/friends", status_code=201)
@@ -269,6 +289,7 @@ class Nickname(BaseModel):
     """个人资料写入边界：去首尾空白，限制长度，并拒绝额外字段。"""
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     nickname: str = Field(default="", max_length=20)
+    signature: str = Field(default="", max_length=50)
 
 
 class LoginInput(BaseModel):
@@ -505,16 +526,16 @@ def me(before: int | None = Query(default=None, gt=0, le=9007199254740991), play
 
 
 @app.get("/api/rankings")
-def rankings(metric: Literal['completed_tasks', 'checkins'] | None = None,
+def rankings(metric: Literal['completed_tasks', 'checkins'] | None = None, page: Annotated[int, Query(ge=1)] = 1,
              protocol=Depends(client_protocol), player=Depends(current_player)):
     metric = metric or ('completed_tasks' if protocol == 2 else 'checkins')
     with database() as db:
-        rows = ranking_rows(db, player["id"], metric)
+        rows = ranking_rows(db, player["id"], metric, page)
     values = [{"id": row["id"], "nickname": row["nickname"], "rank": row["rank"],
                "completed_count": row["checkin_count"],
                **({'completed_task_count': row['completed_task_count'], 'checkin_count': row['checkin_count'], 'score': row['score']} if protocol == 2 else {}),
                "avatar_url": avatar_url(row["id"], row["version"]) if row["version"] else ""} for row in rows]
-    return {"players": [value for value in values if value["rank"] <= RANK_LIMIT],
+    return {"players": [value for value in values if (page - 1) * RANK_LIMIT < value["rank"] <= page * RANK_LIMIT],
             "my_rank": next((value for value in values if value["id"] == player["id"]), None),
             "total_count": rows[0]["total_count"] if rows else 0, "limit": RANK_LIMIT,
             **({'metric': metric} if protocol == 2 else {})}
@@ -584,8 +605,9 @@ def rename(body: Nickname, player=Depends(current_player)):
         if db.execute('SELECT 1 FROM players WHERE nickname = ? AND id != ?',
                       (body.nickname, player['id'])).fetchone():
             raise HTTPException(409, {'code': 'NICKNAME_TAKEN', 'detail': '昵称已被使用，请换一个昵称'})
-        db.execute("UPDATE players SET nickname = ? WHERE id = ?", (body.nickname, player["id"]))
-    return {"id": player["id"], "nickname": body.nickname}
+        signature = body.signature if 'signature' in body.model_fields_set else player.get('signature', '')
+        db.execute("UPDATE players SET nickname = ?, signature = ? WHERE id = ?", (body.nickname, signature, player["id"]))
+    return {"id": player["id"], "nickname": body.nickname, "signature": signature}
 
 
 @app.get("/api/tasks")

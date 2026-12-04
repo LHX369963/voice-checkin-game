@@ -948,7 +948,7 @@ class ContentSecurityTests(unittest.TestCase):
         self.addCleanup(self.anchor.close)
         game.init_database()
         with game.database() as db:
-            db.execute("INSERT INTO players VALUES (1, '玩家', 'player-session', 'private-openid')")
+            db.execute("INSERT INTO players(id, nickname, token, openid) VALUES (1, '玩家', 'player-session', 'private-openid')")
         patcher = patch.object(game.httpx, "Client")
         self.factory = patcher.start()
         self.addCleanup(patcher.stop)

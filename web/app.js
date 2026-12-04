@@ -2315,6 +2315,7 @@
               <div class="profile-name">
                 <div class="title">${esc(player.nickname)}</div>
                 <div class="meta">ID：${player.id}</div>
+                ${player.signature ? `<div class="meta profile-signature">${esc(player.signature)}</div>` : ''}
               </div>
               <button type="button" class="button-outline" data-size="mini" id="p-edit">编辑资料</button>
             </div>
@@ -2416,8 +2417,12 @@
               <label for="pe-nick" class="field-label" style="display:block;margin-bottom:8px">昵称</label>
               <input id="pe-nick" class="input" maxlength="20" value="${esc(player.nickname)}" placeholder="填写昵称">
             </div>
+            <div class="field" style="margin-bottom:0">
+              <div class="section-heading"><label for="pe-signature" class="field-label">个性签名</label><span class="meta" id="pe-signature-count">${Array.from(player.signature || '').length} / 50</span></div>
+              <input id="pe-signature" class="input" maxlength="50" value="${esc(player.signature || '')}" placeholder="选填，介绍一下自己">
+            </div>
           </div>
-          <button type="button" class="button-primary save-profile" id="pe-save">保存昵称</button>
+          <button type="button" class="button-primary save-profile" id="pe-save">保存资料</button>
         </div>
       `
       const showErr = msg => {
@@ -2438,14 +2443,19 @@
           showToast('头像已更新')
         } catch (err) { showErr(err.message) }
       }
+      stage.querySelector('#pe-signature').oninput = e => {
+        stage.querySelector('#pe-signature-count').textContent = `${Array.from(e.target.value).length} / 50`
+      }
       stage.querySelector('#pe-save').onclick = async () => {
         const nickname = stage.querySelector('#pe-nick').value.trim()
+        const signature = stage.querySelector('#pe-signature').value.trim()
+        if (Array.from(signature).length > 50) { showErr('个性签名最多50个字符'); return }
         if (!nickname) { showErr('昵称不能为空'); return }
         stage.querySelector('#pe-err').hidden = true
         try {
-          const res = await apiRequest('/me', { method: 'PATCH', data: { nickname }, auth: 'required' })
-          saveStoredPlayer({ ...state.player, nickname: res.nickname })
-          showToast('昵称已保存')
+          const res = await apiRequest('/me', { method: 'PATCH', data: { nickname, signature }, auth: 'required' })
+          saveStoredPlayer({ ...state.player, nickname: res.nickname, signature: res.signature })
+          showToast('资料已保存')
           history.back()
         } catch (err) { showErr(err.message) }
       }
@@ -2482,7 +2492,7 @@
       }
     }
     stage.querySelector('#s-about').onclick = () => {
-      showModalDialog({ title: '关于声控打卡', content: 'BIT 声控打卡 · 多端网页版\n支持手机、平板与电脑浏览器访问，与 V2 游戏服务实时互通。', showCancel: false })
+      showModalDialog({ title: '关于声控打卡', content: 'BIT 声控打卡 · 多端网页版\n支持手机、平板与电脑浏览器访问。', showCancel: false })
     }
   }
 
@@ -2668,7 +2678,7 @@
   }
 
   async function renderPersonRecordsPage(stage, { self = false, friendId = null, view = 'profile' } = {}) {
-    stage.innerHTML = `<div class="page friend-profile-page"><div class="loading">${view === 'profile' ? '正在读取好友主页' : '正在加载详情'}</div></div>`
+    stage.innerHTML = `<div class="page friend-profile-page"><div class="loading">${view === 'profile' ? '正在读取个人主页' : '正在加载详情'}</div></div>`
     let cursor = null
     let records = []
     let tasks = []
@@ -2691,7 +2701,7 @@
         cursor = null
         return
       }
-      const url = (self ? '/me' : `/friends/${friendId}/profile`) + (append && cursor ? `?before=${cursor}` : '')
+      const url = (self ? '/me' : `/players/${friendId}/profile`) + (append && cursor ? `?before=${cursor}` : '')
       const res = await apiRequest(url, { auth: 'required' })
       profile = res
       cursor = res.next_cursor || null
@@ -2711,6 +2721,7 @@
                 <div class="profile-name">
                   <div class="title">${esc(profile.nickname)}</div>
                   <div class="meta">ID：${profile.id}</div>
+                  ${profile.signature ? `<div class="meta profile-signature">${esc(profile.signature)}</div>` : ''}
                 </div>
               </div>
               <div class="profile-counts">
@@ -2762,7 +2773,12 @@
             </div>
           `}
 
-          ${view === 'profile' ? '<button type="button" class="button-danger" style="width:100%" id="fp-remove">解除好友</button>' : ''}
+          ${view === 'profile' && !self ? (
+            profile.relationship === 'friends' ? '<button type="button" class="button-remove-friend" style="width:100%" id="fp-remove">解除好友</button>' :
+            profile.relationship === 'outgoing' ? '<button type="button" style="width:100%" disabled>已申请，等待验证</button>' :
+            profile.relationship === 'incoming' ? '<button type="button" class="button-primary" style="width:100%" id="fp-accept">接受好友申请</button>' :
+            profile.relationship === 'none' ? '<button type="button" class="button-primary" style="width:100%" id="fp-add">添加好友</button>' : ''
+          ) : ''}
         </div>
       `
 
@@ -2773,6 +2789,27 @@
       if (allBtn) allBtn.onclick = () => navigate(`#/friend/${friendId}/records`)
       const moreBtn = stage.querySelector('#fp-more')
       if (moreBtn) moreBtn.onclick = async () => { await fetchPage(true); draw() }
+      const addBtn = stage.querySelector('#fp-add')
+      if (addBtn) addBtn.onclick = async () => {
+        addBtn.disabled = true
+        try {
+          await apiRequest('/friends', { method: 'POST', data: { player_id: friendId }, auth: 'required' })
+          showToast('好友申请已发送')
+          await fetchPage(false)
+          draw()
+        } catch (err) { addBtn.disabled = false; showToast(err.message) }
+      }
+      const acceptBtn = stage.querySelector('#fp-accept')
+      if (acceptBtn) acceptBtn.onclick = async () => {
+        acceptBtn.disabled = true
+        try {
+          await apiRequest(`/friends/${friendId}`, { method: 'PATCH', data: { accept: true }, auth: 'required' })
+          showToast('已成为好友')
+          refreshCounts()
+          await fetchPage(false)
+          draw()
+        } catch (err) { acceptBtn.disabled = false; showToast(err.message) }
+      }
       const rmBtn = stage.querySelector('#fp-remove')
       if (rmBtn) {
         rmBtn.onclick = async () => {
@@ -2795,12 +2832,12 @@
   }
 
   // ==================== 7. 打卡排行（1:1 复刻 pages/rankings） ====================
-  async function renderRankingsPage(stage) {
+  async function renderRankingsPage(stage, page = 1) {
     const metric = state.rankingsMetric
     const metricText = metric === 'checkins' ? '累计打卡次数' : '完成任务数'
     stage.innerHTML = '<div class="page rankings-page"><div class="loading">正在读取排行</div></div>'
     try {
-      const res = await apiRequest(`/rankings?metric=${metric}`, { auth: 'required' })
+      const res = await apiRequest(`/rankings?metric=${metric}&page=${page}`, { auth: 'required' })
       const myRank = res.my_rank
       const players = res.players || []
       const myId = state.player && state.player.id
@@ -2817,7 +2854,7 @@
           ${players.length ? `
             <div class="section ranking-list">
               ${players.slice(0, 10).map(item => `
-                <div class="ranking-row ${item.id === myId ? 'current-player' : ''}">
+                <button type="button" class="ranking-row ${item.id === myId ? 'current-player' : ''}" data-player-id="${item.id}">
                   <div class="rank-number">
                     <span class="rank-badge ${item.rank <= 3 ? 'rank-medal rank-medal-' + item.rank : ''}"><span class="rank-digit">${item.rank}</span></span>
                   </div>
@@ -2826,9 +2863,15 @@
                     <div class="rank-name">${esc(item.nickname)}${item.id === myId ? '<span class="badge active current-label">我</span>' : ''}</div>
                   </div>
                   <div class="rank-score">${item.score}</div>
-                </div>
+                </button>
               `).join('')}
-              ${res.total_count > 10 ? '<div class="list-footer">前 10 名</div>' : ''}
+              ${res.total_count > 10 ? `
+                <div class="ranking-pagination">
+                  <button type="button" class="button-link" data-size="mini" id="rk-prev" ${page <= 1 ? 'disabled' : ''}>上一页</button>
+                  <span class="meta">${page} / ${Math.ceil(res.total_count / 10)}</span>
+                  <button type="button" class="button-link" data-size="mini" id="rk-next" ${page * 10 >= res.total_count ? 'disabled' : ''}>下一页</button>
+                </div>
+              ` : ''}
             </div>
           ` : `
             <div class="empty">
@@ -2845,6 +2888,13 @@
           renderRankingsPage(stage)
         }
       })
+      stage.querySelectorAll('[data-player-id]').forEach(row => {
+        row.onclick = () => navigate(Number(row.dataset.playerId) === myId ? '#/profile' : '#/friend/' + row.dataset.playerId)
+      })
+      const prev = stage.querySelector('#rk-prev')
+      if (prev) prev.onclick = () => renderRankingsPage(stage, page - 1)
+      const next = stage.querySelector('#rk-next')
+      if (next) next.onclick = () => renderRankingsPage(stage, page + 1)
       const rkTasks = stage.querySelector('#rk-tasks')
       if (rkTasks) rkTasks.onclick = () => navigate('#/tasks')
     } catch (err) {
@@ -2914,7 +2964,7 @@
       renderFriendsPage(stage, sub)
     } else if (head === 'friend' && parts[1]) {
       const view = parts[2] === 'records' ? 'records' : 'profile'
-      updateHeaderAndTabs({ title: view === 'records' ? '成功打卡记录' : '好友主页', activeTab: 'profile', showBack: true })
+      updateHeaderAndTabs({ title: view === 'records' ? '成功打卡记录' : '个人主页', activeTab: 'profile', showBack: true })
       renderPersonRecordsPage(stage, { self: false, friendId: Number(parts[1]), view })
     } else if (head === 'me-list' && parts[1]) {
       const view = parts[1]

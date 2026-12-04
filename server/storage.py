@@ -4,7 +4,7 @@ SCHEMA_VERSION = 2
 
 PLAYERS = """CREATE TABLE IF NOT EXISTS players (
     id INTEGER PRIMARY KEY, nickname TEXT NOT NULL, token TEXT NOT NULL UNIQUE,
-    openid TEXT NOT NULL UNIQUE)"""
+    openid TEXT NOT NULL UNIQUE, signature TEXT NOT NULL DEFAULT '')"""
 FRIENDS = """CREATE TABLE IF NOT EXISTS friendships (
     low_id INTEGER NOT NULL REFERENCES players(id), high_id INTEGER NOT NULL REFERENCES players(id),
     requester_id INTEGER NOT NULL REFERENCES players(id),
@@ -57,6 +57,8 @@ def migrate(db):
     if version not in (0, SCHEMA_VERSION):
         raise RuntimeError('Unsupported database schema version')
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if 'players' in tables and 'signature' not in columns(db, 'players'):
+        db.execute("ALTER TABLE players ADD COLUMN signature TEXT NOT NULL DEFAULT ''")
     original_task_fields = {'id', 'creator_id', 'place_name', 'address', 'latitude', 'longitude', 'spell',
                             'created_at', 'closed_at', 'version'}
     if version == SCHEMA_VERSION:

@@ -490,7 +490,7 @@ class MigrationTests(unittest.TestCase):
         with db:
             storage.migrate(db)
             db.execute('ALTER TABLE tasks DROP COLUMN title')
-            db.execute("INSERT INTO players VALUES (1, '甲', 'a', 'a')")
+            db.execute("INSERT INTO players(id, nickname, token, openid) VALUES (1, '甲', 'a', 'a')")
             db.execute("""INSERT INTO tasks(id, creator_id, place_name, address, latitude, longitude, spell, created_at)
                 VALUES (7, 1, '地点', '地址', 0, 0, '芝麻开门', '2026-11-13T11:16:57+00:00')""")
         original = tuple(db.execute('SELECT * FROM tasks').fetchone())
@@ -532,7 +532,7 @@ class MigrationTests(unittest.TestCase):
         db.execute('''CREATE TABLE checkins(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id),
             player_id INTEGER NOT NULL REFERENCES players(id), transcript TEXT NOT NULL, reason TEXT NOT NULL,
             created_at TEXT NOT NULL, UNIQUE(''' + ('task_id' if single else 'task_id, player_id') + '))')
-        db.execute("INSERT INTO players VALUES (1, '甲', 'a', 'a'), (2, '乙', 'b', 'b')")
+        db.execute("INSERT INTO players(id, nickname, token, openid) VALUES (1, '甲', 'a', 'a'), (2, '乙', 'b', 'b')")
         db.execute("INSERT INTO tasks VALUES (7, 1, '地点', '地址', 0, 0, '芝麻开门', '2020-01-01T00:00:00+00:00', '2020-01-02T00:00:00+00:00', 3, 50, 2, NULL)")
         db.execute("INSERT INTO checkins VALUES (19, 7, 2, '原始转写', '原始原因', '2020-01-02T00:00:00+00:00')")
         db.commit()

@@ -3,7 +3,7 @@
 RANK_LIMIT = 10
 
 
-def ranking_rows(db, player_id, metric='checkins'):
+def ranking_rows(db, player_id, metric='checkins', page=1):
     score = 'completed_task_count' if metric == 'completed_tasks' else 'checkin_count'
     return db.execute('''
         WITH counts AS (
@@ -15,5 +15,5 @@ def ranking_rows(db, player_id, metric='checkins'):
             SELECT *, ''' + score + ''' AS score,
                 ROW_NUMBER() OVER (ORDER BY ''' + score + ''' DESC, id) AS rank,
                 COUNT(*) OVER () AS total_count FROM counts
-        ) SELECT * FROM ranked WHERE rank <= ? OR id = ? ORDER BY rank
-    ''', (RANK_LIMIT, player_id)).fetchall()
+        ) SELECT * FROM ranked WHERE (rank > ? AND rank <= ?) OR id = ? OR rank = 1 ORDER BY rank
+    ''', ((page - 1) * RANK_LIMIT, page * RANK_LIMIT, player_id)).fetchall()
