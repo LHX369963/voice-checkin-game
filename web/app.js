@@ -560,6 +560,11 @@
     })
   }
 
+  function playerNameHtml(player, showAdmin = true) {
+    const color = player.is_admin && /^#[0-9a-f]{6}$/i.test(player.name_color || '') ? player.name_color : ''
+    return `<span${color ? ` style="color:${color}"` : ''}>${esc(player.nickname)}</span>${showAdmin && player.is_admin ? '<span class="badge pending admin-badge">管理员</span>' : ''}`
+  }
+
   function renderTopAccountSlot() {
     const slot = document.getElementById('nav-account-slot')
     if (!slot) return
@@ -571,7 +576,7 @@
     slot.innerHTML = `
       <button type="button" class="nav-user-chip" id="top-user-chip" title="查看个人主页">
         ${avatarHtml(state.player.avatar_url || '', 'publisher-avatar nav-avatar')}
-        <span style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(state.player.nickname)}</span>
+        <span style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${playerNameHtml(state.player, false)}</span>
       </button>
     `
     slot.querySelector('#top-user-chip').onclick = () => navigate('#/profile')
@@ -624,7 +629,7 @@
       state.pendingCount = tasksRes.pending_count || 0
       state.incomingFriendsCount = Array.isArray(friendsRes.incoming) ? friendsRes.incoming.length : 0
       if (meRes && state.player) {
-        saveStoredPlayer({ ...state.player, nickname: meRes.nickname, avatar_url: meRes.avatar_url || '' })
+        saveStoredPlayer({ ...state.player, nickname: meRes.nickname, avatar_url: meRes.avatar_url || '', is_admin: !!meRes.is_admin, name_color: meRes.name_color || '' })
       }
       updateTabBadges()
     } catch (_) {}
@@ -2389,7 +2394,7 @@
     stage.innerHTML = '<div class="page profile-page"><div class="loading">正在读取玩家信息</div></div>'
     try {
       const player = await apiRequest('/me', { auth: 'required' })
-      saveStoredPlayer({ ...state.player, nickname: player.nickname, avatar_url: player.avatar_url || '' })
+      saveStoredPlayer({ ...state.player, nickname: player.nickname, avatar_url: player.avatar_url || '', is_admin: !!player.is_admin, name_color: player.name_color || '' })
       const records = (player.records || []).slice(0, 2).map(recordView)
       stage.innerHTML = `
         <div class="page profile-page">
@@ -2397,7 +2402,7 @@
             <div class="profile-heading">
               ${avatarHtml(player.avatar_url || '', 'avatar')}
               <div class="profile-name">
-                <div class="title">${esc(player.nickname)}</div>
+                <div class="title">${playerNameHtml(player)}</div>
                 <div class="meta">ID：${player.id}</div>
                 ${player.signature ? `<div class="meta profile-signature">${esc(player.signature)}</div>` : ''}
               </div>
@@ -2506,6 +2511,16 @@
               <div class="section-heading"><label for="pe-signature" class="field-label">个性签名</label><span class="meta" id="pe-signature-count">${Array.from(player.signature || '').length} / 50</span></div>
               <input id="pe-signature" class="input" maxlength="50" value="${esc(player.signature || '')}" placeholder="选填，介绍一下自己">
             </div>
+            ${player.is_admin && player.username ? `
+              <div class="field" style="margin-bottom:0">
+                <div class="section-heading"><label for="pe-name-color" class="field-label">用户名颜色</label><span class="badge pending">管理员</span></div>
+                <div class="profile-color-row">
+                  <input type="color" id="pe-name-color" class="profile-color-input" value="${esc(player.name_color || '#172b24')}" ${player.name_color ? '' : 'disabled'} aria-label="选择用户名颜色">
+                  <label class="task-filter-option"><input type="checkbox" id="pe-default-color" ${player.name_color ? '' : 'checked'}>使用默认颜色</label>
+                </div>
+                <div class="profile-color-preview" id="pe-color-preview">${esc(player.username)}</div>
+              </div>
+            ` : ''}
           </div>
           <button type="button" class="button-primary save-profile" id="pe-save">保存资料</button>
         </div>
@@ -2528,6 +2543,20 @@
           showToast('头像已更新')
         } catch (err) { showErr(err.message) }
       }
+      const colorInput = stage.querySelector('#pe-name-color')
+      const defaultColor = stage.querySelector('#pe-default-color')
+      if (colorInput && defaultColor) {
+        const updatePreview = () => {
+          colorInput.disabled = defaultColor.checked
+          const preview = stage.querySelector('#pe-color-preview')
+          preview.style.color = defaultColor.checked ? '' : colorInput.value
+          preview.textContent = stage.querySelector('#pe-nick').value || player.username
+        }
+        colorInput.oninput = updatePreview
+        defaultColor.onchange = updatePreview
+        stage.querySelector('#pe-nick').oninput = updatePreview
+        updatePreview()
+      }
       stage.querySelector('#pe-signature').oninput = e => {
         stage.querySelector('#pe-signature-count').textContent = `${Array.from(e.target.value).length} / 50`
       }
@@ -2538,8 +2567,8 @@
         if (!nickname) { showErr(player.username ? '用户名不能为空' : '昵称不能为空'); return }
         stage.querySelector('#pe-err').hidden = true
         try {
-          const res = await apiRequest(player.username ? '/web/profile' : '/me', { method: 'PATCH', data: { ...(player.username ? { username: nickname } : { nickname }), signature } })
-          saveStoredPlayer({ ...state.player, nickname: res.nickname, signature: res.signature, ...(res.username ? { username: res.username } : {}) })
+          const res = await apiRequest(player.username ? '/web/profile' : '/me', { method: 'PATCH', data: { ...(player.username ? { username: nickname } : { nickname }), signature, ...(colorInput ? { name_color: defaultColor.checked ? '' : colorInput.value } : {}) } })
+          saveStoredPlayer({ ...state.player, nickname: res.nickname, signature: res.signature, is_admin: !!res.is_admin, name_color: res.name_color || '', ...(res.username ? { username: res.username } : {}) })
           showToast('资料已保存')
           history.back()
         } catch (err) { showErr(err.message) }
@@ -2998,7 +3027,7 @@
               <div class="profile-heading">
                 ${avatarHtml(profile.avatar_url || '', 'avatar')}
                 <div class="profile-name">
-                  <div class="title">${esc(profile.nickname)}</div>
+                  <div class="title">${playerNameHtml(profile)}</div>
                   <div class="meta">ID：${profile.id}</div>
                   ${profile.signature ? `<div class="meta profile-signature">${esc(profile.signature)}</div>` : ''}
                 </div>

@@ -78,6 +78,21 @@ class WebProfileInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     username: str = Field(min_length=2, max_length=32)
     signature: str = Field(default='', max_length=50)
+    name_color: str | None = Field(default=None, pattern=r'^(?:|#[0-9a-fA-F]{6})$')
+
+
+ADMIN_IDS = frozenset(range(1, 6))
+
+
+def migrate_web_appearance(db):
+    fields = {row['name'] for row in db.execute('PRAGMA table_info(web_accounts)')}
+    if 'name_color' not in fields:
+        db.execute("ALTER TABLE web_accounts ADD COLUMN name_color TEXT NOT NULL DEFAULT ''")
+
+
+def player_appearance(player_id, name_color=''):
+    is_admin = player_id in ADMIN_IDS
+    return {'is_admin': is_admin, 'name_color': name_color if is_admin else ''}
 
 
 PASSWORD_ITERATIONS = 600000
@@ -174,12 +189,14 @@ def create_app():
     original_task_detail = game.task_detail
     original_edit_task = game.edit_task
     original_me = game.me
+    original_player_profile = game.player_profile
 
     def init_web_database():
         original_init_database()
         with game.database() as db:
             db.execute(WEB_ACCOUNTS_SQL)
             db.execute(FEEDBACK_SQL)
+            migrate_web_appearance(db)
             migrate_web_passwords(db)
 
     def check_spell_mixed(spell, player_id):
@@ -311,8 +328,8 @@ def create_app():
         result = original_me(before=before, player=player)
         if not is_personal(edition):
             with game.database() as db:
-                account = db.execute('SELECT username FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone()
-            return {**result, **({'username': account['username']} if account else {})}
+                account = db.execute('SELECT username, name_color FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone()
+            return {**result, **({'username': account['username']} if account else {}), **player_appearance(player['id'], account['name_color'] if account else '')}
         with game.database() as db:
             db.execute('BEGIN')
             own_tasks = db.execute(
@@ -368,12 +385,19 @@ def create_app():
             'next_cursor': visible[-1]['id'] if len(rows) > 20 else None,
         }
 
+    def web_player_profile(other_id: game.ResourceId, before: int | None = Query(default=None, gt=0, le=9007199254740991), player=Depends(game.current_player)):
+        result = original_player_profile(other_id, before=before, player=player)
+        with game.database() as db:
+            account = db.execute('SELECT name_color FROM web_accounts WHERE player_id = ?', (other_id,)).fetchone()
+        return {**result, **player_appearance(other_id, account['name_color'] if account else '')}
+
     route_overrides = {
         ('/api/tasks', 'GET'): personal_list_tasks,
         ('/api/tasks', 'POST'): personal_create_task,
         ('/api/tasks/{task_id}', 'GET'): personal_task_detail,
         ('/api/tasks/{task_id}', 'PATCH'): personal_edit_task,
         ('/api/me', 'GET'): personal_me,
+        ('/api/players/{other_id}/profile', 'GET'): web_player_profile,
     }
 
     for index, route in enumerate(list(game.app.router.routes)):
@@ -399,20 +423,20 @@ def create_app():
     def web_login(body: WebLoginInput):
         username_key = body.username.strip()
         with game.database() as db:
-            account = db.execute('SELECT username, secret, player_id FROM web_accounts WHERE username = ? COLLATE BINARY', (username_key,)).fetchone()
+            account = db.execute('SELECT username, secret, player_id, name_color FROM web_accounts WHERE username = ? COLLATE BINARY', (username_key,)).fetchone()
             if account is None or not verify_password(body.password, account['secret']):
                 raise HTTPException(status_code=401, detail='用户名或密码不正确')
             player = db.execute('SELECT id, nickname, token FROM players WHERE id = ?', (account['player_id'],)).fetchone()
-        return {**dict(player), 'username': account['username'], 'created': False, 'identity_mode': 'web'}
+        return {**dict(player), 'username': account['username'], 'created': False, 'identity_mode': 'web', **player_appearance(player['id'], account['name_color'])}
 
     @game.app.post('/api/web/login-id')
     def web_id_login(body: WebIdLoginInput):
         with game.database() as db:
-            account = db.execute('SELECT username, secret FROM web_accounts WHERE player_id = ?', (body.player_id,)).fetchone()
+            account = db.execute('SELECT username, secret, name_color FROM web_accounts WHERE player_id = ?', (body.player_id,)).fetchone()
             if account is None or not verify_password(body.password, account['secret']):
                 raise HTTPException(status_code=401, detail='ID或密码不正确')
             player = db.execute('SELECT id, nickname, token FROM players WHERE id = ?', (body.player_id,)).fetchone()
-        return {**dict(player), 'username': account['username'], 'created': False, 'identity_mode': 'web'}
+        return {**dict(player), 'username': account['username'], 'created': False, 'identity_mode': 'web', **player_appearance(player['id'], account['name_color'])}
 
     @game.app.post('/api/web/register', status_code=201)
     def web_register(body: WebRegisterInput):
@@ -452,10 +476,13 @@ def create_app():
             'username': raw_name,
             'created': True,
             'identity_mode': 'web',
+            **player_appearance(player_id),
         }
 
     @game.app.patch('/api/web/profile')
     def update_web_profile(body: WebProfileInput, player=Depends(game.current_player)):
+        if body.name_color is not None and player['id'] not in ADMIN_IDS:
+            raise HTTPException(status_code=403, detail='管理员可以设置用户名颜色')
         raw_name = body.username.strip()
         if not USERNAME_PATTERN.fullmatch(raw_name):
             raise HTTPException(status_code=422, detail='用户名需为 2 至 32 位中文、字母、数字、下划线或连字符')
@@ -463,16 +490,18 @@ def create_app():
         nickname = raw_name[:20]
         with game.database() as db:
             db.execute('BEGIN IMMEDIATE')
-            if db.execute('SELECT 1 FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone() is None:
+            account = db.execute('SELECT name_color FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone()
+            if account is None:
                 raise HTTPException(status_code=400, detail='当前账号不支持修改网页用户名')
             if db.execute('SELECT 1 FROM web_accounts WHERE username = ? COLLATE BINARY AND player_id != ?', (username_key, player['id'])).fetchone():
                 raise HTTPException(status_code=409, detail='用户名已被使用，请更换用户名')
             if db.execute('SELECT 1 FROM players WHERE nickname = ? AND id != ?', (nickname, player['id'])).fetchone():
                 raise HTTPException(status_code=409, detail='显示名称已被使用，请更换用户名')
-            db.execute('UPDATE web_accounts SET username = ? WHERE player_id = ?', (raw_name, player['id']))
+            name_color = body.name_color.lower() if body.name_color is not None else account['name_color']
+            db.execute('UPDATE web_accounts SET username = ?, name_color = ? WHERE player_id = ?', (raw_name, name_color, player['id']))
             db.execute('UPDATE players SET nickname = ?, signature = ? WHERE id = ?',
                        (nickname, body.signature, player['id']))
-        return {'id': player['id'], 'username': raw_name, 'nickname': nickname, 'signature': body.signature}
+        return {'id': player['id'], 'username': raw_name, 'nickname': nickname, 'signature': body.signature, **player_appearance(player['id'], name_color)}
 
     @game.app.patch('/api/web/password')
     def change_web_password(body: WebPasswordInput, player=Depends(game.current_player)):

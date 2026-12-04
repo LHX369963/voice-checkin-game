@@ -528,6 +528,11 @@ button:disabled { cursor: not-allowed; }
 .rank-player { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .ranking-pagination { display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 8px; }
 .profile-signature { margin-top: 6px; overflow-wrap: anywhere; }
+.admin-badge { margin-left: 6px; vertical-align: middle; }
+.profile-color-row { display: flex; align-items: center; gap: 12px; }
+.profile-color-input { width: 48px; height: 44px; padding: 4px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); }
+.profile-color-preview { margin-top: 8px; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+
 .page .button-remove-friend { background: var(--danger); color: #fff; }
 .rank-name { min-width: 0; overflow-wrap: anywhere; }
 .rank-score { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
