@@ -487,6 +487,13 @@ button:disabled { cursor: not-allowed; }
 
 /* 好友列表与排行 */
 .friends-toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+.friend-index-layout { display: flex; align-items: flex-start; gap: 8px; }
+.friend-index-content { flex: 1; min-width: 0; }
+.friend-letter-heading { padding: 6px 0; color: var(--brand); font-size: 13px; font-weight: 650; border-bottom: 1px solid var(--line); scroll-margin-top: calc(48px + var(--gutter)); }
+.friend-letter-index { position: sticky; top: calc(48px + var(--gutter)); display: flex; flex-direction: column; flex-shrink: 0; max-height: calc(100dvh - 160px); overflow-y: auto; border-radius: var(--control-radius); background: var(--brand-soft); }
+.page .friend-letter-index button { display: flex; align-items: center; justify-content: center; width: 24px; min-height: 20px; padding: 0; border-radius: 0; background: transparent; color: var(--brand); font-size: 12px; line-height: 20px; }
+.page .friend-letter-index button:active { background: var(--surface); }
+
 .friends-toolbar button { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; min-width: 0; }
 .friends-request-button { position: relative; }
 .friend-request-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }

@@ -839,7 +839,7 @@
         <div class="page tasks-page">
           <div class="home-toolbar">
             <div class="home-toolbar-title">任务总览</div>
-            <button type="button" class="toolbar-button button-primary" data-size="mini" id="t-create">＋ 发布</button>
+            <button type="button" class="toolbar-button button-primary" data-size="mini" id="t-create">＋ 发布任务</button>
           </div>
           <div class="tabs task-tabs">
             <button type="button" class="tab ${ts.mode === 'public' ? 'selected' : ''}" data-size="mini" data-mode="public">公开任务</button>
@@ -1851,11 +1851,12 @@
   function openRecipientsModal(friends, currentSelected) {
     return new Promise(resolve => {
       const backdrop = document.getElementById('modal-backdrop')
+      const sortedFriends = sortPeopleByName(friends)
       const selectedIds = new Set(currentSelected.map(r => r.id))
       let kw = ''
 
       const render = () => {
-        const list = kw ? friends.filter(f => f.nickname.toLowerCase().includes(kw.toLowerCase())) : friends
+        const list = kw ? sortedFriends.filter(f => f.nickname.toLowerCase().includes(kw.toLowerCase())) : sortedFriends
         const allChecked = list.length > 0 && list.every(f => selectedIds.has(f.id))
         backdrop.innerHTML = `
           <div class="modal-dialog page" style="min-height:0;margin:0">
@@ -1906,7 +1907,7 @@
           }
         })
         backdrop.querySelector('#rc-confirm').onclick = () => {
-          const chosen = friends.filter(f => selectedIds.has(f.id)).map(f => ({ id: f.id, nickname: f.nickname }))
+          const chosen = sortedFriends.filter(f => selectedIds.has(f.id)).map(f => ({ id: f.id, nickname: f.nickname }))
           closeModal()
           resolve(chosen)
         }
@@ -2317,7 +2318,7 @@
                 <div class="meta">ID：${player.id}</div>
                 ${player.signature ? `<div class="meta profile-signature">${esc(player.signature)}</div>` : ''}
               </div>
-              <button type="button" class="button-outline" data-size="mini" id="p-edit">编辑资料</button>
+              <button type="button" class="button-outline" data-size="mini" id="p-edit"><span aria-hidden="true">✎</span> 编辑资料</button>
             </div>
             <div class="profile-counts">
               <button type="button" class="profile-count" id="p-pub"><div class="count-value">${player.published_count}</div><div class="meta">发布任务</div></button>
@@ -2497,6 +2498,31 @@
   }
 
   // ==================== 6. 好友与历史记录（1:1 复刻 pages/friends & friend-profile） ====================
+  function sortPeopleByName(people) {
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'
+    return people.map(person => {
+      const namePinyin = window.pinyinPro.pinyin((person.nickname || '').trim(), { toneType: 'none', nonZh: 'consecutive' }).replace(/\s+/g, '').toUpperCase()
+      const nameInitial = /^[A-Z]/.test(namePinyin) ? namePinyin[0] : '#'
+      return { ...person, namePinyin, nameInitial }
+    }).sort((a, b) => letters.indexOf(a.nameInitial) - letters.indexOf(b.nameInitial)
+      || a.namePinyin.localeCompare(b.namePinyin, 'en', { numeric: true })
+      || a.nickname.localeCompare(b.nickname, 'zh-CN') || a.id - b.id)
+  }
+
+  function friendLetterHeading(people, index) {
+    const letter = people[index].nameInitial
+    if (index && people[index - 1].nameInitial === letter) return ''
+    return `<div class="friend-letter-heading" id="friend-letter-${letter === '#' ? 'other' : letter}">${letter}</div>`
+  }
+
+  function friendLetterNav(people) {
+    const letters = [...new Set(people.map(person => person.nameInitial))]
+    if (!letters.length) return ''
+    return `<nav class="friend-letter-index" aria-label="按昵称首字母导航">${letters.map(letter =>
+      `<button type="button" data-letter-index="${letter}" aria-label="跳转到${letter}分组">${letter}</button>`
+    ).join('')}</nav>`
+  }
+
   async function renderFriendsPage(stage, subview = 'friends') {
     let friendKeyword = ''
     let searchKeyword = ''
@@ -2513,7 +2539,8 @@
         updateTabBadges()
 
         const draw = () => {
-          const friends = (res.friends || []).slice().sort((a, b) => a.nickname.localeCompare(b.nickname, 'zh-CN'))
+          const friends = sortPeopleByName(res.friends || [])
+          const sortedSearchResults = sortPeopleByName(searchResults)
           const visibleFriends = friendKeyword
             ? friends.filter(f => f.nickname.toLowerCase().includes(friendKeyword.toLowerCase()))
             : friends
@@ -2530,15 +2557,19 @@
                 <div class="search-field" style="margin-bottom:12px">
                   <input id="f-filter" maxlength="20" value="${esc(friendKeyword)}" placeholder="搜索好友昵称">
                 </div>
-                <div class="section">
+                <div class="friend-index-layout">
+                <div class="section friend-index-content">
                   <div class="section-heading"><span class="meta">好友 · ${friends.length} 人</span></div>
-                  ${!friends.length ? '<div class="hint">还没有好友</div>' : (!visibleFriends.length ? '<div class="hint">未找到匹配的好友</div>' : visibleFriends.map(item => `
+                  ${!friends.length ? '<div class="hint">还没有好友</div>' : (!visibleFriends.length ? '<div class="hint">未找到匹配的好友</div>' : visibleFriends.map((item, index) => `
+                    ${friendLetterHeading(visibleFriends, index)}
                     <div class="friend-row" style="cursor:pointer" data-fid="${item.id}">
                       ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
                       <div class="friend-name">${esc(item.nickname)}</div>
                       <span class="chevron">›</span>
                     </div>
                   `).join(''))}
+                </div>
+                ${friendLetterNav(visibleFriends)}
                 </div>
               ` : ''}
 
@@ -2550,8 +2581,10 @@
                   <button type="button" class="button-primary" data-size="mini" id="f-do-search">搜索</button>
                 </div>
                 ${searched ? `
-                  <div class="section">
-                    ${!searchResults.length ? '<div class="hint">未找到玩家</div>' : searchResults.map(item => `
+                  <div class="friend-index-layout">
+                  <div class="section friend-index-content">
+                    ${!sortedSearchResults.length ? '<div class="hint">未找到玩家</div>' : sortedSearchResults.map((item, index) => `
+                      ${friendLetterHeading(sortedSearchResults, index)}
                       <div class="friend-row">
                         ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
                         <div class="friend-name">
@@ -2563,6 +2596,8 @@
                       </div>
                     `).join('')}
                     ${hasMore ? '<div class="hint">匹配较多，请补充昵称</div>' : ''}
+                  </div>
+                  ${friendLetterNav(sortedSearchResults)}
                   </div>
                 ` : ''}
               ` : ''}
@@ -2600,17 +2635,35 @@
             </div>
           `
 
+          stage.querySelectorAll('[data-letter-index]').forEach(button => {
+            button.onclick = () => {
+              const letter = button.dataset.letterIndex
+              stage.querySelector('#friend-letter-' + (letter === '#' ? 'other' : letter)).scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+          })
           const openReq = stage.querySelector('#f-open-req')
           if (openReq) openReq.onclick = () => navigate('#/friends/requests')
           const openAdd = stage.querySelector('#f-open-add')
           if (openAdd) openAdd.onclick = () => navigate('#/friends/add')
           const fFilter = stage.querySelector('#f-filter')
           if (fFilter) {
-            fFilter.oninput = e => {
-              friendKeyword = e.target.value
-              draw()
-              stage.querySelector('#f-filter').focus()
+            let composing = false
+            let filterTimer = null
+            const filterFriends = () => {
+              clearTimeout(filterTimer)
+              filterTimer = setTimeout(() => {
+                if (composing || stage.querySelector('#f-filter') !== fFilter) return
+                friendKeyword = fFilter.value
+                const position = fFilter.selectionStart
+                draw()
+                const next = stage.querySelector('#f-filter')
+                next.focus()
+                next.setSelectionRange(position, position)
+              }, 0)
             }
+            fFilter.oncompositionstart = () => { composing = true; clearTimeout(filterTimer) }
+            fFilter.oncompositionend = () => { composing = false; filterFriends() }
+            fFilter.oninput = e => { if (!composing && !e.isComposing) filterFriends() }
           }
           stage.querySelectorAll('[data-fid]').forEach(row => {
             row.onclick = () => navigate('#/friend/' + row.dataset.fid)
