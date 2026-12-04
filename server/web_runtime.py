@@ -2,6 +2,8 @@
 """网页端与个人提审版共用数据库适配入口：提供网页账号登录、多格式录音转码及个人模式数据隔离。"""
 
 import json
+import hashlib
+import hmac
 import os
 import re
 import subprocess
@@ -54,6 +56,31 @@ class WebLoginInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     username: str = Field(min_length=2, max_length=32)
     password: str = Field(min_length=4, max_length=64)
+
+
+PASSWORD_ITERATIONS = 600000
+PASSWORD_PATTERN = re.compile(r'pbkdf2_sha256[$]600000[$][0-9a-f]{32}[$][0-9a-f]{64}')
+
+
+def hash_password(password: str) -> str:
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, PASSWORD_ITERATIONS)
+    return f'pbkdf2_sha256${PASSWORD_ITERATIONS}${salt.hex()}${derived.hex()}'
+
+
+def verify_password(password: str, stored: str) -> bool:
+    if not PASSWORD_PATTERN.fullmatch(stored):
+        return False
+    _, iterations, salt, expected = stored.split('$')
+    derived = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), bytes.fromhex(salt), int(iterations))
+    return hmac.compare_digest(derived.hex(), expected)
+
+
+def migrate_web_passwords(db):
+    for account in db.execute('SELECT username, secret FROM web_accounts').fetchall():
+        if not PASSWORD_PATTERN.fullmatch(account['secret']):
+            db.execute('UPDATE web_accounts SET secret = ? WHERE username = ?',
+                       (hash_password(account['secret']), account['username']))
 
 
 def normalize_browser_audio(raw: bytes) -> bytes:
@@ -131,6 +158,7 @@ def create_app():
         with game.database() as db:
             db.execute(WEB_ACCOUNTS_SQL)
             db.execute(FEEDBACK_SQL)
+            migrate_web_passwords(db)
 
     def check_spell_mixed(spell, player_id):
         with game.database() as db:
@@ -357,7 +385,7 @@ def create_app():
                 (username_key,),
             ).fetchone()
             if account is not None:
-                if account['secret'] != body.password:
+                if not verify_password(body.password, account['secret']):
                     raise HTTPException(status_code=401, detail='密码不正确；首次注册请更换其他用户名')
                 player = db.execute(
                     'SELECT id, nickname, token FROM players WHERE id = ?',
@@ -388,7 +416,7 @@ def create_app():
             db.execute('UPDATE players SET nickname = ? WHERE id = ?', (nickname, player_id))
             db.execute(
                 'INSERT INTO web_accounts(username, secret, player_id, created_at) VALUES (?, ?, ?, ?)',
-                (username_key, body.password, player_id, timestamp),
+                (username_key, hash_password(body.password), player_id, timestamp),
             )
         return {
             'id': player_id,
@@ -406,12 +434,12 @@ def create_app():
             account = db.execute('SELECT secret FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone()
             if account is None:
                 raise HTTPException(status_code=400, detail='当前账号不支持修改网页密码')
-            if account['secret'] != body.old_password:
+            if not verify_password(body.old_password, account['secret']):
                 raise HTTPException(status_code=400, detail='原密码不正确')
             if body.old_password == body.new_password:
                 raise HTTPException(status_code=400, detail='新密码不能与原密码相同')
             token = uuid4().hex
-            db.execute('UPDATE web_accounts SET secret = ? WHERE player_id = ?', (body.new_password, player['id']))
+            db.execute('UPDATE web_accounts SET secret = ? WHERE player_id = ?', (hash_password(body.new_password), player['id']))
             db.execute('UPDATE players SET token = ? WHERE id = ?', (token, player['id']))
         return {'token': token}
 
