@@ -455,7 +455,7 @@
             <div class="field" style="margin-top:8px">
               <div class="meta" id="login-user-label" style="margin-bottom:4px">用户名</div>
               <div class="search-field">
-                <input id="login-user" maxlength="32" autocomplete="username" aria-label="用户名" placeholder="2-32 位中文、字母、数字或下划线" required>
+                <input id="login-user" maxlength="20" autocomplete="username" aria-label="用户名" placeholder="2-20 位中文、字母、数字或下划线" required>
                 <button type="button" class="button-link" data-size="mini" id="login-random-user" hidden>随机生成</button>
               </div>
             </div>
@@ -500,9 +500,9 @@
         backdrop.querySelector('#login-user-label').textContent = idLogin ? '账号 ID' : '用户名'
         usernameInput.setAttribute('aria-label', idLogin ? '账号 ID' : '用户名')
         usernameInput.setAttribute('inputmode', idLogin ? 'numeric' : 'text')
-        usernameInput.setAttribute('maxlength', idLogin ? '16' : '32')
+        usernameInput.setAttribute('maxlength', idLogin ? '16' : '20')
         usernameInput.setAttribute('minlength', idLogin ? '1' : '2')
-        usernameInput.placeholder = idLogin ? '填写个人主页中的 ID' : '2-32 位中文、字母、数字或下划线'
+        usernameInput.placeholder = idLogin ? '填写个人主页中的 ID' : '2-20 位中文、字母、数字或下划线'
         if (idLogin) usernameInput.setAttribute('pattern', '[1-9][0-9]*')
         else usernameInput.removeAttribute('pattern')
         backdrop.querySelector('#login-random-user').hidden = !registering
@@ -2504,7 +2504,7 @@
             <div class="profile-id"><span class="field-label">ID</span><span class="meta">${player.id}</span></div>
             <div class="field" style="margin-bottom:0">
               <label for="pe-nick" class="field-label" style="display:block;margin-bottom:8px">${player.username ? '用户名' : '昵称'}</label>
-              <input id="pe-nick" class="input" maxlength="${player.username ? 32 : 20}" value="${esc(player.username || player.nickname)}" placeholder="${player.username ? '填写用户名' : '填写昵称'}">
+              <input id="pe-nick" class="input" minlength="${player.username ? 2 : 1}" maxlength="20" value="${esc(player.username || player.nickname)}" placeholder="${player.username ? '填写用户名' : '填写昵称'}">
               ${player.username ? '<div class="meta" style="margin-top:6px">修改后请使用新用户名登录</div>' : ''}
             </div>
             <div class="field" style="margin-bottom:0">
@@ -2565,6 +2565,7 @@
         const signature = stage.querySelector('#pe-signature').value.trim()
         if (Array.from(signature).length > 50) { showErr('个性签名最多50个字符'); return }
         if (!nickname) { showErr(player.username ? '用户名不能为空' : '昵称不能为空'); return }
+        if (player.username && (nickname.length < 2 || nickname.length > 20)) { showErr('用户名需为 2 至 20 个字符'); return }
         stage.querySelector('#pe-err').hidden = true
         try {
           const res = await apiRequest(player.username ? '/web/profile' : '/me', { method: 'PATCH', data: { ...(player.username ? { username: nickname } : { nickname }), signature, ...(colorInput ? { name_color: defaultColor.checked ? '' : colorInput.value } : {}) } })

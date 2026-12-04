@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 V1_ROOT = Path('/opt/voice-checkin-game')
-USERNAME_PATTERN = re.compile(r'^[A-Za-z0-9_\-\u4e00-\u9fff]{2,32}$')
+USERNAME_PATTERN = re.compile(r'^[A-Za-z0-9_\-\u4e00-\u9fff]{2,20}$')
 PRESET_SPELLS = (
     '今日打卡完成',
     '按时到达地点',
@@ -54,7 +54,7 @@ class FeedbackInput(BaseModel):
 
 class WebLoginInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
-    username: str = Field(min_length=2, max_length=32)
+    username: str = Field(min_length=2, max_length=20)
     password: str = Field(min_length=4, max_length=64)
 
 
@@ -76,7 +76,7 @@ class WebRegisterInput(WebLoginInput):
 
 class WebProfileInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
-    username: str = Field(min_length=2, max_length=32)
+    username: str = Field(min_length=2, max_length=20)
     signature: str = Field(default='', max_length=50)
     name_color: str | None = Field(default=None, pattern=r'^(?:|#[0-9a-fA-F]{6})$')
 
@@ -442,7 +442,7 @@ def create_app():
     def web_register(body: WebRegisterInput):
         raw_name = body.username.strip()
         if not USERNAME_PATTERN.fullmatch(raw_name):
-            raise HTTPException(status_code=422, detail='用户名需为 2 至 32 位中文、字母、数字、下划线或连字符')
+            raise HTTPException(status_code=422, detail='用户名需为 2 至 20 位中文、字母、数字、下划线或连字符')
         username_key = raw_name
         timestamp = game.now()
         with game.database() as db:
@@ -455,7 +455,7 @@ def create_app():
                 'INSERT INTO players(nickname, token, openid) VALUES (?, ?, ?)',
                 ('', token, openid),
             ).lastrowid
-            preferred = raw_name[:20]
+            preferred = raw_name
             if db.execute('SELECT 1 FROM players WHERE nickname = ?', (preferred,)).fetchone() is None:
                 nickname = preferred
             else:
@@ -485,9 +485,9 @@ def create_app():
             raise HTTPException(status_code=403, detail='管理员可以设置用户名颜色')
         raw_name = body.username.strip()
         if not USERNAME_PATTERN.fullmatch(raw_name):
-            raise HTTPException(status_code=422, detail='用户名需为 2 至 32 位中文、字母、数字、下划线或连字符')
+            raise HTTPException(status_code=422, detail='用户名需为 2 至 20 位中文、字母、数字、下划线或连字符')
         username_key = raw_name
-        nickname = raw_name[:20]
+        nickname = raw_name
         with game.database() as db:
             db.execute('BEGIN IMMEDIATE')
             account = db.execute('SELECT name_color FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone()
