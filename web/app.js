@@ -448,7 +448,10 @@
           <form id="login-form">
             <div class="field" style="margin-top:8px">
               <div class="meta" style="margin-bottom:4px">用户名</div>
-              <input id="login-user" class="input" maxlength="32" autocomplete="username" placeholder="2-32 位中文、字母、数字或下划线" required>
+              <div class="search-field">
+                <input id="login-user" maxlength="32" autocomplete="username" aria-label="用户名" placeholder="2-32 位中文、字母、数字或下划线" required>
+                <button type="button" class="button-link" data-size="mini" id="login-random-user">随机生成</button>
+              </div>
             </div>
             <div class="field">
               <div class="meta" style="margin-bottom:4px">口令</div>
@@ -462,7 +465,18 @@
       const done = v => { closeModal(); resolve(v) }
       backdrop.querySelector('#login-close').onclick = () => done(false)
       backdrop.onclick = e => { if (e.target === backdrop) done(false) }
-      backdrop.querySelector('#login-user').focus()
+      const usernameInput = backdrop.querySelector('#login-user')
+      backdrop.querySelector('#login-random-user').onclick = () => {
+        const words = [
+          ['清晨', '午后', '傍晚', '夜里', '春日', '夏日', '秋日', '冬日', '晴天', '雨天', '雪天', '周末', '今天', '明天', '此刻', '平日'],
+          ['听风的', '追光的', '看云的', '听雨的', '散步的', '读书的', '唱歌的', '旅行的', '探险的', '奔跑的', '画画的', '赏花的', '望月的', '数星的', '逐梦的', '漫游的'],
+          ['森林', '山间', '湖畔', '海边', '草原', '溪边', '花园', '田野', '竹林', '松林', '雪山', '河畔', '云端', '山谷', '小岛', '校园'],
+          ['小鹿', '松鼠', '白兔', '熊猫', '海豚', '小猫', '小狗', '狐狸', '企鹅', '白鲸', '水獭', '小熊', '刺猬', '考拉', '海豹', '云雀']
+        ]
+        usernameInput.value = words.map(list => list[Math.floor(Math.random() * list.length)]).join('')
+        usernameInput.focus()
+      }
+      usernameInput.focus()
       backdrop.querySelector('#login-form').onsubmit = async e => {
         e.preventDefault()
         const errBox = backdrop.querySelector('#login-error')
