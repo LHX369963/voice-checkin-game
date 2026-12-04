@@ -71,13 +71,15 @@
       rawTasks: []
     },
     rankingsMetric: 'completed_tasks',
-    cleanup: null
+    cleanup: null,
+    beforeLeave: null
   }
 
   let homeMap = null
   let homeMarkers = null
   let homeUserDot = null
   let toastTimer = null
+  let currentRouteHash = window.location.hash || '#/map'
 
   function esc(value) {
     return String(value ?? '')
@@ -1643,10 +1645,11 @@
   function openPlacePickerModal(initialPlace) {
     return new Promise(resolve => {
       const backdrop = document.getElementById('modal-backdrop')
-      let lat = initialPlace ? initialPlace.latitude : (state.position ? state.position.latitude : BIT_CENTER.latitude)
-      let lon = initialPlace ? initialPlace.longitude : (state.position ? state.position.longitude : BIT_CENTER.longitude)
+      let lat = initialPlace ? initialPlace.latitude : BIT_CENTER.latitude
+      let lon = initialPlace ? initialPlace.longitude : BIT_CENTER.longitude
       let pMap = null
       let pMarker = null
+      let closed = false
 
       backdrop.innerHTML = `
         <div class="modal-dialog modal-dialog-wide page" style="min-height:0;margin:0">
@@ -1656,7 +1659,7 @@
           </div>
           <div class="search-controls" style="margin-bottom:8px">
             <div class="search-field">
-              <input id="pm-q" maxlength="60" placeholder="搜索校园、建筑或路名辅助定位">
+              <input id="pm-q" maxlength="60" placeholder="优先搜索良乡校区内的建筑或地点">
             </div>
             <button type="button" class="button-soft" data-size="mini" id="pm-search">搜索</button>
           </div>
@@ -1664,12 +1667,11 @@
           <div id="pm-map" class="picker-modal-map"></div>
           <div class="meta" id="pm-coords" style="margin-bottom:10px">点击地图或拖动图钉选点：${lat.toFixed(6)}, ${lon.toFixed(6)}</div>
           <div class="field" style="margin:8px 0">
-            <input id="pm-name" class="input" maxlength="100" placeholder="填写地点名称（必填，如：中心教学楼前）" value="${esc(initialPlace ? initialPlace.name : '')}">
+            <input id="pm-name" class="input" maxlength="100" placeholder="地点名称（选填，留空使用最近的地点名称）" value="${esc(initialPlace ? initialPlace.name : '')}">
           </div>
           <div class="field" style="margin:8px 0 14px">
             <input id="pm-addr" class="input" maxlength="300" placeholder="详细地址（选填）" value="${esc(initialPlace ? initialPlace.address : '')}">
           </div>
-          <div id="pm-err" class="field-error" hidden></div>
           <div class="row" style="justify-content:flex-end;margin-top:8px">
             <button type="button" data-size="mini" id="pm-cancel">取消</button>
             <button type="button" class="button-primary" data-size="mini" id="pm-ok">完成选点</button>
@@ -1679,6 +1681,7 @@
       backdrop.hidden = false
 
       const finish = val => {
+        closed = true
         if (pMap) pMap.destroy()
         closeModal()
         resolve(val)
@@ -1687,6 +1690,8 @@
       const updatePin = (newLat, newLon, pan = false) => {
         lat = newLat
         lon = newLon
+        backdrop.querySelector('#pm-name').value = ''
+        backdrop.querySelector('#pm-addr').value = ''
         backdrop.querySelector('#pm-coords').textContent = `点击地图或拖动图钉选点：${lat.toFixed(6)}, ${lon.toFixed(6)}`
         if (pMarker) pMarker.setPosition([lon, lat])
         if (pan && pMap) pMap.setZoomAndCenter(17, [lon, lat])
@@ -1717,11 +1722,15 @@
         try {
           const arr = await new Promise((resolve, reject) => {
             window.AMap.plugin('AMap.PlaceSearch', () => {
-              const search = new window.AMap.PlaceSearch({ pageSize: 5 })
-              search.search(q, (status, result) => {
+              const search = new window.AMap.PlaceSearch({ pageSize: 5, city: '北京', citylimit: true, sortrule: 'distance' })
+              const receive = (status, result) => {
                 if (status === 'complete') resolve(result.poiList.pois)
                 else if (status === 'no_data') resolve([])
                 else reject(new Error('地点搜索失败'))
+              }
+              search.searchNearBy(q, [BIT_CENTER.longitude, BIT_CENTER.latitude], 2000, (status, result) => {
+                if (status === 'no_data') search.search(q, receive)
+                else receive(status, result)
               })
             })
           })
@@ -1736,29 +1745,64 @@
               updatePin(item.location.getLat(), item.location.getLng(), true)
               const nEl = backdrop.querySelector('#pm-name')
               const aEl = backdrop.querySelector('#pm-addr')
-              if (!nEl.value.trim()) nEl.value = (item.name || '').slice(0, 100)
-              if (!aEl.value.trim()) aEl.value = [item.pname, item.cityname, item.adname, item.address].filter(Boolean).join('').slice(0, 300)
+              nEl.value = (item.name || '').slice(0, 100)
+              aEl.value = (typeof item.address === 'string' ? item.address : '').slice(0, 300)
               box.innerHTML = ''
             }
           })
         } catch (_) {
-          box.innerHTML = '<span class="meta">可直接点击地图选点并填写名称</span>'
+          box.innerHTML = '<span class="meta">搜索暂不可用，可直接点击地图选点</span>'
         }
       }
       backdrop.querySelector('#pm-search').onclick = runSearch
       backdrop.querySelector('#pm-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); runSearch() } }
 
       backdrop.querySelector('#pm-cancel').onclick = () => finish(null)
-      backdrop.querySelector('#pm-ok').onclick = () => {
-        const name = backdrop.querySelector('#pm-name').value.trim()
-        const address = backdrop.querySelector('#pm-addr').value.trim()
-        const errEl = backdrop.querySelector('#pm-err')
+      backdrop.querySelector('#pm-ok').onclick = async () => {
+        const button = backdrop.querySelector('#pm-ok')
+        if (button.disabled) return
+        const selectedLat = lat
+        const selectedLon = lon
+        let name = backdrop.querySelector('#pm-name').value.trim()
+        let address = backdrop.querySelector('#pm-addr').value.trim()
         if (!name) {
-          errEl.textContent = '请填写地点名称'
-          errEl.hidden = false
-          return
+          button.disabled = true
+          button.textContent = '正在获取地点名称'
+          try {
+            const regeocode = await new Promise((resolve, reject) => {
+              window.AMap.plugin('AMap.Geocoder', () => {
+                const geocoder = new window.AMap.Geocoder({ extensions: 'all' })
+                geocoder.getAddress([selectedLon, selectedLat], (status, result) => {
+                  if (status === 'complete' && result.regeocode) resolve(result.regeocode)
+                  else reject(new Error('地点名称获取失败，请重试'))
+                })
+              })
+            })
+            if (closed) return
+            if (lat !== selectedLat || lon !== selectedLon) {
+              showToast('选点已改变，请重新确认')
+              return
+            }
+            const nearest = (regeocode.pois || [])
+              .filter(poi => poi.name && poi.name.trim())
+              .sort((a, b) => Number(a.distance) - Number(b.distance))[0]
+            if (!nearest) {
+              showToast('附近未找到有名称的地点，请移动选点或填写名称')
+              return
+            }
+            name = backdrop.querySelector('#pm-name').value.trim() || nearest.name.trim().slice(0, 100)
+            address = backdrop.querySelector('#pm-addr').value.trim() || (typeof nearest.address === 'string' ? nearest.address : '').slice(0, 300)
+          } catch (err) {
+            if (!closed) showToast(err.message)
+            return
+          } finally {
+            if (!closed) {
+              button.disabled = false
+              button.textContent = '完成选点'
+            }
+          }
         }
-        finish({ latitude: lat, longitude: lon, name, address })
+        finish({ latitude: selectedLat, longitude: selectedLon, name, address })
       }
     })
   }
@@ -1839,7 +1883,6 @@
     }
 
     let previewMap = null
-    state.cleanup = () => { if (previewMap) { previewMap.destroy(); previewMap = null } }
 
     const nowPlus = new Date(Date.now() + 3600 * 1000)
     const todayStr = `${nowPlus.getFullYear()}-${String(nowPlus.getMonth() + 1).padStart(2, '0')}-${String(nowPlus.getDate()).padStart(2, '0')}`
@@ -1904,37 +1947,82 @@
       }
     }
 
+    const formValues = () => JSON.stringify({
+      title: data.title.trim(), place: data.place, spell: data.spell.trim(),
+      visibility: data.visibility, recipients: data.recipients.map(item => item.id).sort((a, b) => a - b),
+      maxSuccessCount: Number(data.maxSuccessCount), allowRepeat: data.allowRepeat, radius: Number(data.radius),
+      hasDeadline: data.hasDeadline,
+      deadlineDate: data.hasDeadline ? data.deadlineDate : null,
+      deadlineTime: data.hasDeadline ? data.deadlineTime : null
+    })
+    const initialValues = formValues()
+    let submitted = false
+    const hasUnsavedChanges = () => !submitted && formValues() !== initialValues
+    state.beforeLeave = () => !hasUnsavedChanges() || window.confirm(
+      `${data.editing ? '退出任务编辑' : '退出发布任务'}？已填写的内容将丢失。`
+    )
+    const warnBeforeUnload = event => {
+      if (hasUnsavedChanges()) {
+        event.preventDefault()
+        event.returnValue = ''
+      }
+    }
+    window.addEventListener('beforeunload', warnBeforeUnload)
+    state.cleanup = () => {
+      window.removeEventListener('beforeunload', warnBeforeUnload)
+      state.beforeLeave = null
+      if (previewMap) { previewMap.destroy(); previewMap = null }
+    }
+
+    const getSubmitHint = () => {
+      const missing = []
+      if (!data.place) missing.push('选择任务地点')
+      if (!data.spell.trim()) missing.push('填写打卡咒语')
+      if (data.visibility === 'directed' && !data.recipients.length) missing.push('选择接收好友')
+      if (!data.radius.trim()) missing.push('填写打卡半径')
+      if (data.visibility === 'public' && !data.maxSuccessCount.trim()) missing.push('填写人数上限')
+      if (data.hasDeadline && (!data.deadlineDate || !data.deadlineTime)) missing.push('补全截止时间')
+      return missing.length ? '请' + missing.join('、') : ''
+    }
+
+    const updateSubmitState = () => {
+      const hint = getSubmitHint()
+      const button = stage.querySelector('#c-submit')
+      button.disabled = data.publishing
+      button.setAttribute('aria-disabled', String(data.publishing || !!hint))
+    }
+
     const draw = () => {
       if (previewMap) { previewMap.destroy(); previewMap = null }
       const spellLen = Array.from(data.spell).length
-      const submitHint = !data.place ? '请选择任务地点' : !data.spell.trim() ? '请填写打卡咒语' : (data.visibility === 'directed' && !data.recipients.length ? '请选择接收好友' : '')
+      const submitHint = getSubmitHint()
 
       stage.innerHTML = `
         <div class="page create-page">
           <div class="section">
-            <div class="section-heading"><div class="title">任务标题</div><span class="meta">选填</span></div>
-            <input id="c-title" class="input" maxlength="100" value="${esc(data.title)}" placeholder="留空按发布时间自动命名">
+            <div class="section-heading"><div class="title">任务标题</div></div>
+            <input id="c-title" class="input" maxlength="100" value="${esc(data.title)}" placeholder="选填，留空按发布时间自动命名">
           </div>
 
           <div class="section">
             <div class="section-heading">
               <div class="title">任务地点</div>
-              <button type="button" data-size="mini" class="button-link" id="c-choose-place">${data.place ? '更换地点' : '选择地点'}</button>
             </div>
             ${data.place ? `
               <div class="chosen-place">
-                <div class="place-name">${esc(data.place.name)}</div>
+                <button type="button" class="button-link" data-size="mini" id="c-choose-place">${esc(data.place.name)} · 更换地点</button>
                 ${data.place.address ? `<div class="meta">${esc(data.place.address)}</div>` : ''}
               </div>
               <div id="c-place-map" class="map-preview place-preview"></div>
-            ` : '<div class="place-empty"><span>尚未选择地点</span></div>'}
+            ` : '<button type="button" class="button-soft" id="c-choose-place">选择任务地点</button>'}
             ${data.fieldErrors.place ? `<div class="field-error">${esc(data.fieldErrors.place)}</div>` : ''}
 
-            <div class="field spell-field">
-              <div class="section-heading"><div class="title">打卡咒语</div><span class="meta" id="c-spell-count">${spellLen} / 20</span></div>
-              <input id="c-spell" class="input" maxlength="20" value="${esc(data.spell)}" placeholder="例如：芝麻开门">
-              ${data.fieldErrors.spell ? `<div class="field-error">${esc(data.fieldErrors.spell)}</div>` : ''}
-            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-heading"><div class="title">打卡咒语</div><span class="meta" id="c-spell-count">${spellLen} / 20</span></div>
+            <input id="c-spell" class="input" maxlength="20" value="${esc(data.spell)}" placeholder="例如：芝麻开门">
+            ${data.fieldErrors.spell ? `<div class="field-error">${esc(data.fieldErrors.spell)}</div>` : ''}
           </div>
 
           <div class="section recipients-section">
@@ -2004,8 +2092,7 @@
 
           <div class="submit-bar">
             <div class="submit-bar-inner">
-              ${submitHint ? `<div class="meta submit-hint">${esc(submitHint)}</div>` : ''}
-              <button type="button" class="button-primary" id="c-submit" ${data.publishing || !data.place || !data.spell.trim() ? 'disabled' : ''}>
+              <button type="button" class="button-primary" id="c-submit" aria-disabled="${data.publishing || !!submitHint}" ${data.publishing ? 'disabled' : ''}>
                 ${data.publishing ? (data.editing ? '正在保存' : '正在发布') : data.editing ? '保存修改' : data.visibility === 'directed' ? '发布定向任务' : '发布公开任务'}
               </button>
             </div>
@@ -2027,8 +2114,7 @@
       stage.querySelector('#c-spell').oninput = e => {
         data.spell = e.target.value
         stage.querySelector('#c-spell-count').textContent = `${Array.from(data.spell).length} / 20`
-        const subBtn = stage.querySelector('#c-submit')
-        subBtn.disabled = data.publishing || !data.place || !data.spell.trim()
+        updateSubmitState()
       }
       stage.querySelector('#c-choose-place').onclick = async () => {
         const chosen = await openPlacePickerModal(data.place)
@@ -2050,13 +2136,14 @@
         }
       }
       const limitEl = stage.querySelector('#c-limit')
-      if (limitEl) limitEl.oninput = e => { data.maxSuccessCount = e.target.value }
+      if (limitEl) limitEl.oninput = e => { data.maxSuccessCount = e.target.value; updateSubmitState() }
 
       stage.querySelector('#c-repeat').onchange = e => { data.allowRepeat = e.target.checked }
       const radInput = stage.querySelector('#c-radius')
       const radSlider = stage.querySelector('#c-slider')
       radInput.oninput = e => {
         data.radius = e.target.value
+        updateSubmitState()
         data.radiusSlider = Math.max(1, Math.min(100, Number(data.radius) || 10))
         radSlider.value = String(data.radiusSlider)
       }
@@ -2064,16 +2151,20 @@
         data.radiusSlider = Number(e.target.value)
         data.radius = String(data.radiusSlider)
         radInput.value = data.radius
+        updateSubmitState()
       }
       stage.querySelector('#c-dl-toggle').onclick = () => { data.showDeadline = !data.showDeadline; draw() }
       const hasDl = stage.querySelector('#c-has-dl')
       if (hasDl) hasDl.onchange = e => { data.hasDeadline = e.target.checked; draw() }
       const dlDate = stage.querySelector('#c-dl-date')
-      if (dlDate) dlDate.onchange = e => { data.deadlineDate = e.target.value }
+      if (dlDate) dlDate.onchange = e => { data.deadlineDate = e.target.value; updateSubmitState() }
       const dlTime = stage.querySelector('#c-dl-time')
-      if (dlTime) dlTime.onchange = e => { data.deadlineTime = e.target.value }
+      if (dlTime) dlTime.onchange = e => { data.deadlineTime = e.target.value; updateSubmitState() }
 
       stage.querySelector('#c-submit').onclick = async () => {
+        if (data.publishing) return
+        const hint = getSubmitHint()
+        if (hint) { showToast(hint); return }
         data.error = ''
         data.fieldErrors = {}
         const spell = data.spell.trim()
@@ -2129,6 +2220,7 @@
             data: body,
             auth: 'required'
           })
+          submitted = true
           showToast(data.editing ? '已保存' : '已发布')
           navigate(`#/task/${saved.id}`)
         } catch (err) {
@@ -2722,6 +2814,11 @@
   }
 
   function route() {
+    if (state.beforeLeave && !state.beforeLeave()) {
+      window.history.replaceState(null, '', currentRouteHash)
+      return
+    }
+    currentRouteHash = window.location.hash || '#/map'
     if (typeof state.cleanup === 'function') {
       try { state.cleanup() } catch (_) {}
       state.cleanup = null

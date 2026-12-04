@@ -221,7 +221,7 @@ button:disabled { cursor: not-allowed; }
 .page .button-outline { color: var(--brand); background: var(--surface); box-shadow: inset 0 0 0 1px var(--brand); }
 .page .button-link { padding-left: 8px; padding-right: 8px; color: var(--brand); background: transparent; }
 .page .button-danger { color: var(--danger); background: #fff1f0; }
-.page button:disabled { color: #55665d; background: #e8ede8; opacity: 1; }
+.page button:disabled, .page #c-submit[aria-disabled="true"] { color: #55665d; background: #e8ede8; opacity: 1; }
 
 .badge { flex-shrink: 0; display: inline-block; padding: 2px 8px; border-radius: 999px; color: var(--muted); background: var(--neutral); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .active { color: var(--brand); background: var(--brand-soft); }
@@ -416,13 +416,8 @@ button:disabled { cursor: not-allowed; }
 /* 发布与编辑任务 pages/create/index.wxss */
 .create-page { padding-bottom: 118px; }
 .field-error { margin-top: 6px; color: var(--danger); font-size: 13px; }
-.submit-hint { margin-bottom: 6px; text-align: center; }
-.place-name { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
 .chosen-place .meta { margin-top: 4px; }
 .place-preview { height: 156px; margin-top: 10px; cursor: pointer; z-index: 1; }
-.place-empty { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.spell-field { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
-.spell-field .title { font-size: 16px; }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 6px 0; }
 .setting-row > div:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .number-field { display: flex; align-items: center; gap: 7px; min-width: 0; }
