@@ -253,7 +253,7 @@
         participationText = ({ pending: '等待你接受任务', rejected: '你已拒绝这项任务', cancelled: '邀请已取消' })[task.assignment_state] || '好友定向任务'
       } else if (myCount > 0) participationText = canChallenge ? '你可以再次打卡' : '你已完成这项任务'
       else if (count >= limit) participationText = '首次打卡名额已满'
-      else participationText = canChallenge ? '到达地点后可以打卡' : '当前无法打卡，请刷新任务'
+      else participationText = canChallenge ? '' : '当前无法打卡，请刷新任务'
     }
     const created = new Date(task.created_at)
     const defaultTitle = '打卡任务' + created.getFullYear() + [
@@ -1072,6 +1072,7 @@
     let recordCount = 0
     let recordsLoading = false
     let locationExpanded = true
+    let lastLocationStatus = null
     let phase = 'idle'
     let statusText = ''
     let elapsedText = ''
@@ -1128,8 +1129,12 @@
 
       const loc = assessLocation(state.position, task)
       const withinRadius = loc.withinRadius
+      if (loc.status !== lastLocationStatus) {
+        locationExpanded = !withinRadius
+        lastLocationStatus = loc.status
+      }
       const distanceText = Number.isFinite(loc.distance) ? formatDistance(loc.distance) : ''
-      const accuracyText = Number.isFinite(loc.accuracy) ? `定位精度 ±${Math.round(loc.accuracy)} 米` : ''
+      const accuracyText = Number.isFinite(loc.accuracy) ? `±${Math.round(loc.accuracy)} 米` : '尚未定位'
       let locationHint = '先定位，确认是否到达任务地点'
       if (loc.status === 'inside') locationHint = '已到达打卡范围，可以开始语音打卡'
       else if (loc.status === 'outside') locationHint = `尚未进入打卡范围（需在 ${Math.round(loc.allowedDistance)} 米内）`
@@ -1180,15 +1185,13 @@
             </div>
           ` : ''}
 
-          <div class="detail-columns">
-            <div>
               <div class="section location-section ${task.canChallenge ? 'checkin-step' : ''}">
                 <div class="section-heading">
                   ${task.canChallenge ? `
                     <div class="title step-title">
                       <span class="step-label">第 1 步</span>
                       <span>校验定位</span>
-                      ${withinRadius ? '<span class="location-success">定位成功</span>' : ''}
+                      ${withinRadius ? '<span class="location-success">✓ 定位成功</span>' : ''}
                     </div>
                   ` : '<div class="title">任务地点</div>'}
                   ${task.canChallenge && withinRadius ? `<button type="button" class="button-link" data-size="mini" id="td-toggle-loc">${locationExpanded ? '收起' : '展开'}</button>` : ''}
@@ -1212,8 +1215,9 @@
                     </div>
                     <div class="checkin-location">
                       <div class="location-facts">
-                        <div class="location-distance">${esc(distanceText || '尚未定位')}</div>
-                        <div class="meta">打卡半径 ${task.radius} 米${accuracyText ? ' · ' + esc(accuracyText) : ''}</div>
+                        <div><div class="meta">距打卡点</div><div class="location-value">${esc(distanceText || '尚未定位')}</div></div>
+                        <div><div class="meta">打卡半径</div><div class="location-value">${task.radius} 米</div></div>
+                        <div><div class="meta">定位精度</div><div class="location-value">${esc(accuracyText)}</div></div>
                       </div>
                       <div class="${loc.status === 'outside' || loc.status === 'uncertain' ? 'notice' : 'meta'} ${withinRadius ? 'success' : ''}">${esc(locationHint)}</div>
                     </div>
@@ -1228,41 +1232,6 @@
                 ` : ''}
               </div>
 
-              <div class="section rules-summary">
-                <div><div class="meta">首次打卡人数</div><div class="rule-value">${task.success_count} / ${task.max_success_count}</div></div>
-                <div><div class="meta">截止时间</div><div class="rule-value rule-deadline">${esc(task.deadline ? task.deadlineText : '不限时间')}</div></div>
-              </div>
-
-              ${canManage ? `
-                <div class="section">
-                  <div class="section-heading">
-                    <div class="title">任务管理</div>
-                    ${canEdit ? '<button type="button" class="button-link" data-size="mini" id="td-edit">编辑任务</button>' : ''}
-                  </div>
-                  <div class="management">
-                    ${task.status === 'open' ? `<button type="button" data-size="mini" id="td-close" ${managing || phase !== 'idle' ? 'disabled' : ''}>结束任务</button>` : ''}
-                    <button type="button" class="button-danger" data-size="mini" id="td-delete" ${managing || phase !== 'idle' ? 'disabled' : ''}>删除任务</button>
-                  </div>
-                </div>
-              ` : ''}
-
-              ${canManage && assignments.length ? `
-                <div class="section participants">
-                  <div class="title">任务参与者</div>
-                  ${assignments.map(item => `
-                    <div class="record participant-row">
-                      <div class="participant-name">${esc(item.nickname)}</div>
-                      <div>
-                        <div class="meta">${esc(({ pending: '待接受', accepted: '已接受', rejected: '已拒绝', cancelled: '已取消' })[item.state] || item.state)}</div>
-                        <div class="meta">完成 ${item.checkin_count || 0} 次</div>
-                      </div>
-                    </div>
-                  `).join('')}
-                </div>
-              ` : ''}
-            </div>
-
-            <div>
               ${task.canChallenge || !state.player ? `
                 <div class="section checkin-step challenge-section">
                   <div class="section-heading">
@@ -1306,6 +1275,38 @@
                 </div>
               ` : ''}
 
+              <div class="section rules-summary">
+                <div><div class="meta">首次打卡人数</div><div class="rule-value">${task.success_count} / ${task.max_success_count}</div></div>
+                <div><div class="meta">截止时间</div><div class="rule-value rule-deadline">${esc(task.deadline ? task.deadlineText : '不限时间')}</div></div>
+              </div>
+
+              ${canManage ? `
+                <div class="section">
+                  <div class="section-heading">
+                    <div class="title">任务管理</div>
+                  </div>
+                  <div class="management">
+                    ${canEdit ? '<button type="button" class="button-soft" data-size="mini" id="td-edit">编辑任务</button>' : ''}
+                    ${task.status === 'open' ? `<button type="button" data-size="mini" id="td-close" ${managing || phase !== 'idle' ? 'disabled' : ''}>结束任务</button>` : ''}
+                    <button type="button" class="button-danger" data-size="mini" id="td-delete" ${managing || phase !== 'idle' ? 'disabled' : ''}>删除任务</button>
+                  </div>
+                </div>
+              ` : ''}
+
+              ${canManage && assignments.length ? `
+                <div class="section participants">
+                  <div class="title">任务参与者</div>
+                  ${assignments.map(item => `
+                    <div class="record participant-row">
+                      <div class="participant-name">${esc(item.nickname)}</div>
+                      <div>
+                        <div class="meta">${esc(({ pending: '待接受', accepted: '已接受', rejected: '已拒绝', cancelled: '已取消' })[item.state] || item.state)}</div>
+                        <div class="meta">完成 ${item.checkin_count || 0} 次</div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
               <div class="section history-section">
                 <div class="section-heading">
                   <div class="title">打卡记录</div>
@@ -1333,8 +1334,6 @@
                 `).join('')}
                 ${recordsCursor ? `<button type="button" data-size="mini" id="td-more-rec" style="width:100%;margin-top:8px" ${recordsLoading ? 'disabled' : ''}>更多记录</button>` : ''}
               </div>
-            </div>
-          </div>
         </div>
       `
 

@@ -356,10 +356,11 @@ button:disabled { cursor: not-allowed; }
 .published-time { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; font-size: 12px; }
 .participation-note { margin-top: 8px; color: var(--brand); font-size: 14px; }
 .checkin-location { padding-top: 10px; border-top: 1px solid var(--line); }
-.location-facts { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 4px; }
+.location-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
+.location-facts > div { min-width: 0; }
 .location-control { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 12px 0; }
 .location-icon { display: block; width: 28px; height: 28px; filter: brightness(0) invert(1); }
-.location-distance { font-size: 15px; font-weight: 600; }
+.location-value { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .checkin-step .section-heading { min-height: 44px; margin-bottom: 8px; }
 .step-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .step-label { padding: 2px 8px; border-radius: var(--control-radius); color: var(--brand); background: var(--brand-soft); font-size: 12px; line-height: 20px; white-space: nowrap; }
@@ -579,12 +580,6 @@ button:disabled { cursor: not-allowed; }
 @media (min-width: 1040px) {
   .page { max-width: 960px; }
   .map-layout { grid-template-columns: minmax(0, 1fr) 390px; }
-  .detail-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 14px;
-    align-items: start;
-  }
 }
 
 @media (max-width: 360px) {
