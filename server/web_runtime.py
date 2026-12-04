@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from fastapi import Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 V1_ROOT = Path('/opt/voice-checkin-game')
 USERNAME_PATTERN = re.compile(r'^[A-Za-z0-9_\-\u4e00-\u9fff]{2,32}$')
@@ -56,6 +56,28 @@ class WebLoginInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     username: str = Field(min_length=2, max_length=32)
     password: str = Field(min_length=4, max_length=64)
+
+
+class WebIdLoginInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    player_id: int = Field(gt=0, le=9007199254740991, strict=True)
+    password: str = Field(min_length=4, max_length=64)
+
+
+class WebRegisterInput(WebLoginInput):
+    confirm_password: str = Field(min_length=4, max_length=64)
+
+    @model_validator(mode='after')
+    def matching_passwords(self):
+        if self.password != self.confirm_password:
+            raise ValueError('两次输入的密码不一致')
+        return self
+
+
+class WebProfileInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    username: str = Field(min_length=2, max_length=32)
+    signature: str = Field(default='', max_length=50)
 
 
 PASSWORD_ITERATIONS = 600000
@@ -288,7 +310,9 @@ def create_app():
     ):
         result = original_me(before=before, player=player)
         if not is_personal(edition):
-            return result
+            with game.database() as db:
+                account = db.execute('SELECT username FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone()
+            return {**result, **({'username': account['username']} if account else {})}
         with game.database() as db:
             db.execute('BEGIN')
             own_tasks = db.execute(
@@ -373,33 +397,36 @@ def create_app():
 
     @game.app.post('/api/web/login')
     def web_login(body: WebLoginInput):
+        username_key = body.username.strip()
+        with game.database() as db:
+            account = db.execute('SELECT username, secret, player_id FROM web_accounts WHERE username = ? COLLATE BINARY', (username_key,)).fetchone()
+            if account is None or not verify_password(body.password, account['secret']):
+                raise HTTPException(status_code=401, detail='用户名或密码不正确')
+            player = db.execute('SELECT id, nickname, token FROM players WHERE id = ?', (account['player_id'],)).fetchone()
+        return {**dict(player), 'username': account['username'], 'created': False, 'identity_mode': 'web'}
+
+    @game.app.post('/api/web/login-id')
+    def web_id_login(body: WebIdLoginInput):
+        with game.database() as db:
+            account = db.execute('SELECT username, secret FROM web_accounts WHERE player_id = ?', (body.player_id,)).fetchone()
+            if account is None or not verify_password(body.password, account['secret']):
+                raise HTTPException(status_code=401, detail='ID或密码不正确')
+            player = db.execute('SELECT id, nickname, token FROM players WHERE id = ?', (body.player_id,)).fetchone()
+        return {**dict(player), 'username': account['username'], 'created': False, 'identity_mode': 'web'}
+
+    @game.app.post('/api/web/register', status_code=201)
+    def web_register(body: WebRegisterInput):
         raw_name = body.username.strip()
         if not USERNAME_PATTERN.fullmatch(raw_name):
             raise HTTPException(status_code=422, detail='用户名需为 2 至 32 位中文、字母、数字、下划线或连字符')
-        username_key = raw_name.lower()
+        username_key = raw_name
         timestamp = game.now()
         with game.database() as db:
             db.execute('BEGIN IMMEDIATE')
-            account = db.execute(
-                'SELECT username, secret, player_id FROM web_accounts WHERE username = ?',
-                (username_key,),
-            ).fetchone()
-            if account is not None:
-                if not verify_password(body.password, account['secret']):
-                    raise HTTPException(status_code=401, detail='密码不正确；首次注册请更换其他用户名')
-                player = db.execute(
-                    'SELECT id, nickname, token FROM players WHERE id = ?',
-                    (account['player_id'],),
-                ).fetchone()
-                return {
-                    **dict(player),
-                    'username': username_key,
-                    'created': False,
-                    'identity_mode': 'web',
-                }
-
+            if db.execute('SELECT 1 FROM web_accounts WHERE username = ? COLLATE BINARY', (username_key,)).fetchone():
+                raise HTTPException(status_code=409, detail='用户名已被使用，请更换用户名')
             token = uuid4().hex
-            openid = f'web:{username_key}'
+            openid = f'web:{uuid4().hex}'
             player_id = db.execute(
                 'INSERT INTO players(nickname, token, openid) VALUES (?, ?, ?)',
                 ('', token, openid),
@@ -416,16 +443,36 @@ def create_app():
             db.execute('UPDATE players SET nickname = ? WHERE id = ?', (nickname, player_id))
             db.execute(
                 'INSERT INTO web_accounts(username, secret, player_id, created_at) VALUES (?, ?, ?, ?)',
-                (username_key, hash_password(body.password), player_id, timestamp),
+                (raw_name, hash_password(body.password), player_id, timestamp),
             )
         return {
             'id': player_id,
             'nickname': nickname,
             'token': token,
-            'username': username_key,
+            'username': raw_name,
             'created': True,
             'identity_mode': 'web',
         }
+
+    @game.app.patch('/api/web/profile')
+    def update_web_profile(body: WebProfileInput, player=Depends(game.current_player)):
+        raw_name = body.username.strip()
+        if not USERNAME_PATTERN.fullmatch(raw_name):
+            raise HTTPException(status_code=422, detail='用户名需为 2 至 32 位中文、字母、数字、下划线或连字符')
+        username_key = raw_name
+        nickname = raw_name[:20]
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone() is None:
+                raise HTTPException(status_code=400, detail='当前账号不支持修改网页用户名')
+            if db.execute('SELECT 1 FROM web_accounts WHERE username = ? COLLATE BINARY AND player_id != ?', (username_key, player['id'])).fetchone():
+                raise HTTPException(status_code=409, detail='用户名已被使用，请更换用户名')
+            if db.execute('SELECT 1 FROM players WHERE nickname = ? AND id != ?', (nickname, player['id'])).fetchone():
+                raise HTTPException(status_code=409, detail='显示名称已被使用，请更换用户名')
+            db.execute('UPDATE web_accounts SET username = ? WHERE player_id = ?', (raw_name, player['id']))
+            db.execute('UPDATE players SET nickname = ?, signature = ? WHERE id = ?',
+                       (nickname, body.signature, player['id']))
+        return {'id': player['id'], 'username': raw_name, 'nickname': nickname, 'signature': body.signature}
 
     @game.app.patch('/api/web/password')
     def change_web_password(body: WebPasswordInput, player=Depends(game.current_player)):

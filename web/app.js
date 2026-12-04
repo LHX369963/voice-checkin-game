@@ -360,7 +360,7 @@
     }
     const headers = { 'X-Client-Protocol': '2' }
     const sentToken = state.player ? state.player.token : null
-    if (sentToken && path !== '/web/login' && path !== '/login') {
+    if (sentToken && !['/web/login', '/web/login-id', '/web/register', '/login'].includes(path)) {
       headers.Authorization = 'Bearer ' + sentToken
     }
     let body
@@ -381,7 +381,7 @@
     } catch (_) {
       throw new Error(`服务返回无效内容（HTTP ${res.status}）`)
     }
-    if (res.status === 401 && path !== '/web/login') {
+    if (res.status === 401 && !['/web/login', '/web/login-id', '/web/register'].includes(path)) {
       if (state.player && state.player.token === sentToken) saveStoredPlayer(null)
       if (auth === 'required') {
         const ok = await openLoginModal('登录状态已失效，请重新登录')
@@ -434,32 +434,40 @@
   function openLoginModal(hint = '') {
     return new Promise(resolve => {
       const backdrop = document.getElementById('modal-backdrop')
+      let mode = 'login'
       backdrop.innerHTML = `
         <div class="modal-dialog page" style="min-height:0;margin:0">
           <div class="section-heading">
-            <div class="title">玩家账号登录</div>
+            <div class="title" id="login-title">用户名登录</div>
             <button type="button" class="button-link" data-size="mini" id="login-close">关闭</button>
           </div>
-          <div class="meta" style="margin-bottom:12px">
-            ${esc(hint || '输入用户名和密码登录；首次输入新用户名将自动创建账号，手机、平板、电脑输入同一账号即可同步。')}
+          <div class="tabs" style="margin-bottom:12px">
+            <button type="button" class="tab selected" id="login-mode">用户名登录</button>
+            <button type="button" class="tab" id="login-id-mode">ID 登录</button>
+            <button type="button" class="tab" id="register-mode">创建账号</button>
           </div>
+          <div class="meta" id="login-hint" style="margin-bottom:12px">${esc(hint || '使用已有用户名和密码登录，可在手机、平板、电脑同步账号资料。')}</div>
           <div id="login-error" class="error" hidden>
-            <div class="error-title">登录未完成</div>
+            <div class="error-title" id="login-error-title">登录未完成</div>
             <div class="error-detail" id="login-error-text"></div>
           </div>
           <form id="login-form">
             <div class="field" style="margin-top:8px">
-              <div class="meta" style="margin-bottom:4px">用户名</div>
+              <div class="meta" id="login-user-label" style="margin-bottom:4px">用户名</div>
               <div class="search-field">
                 <input id="login-user" maxlength="32" autocomplete="username" aria-label="用户名" placeholder="2-32 位中文、字母、数字或下划线" required>
-                <button type="button" class="button-link" data-size="mini" id="login-random-user">随机生成</button>
+                <button type="button" class="button-link" data-size="mini" id="login-random-user" hidden>随机生成</button>
               </div>
             </div>
             <div class="field">
               <div class="meta" style="margin-bottom:4px">密码</div>
-              <input id="login-pass" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" placeholder="4-64 位登录密码" required>
+              <input id="login-pass" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" placeholder="4-64 位密码" required>
             </div>
-            <button type="submit" id="login-submit" class="button-primary" style="width:100%">登录 / 进入游戏</button>
+            <div class="field" id="register-confirm-field" hidden>
+              <div class="meta" style="margin-bottom:4px">确认密码</div>
+              <input id="register-confirm" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="再次输入密码">
+            </div>
+            <button type="submit" id="login-submit" class="button-primary" style="width:100%">登录</button>
           </form>
         </div>
       `
@@ -478,7 +486,40 @@
         usernameInput.value = words.map(list => list[Math.floor(Math.random() * list.length)]).join('')
         usernameInput.focus()
       }
-      usernameInput.focus()
+      const setMode = next => {
+        if (backdrop.querySelector('#login-submit').disabled) return
+        if ((next === 'id') !== (mode === 'id')) usernameInput.value = ''
+        mode = next
+        const registering = mode === 'register'
+        const idLogin = mode === 'id'
+        backdrop.querySelector('#login-title').textContent = registering ? '创建账号' : (idLogin ? 'ID 登录' : '用户名登录')
+        backdrop.querySelector('#login-mode').className = 'tab' + (mode === 'login' ? ' selected' : '')
+        backdrop.querySelector('#login-id-mode').className = 'tab' + (idLogin ? ' selected' : '')
+        backdrop.querySelector('#register-mode').className = 'tab' + (registering ? ' selected' : '')
+        backdrop.querySelector('#login-hint').textContent = registering ? '用户名区分大小写，请记住注册时的写法。' : (idLogin ? '使用个人主页中显示的账号 ID 和密码登录。' : (hint || '用户名区分大小写，也可切换为 ID 登录。'))
+        backdrop.querySelector('#login-user-label').textContent = idLogin ? '账号 ID' : '用户名'
+        usernameInput.setAttribute('aria-label', idLogin ? '账号 ID' : '用户名')
+        usernameInput.setAttribute('inputmode', idLogin ? 'numeric' : 'text')
+        usernameInput.setAttribute('maxlength', idLogin ? '16' : '32')
+        usernameInput.setAttribute('minlength', idLogin ? '1' : '2')
+        usernameInput.placeholder = idLogin ? '填写个人主页中的 ID' : '2-32 位中文、字母、数字或下划线'
+        if (idLogin) usernameInput.setAttribute('pattern', '[1-9][0-9]*')
+        else usernameInput.removeAttribute('pattern')
+        backdrop.querySelector('#login-random-user').hidden = !registering
+        backdrop.querySelector('#register-confirm-field').hidden = !registering
+        backdrop.querySelector('#register-confirm').required = registering
+        backdrop.querySelector('#register-confirm').value = ''
+        backdrop.querySelector('#login-pass').value = ''
+        backdrop.querySelector('#login-pass').setAttribute('autocomplete', registering ? 'new-password' : 'current-password')
+        backdrop.querySelector('#login-error').hidden = true
+        backdrop.querySelector('#login-error-title').textContent = registering ? '注册未完成' : '登录未完成'
+        backdrop.querySelector('#login-submit').textContent = registering ? '创建账号' : '登录'
+        usernameInput.focus()
+      }
+      backdrop.querySelector('#login-mode').onclick = () => setMode('login')
+      backdrop.querySelector('#login-id-mode').onclick = () => setMode('id')
+      backdrop.querySelector('#register-mode').onclick = () => setMode('register')
+      setMode('login')
       backdrop.querySelector('#login-form').onsubmit = async e => {
         e.preventDefault()
         const errBox = backdrop.querySelector('#login-error')
@@ -486,20 +527,34 @@
         const btn = backdrop.querySelector('#login-submit')
         const username = backdrop.querySelector('#login-user').value.trim()
         const password = backdrop.querySelector('#login-pass').value
+        if (btn.disabled) return
         errBox.hidden = true
+        const registering = mode === 'register'
+        const idLogin = mode === 'id'
+        const confirmPassword = backdrop.querySelector('#register-confirm').value
+        if (registering && password !== confirmPassword) {
+          errText.textContent = '两次输入的密码不一致'
+          errBox.hidden = false
+          return
+        }
+        if (idLogin && (!/^[1-9][0-9]*$/.test(username) || !Number.isSafeInteger(Number(username)))) {
+          errText.textContent = '请输入有效的账号 ID'
+          errBox.hidden = false
+          return
+        }
         btn.disabled = true
-        btn.textContent = '正在登录...'
+        btn.textContent = registering ? '正在创建账号...' : '正在登录...'
         try {
-          const p = await apiRequest('/web/login', { method: 'POST', data: { username, password } })
+          const p = await apiRequest(registering ? '/web/register' : (idLogin ? '/web/login-id' : '/web/login'), { method: 'POST', data: { ...(idLogin ? { player_id: Number(username) } : { username }), password, ...(registering ? { confirm_password: confirmPassword } : {}) } })
           saveStoredPlayer(p)
-          showToast(p.created ? '已创建账号并登录' : '登录成功')
+          showToast(registering ? '账号创建成功' : '登录成功')
           refreshCounts()
           done(true)
         } catch (err) {
           errText.textContent = err.message
           errBox.hidden = false
           btn.disabled = false
-          btn.textContent = '登录 / 进入游戏'
+          btn.textContent = registering ? '创建账号' : '登录'
         }
       }
     })
@@ -2435,8 +2490,9 @@
             </label>
             <div class="profile-id"><span class="field-label">ID</span><span class="meta">${player.id}</span></div>
             <div class="field" style="margin-bottom:0">
-              <label for="pe-nick" class="field-label" style="display:block;margin-bottom:8px">昵称</label>
-              <input id="pe-nick" class="input" maxlength="20" value="${esc(player.nickname)}" placeholder="填写昵称">
+              <label for="pe-nick" class="field-label" style="display:block;margin-bottom:8px">${player.username ? '用户名' : '昵称'}</label>
+              <input id="pe-nick" class="input" maxlength="${player.username ? 32 : 20}" value="${esc(player.username || player.nickname)}" placeholder="${player.username ? '填写用户名' : '填写昵称'}">
+              ${player.username ? '<div class="meta" style="margin-top:6px">修改后请使用新用户名登录</div>' : ''}
             </div>
             <div class="field" style="margin-bottom:0">
               <div class="section-heading"><label for="pe-signature" class="field-label">个性签名</label><span class="meta" id="pe-signature-count">${Array.from(player.signature || '').length} / 50</span></div>
@@ -2471,11 +2527,11 @@
         const nickname = stage.querySelector('#pe-nick').value.trim()
         const signature = stage.querySelector('#pe-signature').value.trim()
         if (Array.from(signature).length > 50) { showErr('个性签名最多50个字符'); return }
-        if (!nickname) { showErr('昵称不能为空'); return }
+        if (!nickname) { showErr(player.username ? '用户名不能为空' : '昵称不能为空'); return }
         stage.querySelector('#pe-err').hidden = true
         try {
-          const res = await apiRequest('/me', { method: 'PATCH', data: { nickname, signature }, auth: 'required' })
-          saveStoredPlayer({ ...state.player, nickname: res.nickname, signature: res.signature })
+          const res = await apiRequest(player.username ? '/web/profile' : '/me', { method: 'PATCH', data: { ...(player.username ? { username: nickname } : { nickname }), signature } })
+          saveStoredPlayer({ ...state.player, nickname: res.nickname, signature: res.signature, ...(res.username ? { username: res.username } : {}) })
           showToast('资料已保存')
           history.back()
         } catch (err) { showErr(err.message) }
@@ -2611,7 +2667,7 @@
 
   function renderSettingsTextPage(stage, section) {
     const help = [
-      ['账号与资料', '首次输入新的用户名和密码会创建账号。更换设备时使用同一账号登录，即可查看自己的任务和记录。可在个人资料中修改昵称、头像和个性签名。'],
+      ['账号与资料', '通过创建账号入口注册，再使用用户名或账号 ID 配合密码登录。用户名严格区分大小写，账号 ID 可在个人主页查看。更换设备时使用同一账号登录，即可查看自己的任务和记录。可在个人资料中修改用户名、头像和个性签名，修改用户名后请使用新用户名登录。'],
       ['发布任务', '选择任务地点并填写打卡咒语即可发布。任务标题选填，最多20个字符；留空会自动命名。地图选点时名称可留空，系统会采用附近最近的有名地点。'],
       ['定位与语音打卡', '进入任务后会校验定位，满足范围要求时第1步自动折叠。位置距离不超过打卡半径加定位精度时可录音，按提示朗读咒语。范围外点击录音按钮会显示提示。'],
       ['好友与定向任务', '可在我的好友中搜索玩家、添加好友。定向任务从好友列表选择接收者，对方接受任务后可参与。好友按中文拼音和英文字母排序。'],
@@ -2619,6 +2675,7 @@
     ]
     const privacy = [
       ['账号与个人资料', '服务器保存账号信息、昵称、头像和个性签名，用于登录和展示个人资料。浏览器本地保存登录状态，请妥善保管密码，并在共用设备上退出账号。'],
+      ['密码安全', '密码使用独立随机盐和 PBKDF2-SHA256 慢哈希保存，服务器不保存原始密码。登录时通过密码校验确认身份；修改密码后，其他设备需要重新登录。请妥善保管密码，避免与其他平台共用。'],
       ['位置与任务记录', '位置用于显示当前位置、计算距离和校验打卡范围。发布的任务包含所选地点与坐标，按公开或好友定向规则展示；打卡记录和统计保存在服务器。'],
       ['麦克风与录音', '开始语音打卡时使用麦克风。录音上传至服务器进行转写与咒语核对，原始录音不会作为历史记录长期保存；成功记录会保存转写结果和打卡信息。检查权限中的麦克风检测不会录音或上传音频。'],
       ['地图服务', '地图展示、地点搜索与地点名称查询使用高德地图服务，相关地图范围、搜索内容和选点坐标会发送给高德。'],
