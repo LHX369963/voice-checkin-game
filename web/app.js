@@ -1885,10 +1885,30 @@
         `
         backdrop.hidden = false
         backdrop.querySelector('#rc-close').onclick = () => { closeModal(); resolve(null) }
-        backdrop.querySelector('#rc-search').oninput = e => {
-          kw = e.target.value
-          render()
-          backdrop.querySelector('#rc-search').focus()
+        const search = backdrop.querySelector('#rc-search')
+        let composing = false
+        let searchTimer = null
+        const searchFriends = () => {
+          clearTimeout(searchTimer)
+          searchTimer = setTimeout(() => {
+            if (composing || backdrop.querySelector('#rc-search') !== search) return
+            kw = search.value
+            const start = search.selectionStart
+            const end = search.selectionEnd
+            render()
+            const next = backdrop.querySelector('#rc-search')
+            next.focus()
+            next.setSelectionRange(start, end)
+          }, 0)
+        }
+        search.oncompositionstart = () => { composing = true; clearTimeout(searchTimer) }
+        search.oncompositionend = () => { composing = false; searchFriends() }
+        search.oninput = e => { if (!composing && !e.isComposing) searchFriends() }
+        search.onkeydown = e => {
+          if (e.key === 'Enter' && !composing && !e.isComposing && e.keyCode !== 229) {
+            e.preventDefault()
+            searchFriends()
+          }
         }
         const allBtn = backdrop.querySelector('#rc-all')
         if (allBtn) {
