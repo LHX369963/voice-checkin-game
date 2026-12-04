@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#f6f5ef">
   <title>BIT 声控打卡</title>
-  <link rel="stylesheet" href="/styles.css?v=2">
+  <link rel="stylesheet" href="/styles.css?v=5">
 </head>
 <body>
   <div id="app" class="app-root">
@@ -14,6 +14,7 @@
       <div class="top-nav-inner">
         <div class="top-nav-left">
           <button type="button" id="nav-back-btn" class="nav-back-btn" hidden aria-label="返回上一页">‹</button>
+          <img class="nav-logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjU0IiBoZWlnaHQ9IjEyNTQiIHZpZXdCb3g9IjAgMCAxMjU0IDEyNTQiPg0KICA8dGl0bGU+5a6a5L2N5aOw5rOi5Zu+5qCHPC90aXRsZT4NCiAgPGRlc2M+5L6d5o2u5Y+C6ICD5Zu+6L2s57uY55qE55+i6YeP5Zu+5b2i77yM5YyF5ZCr5rex6JOd6IOM5pmv44CB55m96Imy5a6a5L2N5LiO5a+56K+d5Zu+5qGI44CB5LiJ5p2h5aOw5rOi5Y+K6Z2S6Imy5pif6IqS44CCPC9kZXNjPg0KICA8cmVjdCBpZD0iYmFja2dyb3VuZCIgd2lkdGg9IjEyNTQiIGhlaWdodD0iMTI1NCIgZmlsbD0iIzAyMjM2NiIvPg0KICA8ZyBpZD0ibG9nbyIgZmlsbD0iI2ZlZmVmZSI+DQogICAgPHBhdGggaWQ9Imdyb3VuZC1yaW5nIiBkPSJNNTA4IDg1NiBDNDIwIDg2OCAzNjUgODk5IDM2NSA5MzYgQzM2NSA5ODkgNDgwIDEwMjkgNjIyIDEwMjkgQzc2NCAxMDI5IDg3OSA5ODkgODc5IDkzNiBDODc5IDg5NyA4MjAgODY4IDczNiA4NTUgTDcyMSA4NzEgQzc3NiA4ODQgODExIDkwMyA4MTEgOTI1IEM4MTEgOTU2IDcyNyA5ODIgNjIyIDk4MiBDNTE4IDk4MiA0MzQgOTU2IDQzNCA5MjUgQzQzNCA5MDIgNDY5IDg4NCA1MjQgODcyIFoiLz4NCiAgICA8cGF0aCBpZD0ibG9jYXRpb24tcGluIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik02MjIgMjA0IEM2OTcgMjA0IDc2NyAyMzQgODIzIDI4MyBDNzk5IDI5NiA3OTUgMzI0IDgxNSAzNDQgQzgyMiAzNTEgODMzIDM1NiA4NDUgMzY0IEM4OTMgNDAwIDkyMiA0NTggOTIyIDUyMiBDOTIyIDU5OCA4OTQgNjY0IDg0NyA3MTQgTDYzMyA5MjkgQzYyNyA5MzcgNjE2IDkzNyA2MDkgOTI5IEwzOTUgNzA3IEMzNDUgNjU0IDMxNSA1ODIgMzE1IDUwNiBDMzE1IDM0MSA0NTggMjA0IDYyMiAyMDQgWiBNNjI0IDI5OCBDNTA4IDI5OCA0MTMgMzg5IDQxMyA1MDIgQzQxMyA1NDkgNDI5IDU5MiA0NTggNjI3IEM0NjEgNjMwIDQ2MiA2MzIgNDYxIDYzNyBMNDUwIDY5MSBDNDQ3IDcwMiA0NTUgNzA5IDQ2NiA3MDUgTDUyNiA2ODQgQzU1NSA3MDAgNTg5IDcwOSA2MjQgNzA5IEM3NDAgNzA5IDgzNCA2MTcgODM0IDUwMyBDODM0IDM5MCA3NDAgMjk4IDYyNCAyOTggWiIvPg0KICAgIDxwYXRoIGlkPSJ3YXZlLWxlZnQiIGQ9Ik01MzEgNDUzIEM1NDggNDUzIDU2MSA0NjYgNTYxIDQ4MyBMNTYxIDUzOCBDNTYxIDU1NSA1NDggNTY4IDUzMSA1NjggQzUxNCA1NjggNTAyIDU1NSA1MDIgNTM4IEw1MDIgNDgzIEM1MDIgNDY2IDUxNCA0NTMgNTMxIDQ1MyBaIi8+DQogICAgPHBhdGggaWQ9IndhdmUtY2VudGVyIiBkPSJNNjI2IDM4OSBDNjQzIDM4OSA2NTYgNDAyIDY1NiA0MjAgTDY1NiA1OTUgQzY1NiA2MTIgNjQzIDYyNiA2MjYgNjI2IEM2MDkgNjI2IDU5NiA2MTIgNTk2IDU5NSBMNTk2IDQyMCBDNTk2IDQwMiA2MDkgMzg5IDYyNiAzODkgWiIvPg0KICAgIDxwYXRoIGlkPSJ3YXZlLXJpZ2h0IiBkPSJNNzIwIDQ1MyBDNzM3IDQ1MyA3NTAgNDY2IDc1MCA0ODMgTDc1MCA1MzggQzc1MCA1NTUgNzM3IDU2OCA3MjAgNTY4IEM3MDMgNTY4IDY5MSA1NTUgNjkxIDUzOCBMNjkxIDQ4MyBDNjkxIDQ2NiA3MDMgNDUzIDcyMCA0NTMgWiIvPg0KICA8L2c+DQogIDxwYXRoIGlkPSJzcGFya2xlIiBmaWxsPSIjOTVmMWZjIiBkPSJNOTA5IDI0NSBDOTEwIDIzOSA5MTcgMjM5IDkxOSAyNDUgQzkyOSAyODIgOTQ0IDMwMSA5ODMgMzE0IEM5ODkgMzE1IDk5MCAzMjEgOTgzIDMyMyBDOTQ1IDMzNSA5MjkgMzU1IDkxOSAzOTAgQzkxNyAzOTcgOTEwIDM5NyA5MDggMzkwIEM4OTkgMzU1IDg4MyAzMzYgODQ0IDMyMyBDODM3IDMyMSA4MzggMzE1IDg0NCAzMTQgQzg4MyAzMDIgODk5IDI4MSA5MDkgMjQ1IFoiLz4NCjwvc3ZnPg0K" width="28" height="28" alt="声控打卡 Logo">
           <div id="nav-title" class="nav-title">BIT 声控打卡</div>
         </div>
         <nav class="desktop-tabs" id="desktop-tabs" aria-label="主导航">
@@ -52,9 +53,6 @@
               <div class="map-filter-options" id="map-filter-popup" hidden></div>
             </div>
             <div class="map-controls">
-              <button type="button" class="map-tool-button" data-size="mini" id="map-refresh-btn" aria-label="刷新地图任务">
-                <span class="refresh-icon" id="map-refresh-icon" aria-hidden="true"></span>
-              </button>
               <button type="button" class="map-tool-button" data-size="mini" id="map-locate-btn" aria-label="回到当前位置">
                 <span class="locate-target" aria-hidden="true">
                   <span class="locate-crosshair locate-crosshair-horizontal"></span>
@@ -102,6 +100,6 @@
     window._AMapSecurityConfig = { securityJsCode: 'f87f62afdbf83d2a634f38ee2e356853' }
   </script>
   <script src="https://webapi.amap.com/maps?v=2.0&amp;key=25a38d8f6ca79e8675039df0e9bea2f3"></script>
-  <script src="/app.js?v=2"></script>
+  <script src="/app.js?v=5"></script>
 </body>
 </html>

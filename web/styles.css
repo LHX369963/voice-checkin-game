@@ -75,6 +75,7 @@ button:disabled { cursor: not-allowed; }
   align-items: center;
   justify-content: center;
 }
+.nav-logo { display: block; width: 28px; height: 28px; flex-shrink: 0; object-fit: contain; }
 .nav-title {
   font-size: 17px;
   font-weight: 600;
@@ -288,8 +289,6 @@ button:disabled { cursor: not-allowed; }
 .filter-icon::before, .filter-icon::after { position: absolute; left: 50%; transform: translateX(-50%); content: ""; }
 .filter-icon::before { top: 2px; width: 0; height: 0; border: 9px solid transparent; border-top-color: currentColor; border-bottom: 0; }
 .filter-icon::after { top: 9px; width: 2px; height: 7px; background: currentColor; }
-.refresh-icon { position: relative; width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: block; }
-.refresh-icon::after { position: absolute; top: -1px; right: -3px; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; content: ""; }
 .locate-target { position: relative; width: 24px; height: 24px; display: block; }
 .locate-crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: currentColor; }
 .locate-crosshair-horizontal { width: 24px; height: 2px; }
@@ -523,9 +522,14 @@ button:disabled { cursor: not-allowed; }
 .current-label { display: inline-block; margin-left: 4px; padding: 1px 6px; background: var(--surface); }
 
 /* 地图标点与弹窗 */
-.wx-map-pin { width: 28px; height: 28px; border-radius: 50% 50% 50% 3px; transform: rotate(-45deg); background: var(--brand); border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.28); }
-.wx-map-pin.selected { width: 34px; height: 34px; background: #074f39; box-shadow: 0 3px 10px rgba(9,100,72,.45); }
-.wx-map-pin.ended { background: #77857e; }
+#home-map .amap-marker-label { width: max-content; padding: 0; border: 0; background: transparent; white-space: normal; }
+.page button.map-task-preview { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: calc(4em + 14ch + 26px); max-width: calc(100vw - 64px); font-size: 14px; font-weight: 650; min-height: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); box-shadow: 0 3px 12px rgba(23,43,36,.16); text-align: left; }
+.map-task-preview-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650; line-height: 22px; }
+.map-task-preview-status { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.wx-map-pin { width: 28px; height: 35px; color: var(--brand); filter: drop-shadow(0 2px 3px rgba(0,0,0,.28)); }
+.wx-map-pin svg { display: block; width: 100%; height: 100%; }
+.wx-map-pin.selected { width: 34px; height: 43px; color: #074f39; }
+.wx-map-pin.ended { color: #77857e; }
 .wx-user-dot { width: 16px; height: 16px; border-radius: 50%; background: #1c7ed6; border: 3px solid #fff; box-shadow: 0 0 0 5px rgba(28,126,214,.22); }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 1200; background: rgba(23, 43, 36, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }

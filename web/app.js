@@ -584,18 +584,38 @@
     })
   }
 
+  function mapPinContent(selected = false, ended = false) {
+    const classes = ['wx-map-pin', selected ? 'selected' : '', ended ? 'ended' : ''].filter(Boolean).join(' ')
+    return `<div class="${classes}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="290 180 720 870" aria-hidden="true" focusable="false">
+        <g fill="currentColor" stroke="#fff" stroke-width="14" stroke-linejoin="round" paint-order="stroke fill">
+          <path d="M508 856 C420 868 365 899 365 936 C365 989 480 1029 622 1029 C764 1029 879 989 879 936 C879 897 820 868 736 855 L721 871 C776 884 811 903 811 925 C811 956 727 982 622 982 C518 982 434 956 434 925 C434 902 469 884 524 872 Z"/>
+          <path d="M622 204 C697 204 767 234 823 283 C799 296 795 324 815 344 C822 351 833 356 845 364 C893 400 922 458 922 522 C922 598 894 664 847 714 L633 929 C627 937 616 937 609 929 L395 707 C345 654 315 582 315 506 C315 341 458 204 622 204 Z M624 298 C508 298 413 389 413 502 C413 549 429 592 458 627 C461 630 462 632 461 637 L450 691 C447 702 455 709 466 705 L526 684 C555 700 589 709 624 709 C740 709 834 617 834 503 C834 390 740 298 624 298 Z" fill-rule="evenodd"/>
+          <path d="M531 453 C548 453 561 466 561 483 L561 538 C561 555 548 568 531 568 C514 568 502 555 502 538 L502 483 C502 466 514 453 531 453 Z"/>
+          <path d="M626 389 C643 389 656 402 656 420 L656 595 C656 612 643 626 626 626 C609 626 596 612 596 595 L596 420 C596 402 609 389 626 389 Z"/>
+          <path d="M720 453 C737 453 750 466 750 483 L750 538 C750 555 737 568 720 568 C703 568 691 555 691 538 L691 483 C691 466 703 453 720 453 Z"/>
+          <path d="M909 245 C910 239 917 239 919 245 C929 282 944 301 983 314 C989 315 990 321 983 323 C945 335 929 355 919 390 C917 397 910 397 908 390 C899 355 883 336 844 323 C837 321 838 315 844 314 C883 302 899 281 909 245 Z" fill="#95f1fc"/>
+        </g>
+      </svg></div>`
+  }
+
   function addMapMarker(map, latitude, longitude, selected = true, options = {}) {
     const size = selected ? 34 : 28
     return new window.AMap.Marker({
       map, position: [longitude, latitude],
-      content: `<div class="wx-map-pin${selected ? ' selected' : ''}"></div>`,
-      offset: new window.AMap.Pixel(-size / 2, -size), ...options
+      content: mapPinContent(selected),
+      offset: new window.AMap.Pixel(-size / 2, -Math.round((selected ? 43 : 35) * 0.86)), ...options
     })
   }
 
   function ensureHomeMap() {
     if (homeMap || !window.AMap) return homeMap
     homeMap = createMap('home-map', BIT_CENTER.latitude, BIT_CENTER.longitude, 16)
+    document.getElementById('home-map').addEventListener('click', event => {
+      const preview = event.target.closest('[data-map-task]')
+      if (!preview) return
+      event.stopPropagation()
+      navigate('#/task/' + preview.dataset.mapTask)
+    })
     window.AMap.plugin('AMap.ToolBar', () => {
       homeMap.addControl(new window.AMap.ToolBar({ position: 'LB' }))
     })
@@ -741,19 +761,26 @@
     if (homeMap && homeMarkers && window.AMap) {
       homeMap.remove(homeMarkers)
       homeMarkers = tasks.map(task => {
-        const isSel = selected && task.id === selected.id
-        const cls = ['wx-map-pin', task.participationStatus === 'ended' ? 'ended' : '', isSel ? 'selected' : ''].filter(Boolean).join(' ')
+        const isSel = ms.selectedId === task.id
         const marker = addMapMarker(homeMap, task.latitude, task.longitude, isSel, {
-          content: `<div class="${cls}"></div>`, zIndex: isSel ? 500 : 100,
+          content: mapPinContent(isSel, task.participationStatus === 'ended'), zIndex: isSel ? 500 : 100,
           title: `${task.title} · ${task.statusText} · ${task.completionText}`
         })
         if (isSel) marker.setLabel({
-          content: `${esc(task.title)} · ${esc(task.statusText)} · ${esc(task.completionText)}`,
+          content: `<button type="button" class="map-task-preview" data-map-task="${task.id}" aria-label="查看任务：${esc(task.title)}">
+            <span class="map-task-preview-title">${esc(task.title)}</span>
+            <span class="map-task-preview-status">
+              <span class="badge ${task.statusClass}">${esc(task.statusText)}</span>
+              <span class="badge ${task.completionClass}">${esc(task.completionText)}</span>
+            </span>
+          </button>`,
           direction: 'top', offset: new window.AMap.Pixel(0, -8)
         })
         marker.on('click', () => {
-          if (ms.selectedId === task.id) navigate('#/task/' + task.id)
-          else { ms.selectedId = task.id; renderMapPage() }
+          if (ms.selectedId !== task.id) {
+            ms.selectedId = task.id
+            renderMapPage()
+          }
         })
         return marker
       })
@@ -1999,8 +2026,8 @@
       stage.innerHTML = `
         <div class="page create-page">
           <div class="section">
-            <div class="section-heading"><div class="title">任务标题</div></div>
-            <input id="c-title" class="input" maxlength="100" value="${esc(data.title)}" placeholder="选填，留空按发布时间自动命名">
+            <div class="section-heading"><div class="title">任务标题</div><span class="meta" id="c-title-count">${Array.from(data.title).length} / 20</span></div>
+            <input id="c-title" class="input" maxlength="20" value="${esc(data.title)}" placeholder="选填，留空按发布时间自动命名">
           </div>
 
           <div class="section">
@@ -2109,7 +2136,10 @@
         }
       }
 
-      stage.querySelector('#c-title').oninput = e => { data.title = e.target.value }
+      stage.querySelector('#c-title').oninput = e => {
+        data.title = e.target.value
+        stage.querySelector('#c-title-count').textContent = `${Array.from(data.title).length} / 20`
+      }
       stage.querySelector('#c-spell').oninput = e => {
         data.spell = e.target.value
         stage.querySelector('#c-spell-count').textContent = `${Array.from(data.spell).length} / 20`
@@ -2164,6 +2194,7 @@
         if (data.publishing) return
         const hint = getSubmitHint()
         if (hint) { showToast(hint); return }
+        if (Array.from(data.title.trim()).length > 20) { showToast('任务标题最多20个字符'); return }
         data.error = ''
         data.fieldErrors = {}
         const spell = data.spell.trim()
@@ -2830,6 +2861,7 @@
     const stage = document.getElementById('page-stage')
 
     if (head === 'map') {
+      state.map.selectedId = null
       mapPage.hidden = false
       stage.hidden = true
       stage.innerHTML = ''
@@ -2928,7 +2960,6 @@
       state.map.filtersOpen = !state.map.filtersOpen
       renderMapPage()
     }
-    document.getElementById('map-refresh-btn').onclick = () => loadMapData()
     document.getElementById('map-locate-btn').onclick = () => triggerMapLocate()
 
     window.addEventListener('hashchange', route)

@@ -280,7 +280,7 @@ class LoginInput(BaseModel):
 class TaskInput(BaseModel):
     """创建与编辑共用的地点、坐标和咒语约束；任意客户端都需通过此校验。"""
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    title: str = Field(default='', max_length=100)
+    title: str = Field(default='', max_length=20)
     place_name: str = Field(min_length=1, max_length=100)
     address: str = Field(default="", max_length=300)
     latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
