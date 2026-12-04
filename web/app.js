@@ -662,17 +662,25 @@
     })
   }
 
-  function ensureHomeMap() {
+  function ensureHomeMap(refresh = false) {
+    if (refresh) {
+      if (homeMap) homeMap.destroy()
+      homeMap = null
+      homeMarkers = null
+      homeUserDot = null
+    }
     if (homeMap || !window.AMap) return homeMap
-    homeMap = createMap('home-map', BIT_CENTER.latitude, BIT_CENTER.longitude, 16)
-    document.getElementById('home-map').addEventListener('click', event => {
+    const center = isCoordinate(state.position) ? state.position : BIT_CENTER
+    homeMap = createMap('home-map', center.latitude, center.longitude, 16)
+    document.getElementById('home-map').onclick = event => {
       const preview = event.target.closest('[data-map-task]')
       if (!preview) return
       event.stopPropagation()
       navigate('#/task/' + preview.dataset.mapTask)
-    })
+    }
+    const map = homeMap
     window.AMap.plugin('AMap.ToolBar', () => {
-      homeMap.addControl(new window.AMap.ToolBar({ position: 'LB' }))
+      if (homeMap === map) map.addControl(new window.AMap.ToolBar({ position: 'LB' }))
     })
     homeMarkers = []
     return homeMap
@@ -3202,7 +3210,7 @@
       stage.hidden = true
       stage.innerHTML = ''
       updateHeaderAndTabs({ title: 'BIT 声控打卡', activeTab: 'map', showBack: false })
-      ensureHomeMap()
+      ensureHomeMap(true)
       loadMapData()
       if (!state.position) triggerMapLocate()
       else syncHomeUserDot()
