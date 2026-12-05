@@ -32,6 +32,12 @@ WEB_ACCOUNTS_SQL = """CREATE TABLE IF NOT EXISTS web_accounts (
     created_at TEXT NOT NULL
 )"""
 
+WEB_DEVICE_ACCOUNTS_SQL = """CREATE TABLE IF NOT EXISTS web_device_accounts (
+    device_code TEXT PRIMARY KEY,
+    player_id INTEGER NOT NULL UNIQUE REFERENCES players(id),
+    created_at TEXT NOT NULL
+)"""
+
 
 FEEDBACK_SQL = """CREATE TABLE IF NOT EXISTS feedback (
     id INTEGER PRIMARY KEY,
@@ -65,6 +71,11 @@ class WebLoginInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     username: str = Field(min_length=2, max_length=20)
     password: str = Field(min_length=4, max_length=64)
+
+
+class WebDeviceLoginInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    device_code: str = Field(min_length=8, max_length=64, pattern=r'^[A-Za-z0-9_\-]+$')
 
 
 class WebIdLoginInput(BaseModel):
@@ -205,6 +216,7 @@ def create_app():
         original_init_database()
         with game.database() as db:
             db.execute(WEB_ACCOUNTS_SQL)
+            db.execute(WEB_DEVICE_ACCOUNTS_SQL)
             db.execute(FEEDBACK_SQL)
             db.execute(ADMIN_TASK_DELETIONS_SQL)
             migrate_web_appearance(db)
@@ -219,8 +231,13 @@ def create_app():
         original_check_spell(spell, player_id)
 
     def verify_audio_mixed(raw, spell):
-        mp3_bytes = normalize_browser_audio(raw)
-        return game.verify_speech_audio(mp3_bytes, spell, speech_url)
+        try:
+            return game.verify_speech_audio(raw, spell, speech_url)
+        except HTTPException as error:
+            if error.status_code != 400 or '格式' not in str(error.detail):
+                raise
+            mp3_bytes = normalize_browser_audio(raw)
+            return game.verify_speech_audio(mp3_bytes, spell, speech_url)
 
     game.init_database = init_web_database
     game.check_spell = check_spell_mixed
@@ -451,6 +468,61 @@ def create_app():
                 status_code = getattr(route, 'status_code', 200)
                 game.app.router.routes.remove(route)
                 game.app.add_api_route(target_path, handler, methods=[target_method], status_code=status_code)
+
+    @game.app.post('/api/web/device-login')
+    def web_device_login(body: WebDeviceLoginInput):
+        device_code = body.device_code.strip()
+        timestamp = game.now()
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            existing = db.execute(
+                'SELECT player_id FROM web_device_accounts WHERE device_code = ?',
+                (device_code,),
+            ).fetchone()
+            if existing is not None:
+                player = db.execute(
+                    'SELECT id, nickname, token FROM players WHERE id = ?',
+                    (existing['player_id'],),
+                ).fetchone()
+                if player is not None:
+                    account = db.execute(
+                        'SELECT username, name_color FROM web_accounts WHERE player_id = ?',
+                        (player['id'],),
+                    ).fetchone()
+                    return {
+                        **dict(player),
+                        'username': account['username'] if account else player['nickname'],
+                        'created': False,
+                        'guest': account is None,
+                        'identity_mode': 'web',
+                        **player_appearance(player['id'], account['name_color'] if account else ''),
+                    }
+            token = uuid4().hex
+            openid = f'web:device:{uuid4().hex}'
+            player_id = db.execute(
+                'INSERT INTO players(nickname, token, openid) VALUES (?, ?, ?)',
+                ('', token, openid),
+            ).lastrowid
+            nickname = f'访客{player_id}'
+            suffix = player_id
+            while db.execute('SELECT 1 FROM players WHERE nickname = ?', (nickname,)).fetchone():
+                suffix += 1
+                nickname = f'访客{suffix}'
+            db.execute('UPDATE players SET nickname = ? WHERE id = ?', (nickname, player_id))
+            db.execute(
+                'INSERT OR REPLACE INTO web_device_accounts(device_code, player_id, created_at) VALUES (?, ?, ?)',
+                (device_code, player_id, timestamp),
+            )
+        return {
+            'id': player_id,
+            'nickname': nickname,
+            'token': token,
+            'username': nickname,
+            'created': True,
+            'guest': True,
+            'identity_mode': 'web',
+            **player_appearance(player_id),
+        }
 
     @game.app.post('/api/web/login')
     def web_login(body: WebLoginInput):

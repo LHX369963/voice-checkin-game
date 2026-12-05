@@ -1,4 +1,5 @@
 // AI-created: company=OpenAI; model=GPT-6; agent=Codex; date=2026-10-04
+import { EmailMessage } from "cloudflare:email";
 
 const encoder = new TextEncoder();
 const securityHeaders = {
@@ -287,17 +288,56 @@ async function checkOneService(service) {
   return probeOnce(service);
 }
 
+function toBase64Utf8(value) {
+  const bytes = encoder.encode(value);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function formatBeijingTime(date) {
+  return new Date(date.getTime() + 8 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19) + " (UTC+8)";
+}
+
+async function sendAlertEmail(env, subject, lines) {
+  if (!env.ALERT_EMAIL) return;
+  const from = env.ALERT_FROM || "alerts@aihelpme.dev";
+  const to = env.ALERT_TO || "idleassetsd@gmail.com";
+  const encodedSubject = `=?UTF-8?B?${toBase64Utf8(subject)}?=`;
+  const bodyBase64 = toBase64Utf8(lines.join("\n"));
+  const raw = [
+    `From: BIT 声控打卡监测 <${from}>`,
+    `To: <${to}>`,
+    `Subject: ${encodedSubject}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: <${crypto.randomUUID()}@aihelpme.dev>`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    bodyBase64,
+  ].join("\r\n");
+  try {
+    await env.ALERT_EMAIL.send(new EmailMessage(from, to, raw));
+  } catch (error) {
+    console.warn(`Alert email delivery skipped: ${error?.message || "unknown"}`);
+  }
+}
+
 async function recordServiceCheck(env, service, result, now) {
   const nowIso = now.toISOString();
   const nowMs = now.getTime();
   const day = shanghaiDay(now);
   const okInt = result.ok ? 1 : 0;
   const statusText = result.ok ? "operational" : "outage";
+  let transition = null;
+  let recoveredDurationMs = 0;
 
   const prev = await env.DB.prepare("SELECT * FROM service_state WHERE service_id = ?").bind(service.id).first();
   if (!prev) {
     let openIncidentId = null;
     if (!result.ok) {
+      transition = "outage";
       const inserted = await env.DB.prepare(
         "INSERT INTO service_incidents (service_id, started_at, resolved_at, duration_ms, reason) VALUES (?, ?, NULL, 0, ?)"
       ).bind(service.id, nowIso, result.error || "服务不可达").run();
@@ -326,6 +366,7 @@ async function recordServiceCheck(env, service, result, now) {
     } else if (prev.last_ok === 1 && !result.ok) {
       totalUpMs += deltaMs;
       failureCount += 1;
+      transition = "outage";
       const inserted = await env.DB.prepare(
         "INSERT INTO service_incidents (service_id, started_at, resolved_at, duration_ms, reason) VALUES (?, ?, NULL, 0, ?)"
       ).bind(service.id, nowIso, result.error || "服务不可达").run();
@@ -340,11 +381,16 @@ async function recordServiceCheck(env, service, result, now) {
     } else if (prev.last_ok === 0 && result.ok) {
       totalDownMs += deltaMs;
       recoveredCount += 1;
+      transition = "recovered";
       if (openIncidentId) {
+        const incident = await env.DB.prepare("SELECT duration_ms FROM service_incidents WHERE id = ?").bind(openIncidentId).first();
+        recoveredDurationMs = Number(incident?.duration_ms || 0) + deltaMs;
         await env.DB.prepare(
           "UPDATE service_incidents SET resolved_at = ?, duration_ms = duration_ms + ? WHERE id = ?"
         ).bind(nowIso, deltaMs, openIncidentId).run();
         openIncidentId = null;
+      } else {
+        recoveredDurationMs = deltaMs;
       }
     }
 
@@ -370,6 +416,27 @@ async function recordServiceCheck(env, service, result, now) {
        ok_checks = service_daily.ok_checks + excluded.ok_checks,
        total_latency_ms = service_daily.total_latency_ms + excluded.total_latency_ms`
   ).bind(service.id, day, okInt, result.latencyMs).run();
+
+  if (transition === "outage") {
+    await sendAlertEmail(env, `[告警] ${service.name} 出现可用性异常`, [
+      `服务名称：${service.name}`,
+      `检测时间：${formatBeijingTime(now)}`,
+      `异常原因：${result.error || "服务不可达"}`,
+      `状态码：${result.statusCode || "无响应"}`,
+      `响应耗时：${result.latencyMs} ms`,
+      `看板地址：https://progress.aihelpme.dev/#status`,
+    ]);
+  } else if (transition === "recovered") {
+    const durationMin = Math.max(1, Math.round(recoveredDurationMs / 60000));
+    await sendAlertEmail(env, `[恢复] ${service.name} 已恢复正常`, [
+      `服务名称：${service.name}`,
+      `恢复时间：${formatBeijingTime(now)}`,
+      `本次持续时长：约 ${durationMin} 分钟`,
+      `当前状态码：${result.statusCode}`,
+      `当前耗时：${result.latencyMs} ms`,
+      `看板地址：https://progress.aihelpme.dev/#status`,
+    ]);
+  }
 }
 
 export async function runServiceChecks(env) {

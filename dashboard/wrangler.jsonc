@@ -18,8 +18,16 @@
 		"run_worker_first": true
 	},
 	"vars": {
-		"REPOSITORY": "LHX369963/voice-checkin-game"
+		"REPOSITORY": "LHX369963/voice-checkin-game",
+		"ALERT_FROM": "alerts@aihelpme.dev",
+		"ALERT_TO": "idleassetsd@gmail.com"
 	},
+	"send_email": [
+		{
+			"name": "ALERT_EMAIL",
+			"destination_address": "idleassetsd@gmail.com"
+		}
+	],
 	"triggers": {
 		"crons": [
 			"0 * * * *",

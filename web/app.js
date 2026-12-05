@@ -3,6 +3,8 @@
   'use strict'
 
   const STORAGE_PLAYER = 'voice_checkin_web_player_v2'
+  const STORAGE_DEVICE_CODE = 'voice_checkin_web_device_code_v1'
+  const STORAGE_MANUAL_LOGOUT = 'voice_checkin_web_manual_logout_v1'
   const BIT_CENTER = { latitude: 39.731737, longitude: 116.172181 }
   const EARTH_RADIUS = 6371008.8
   const PAGE_SIZE = 20
@@ -181,10 +183,66 @@
     return null
   }
 
+  function getBrowserDeviceCode() {
+    try {
+      const saved = localStorage.getItem(STORAGE_DEVICE_CODE)
+      if (saved && /^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved
+    } catch (_) {}
+    const traits = [
+      navigator.platform || '',
+      navigator.language || '',
+      String(screen.width || 0),
+      String(screen.height || 0),
+      String(screen.colorDepth || 0),
+      String(navigator.hardwareConcurrency || 0),
+      String(navigator.maxTouchPoints || 0),
+      Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+    ].join('|')
+    let acc1 = 5381
+    let acc2 = 52711
+    for (let i = 0; i < traits.length; i += 1) {
+      const code = traits.charCodeAt(i)
+      acc1 = ((acc1 * 33) ^ code) >>> 0
+      acc2 = ((acc2 * 31) + code) >>> 0
+    }
+    const randPart = Math.random().toString(36).slice(2, 10)
+    const deviceCode = `dev_${acc1.toString(36)}_${acc2.toString(36)}_${randPart}`.slice(0, 48)
+    try { localStorage.setItem(STORAGE_DEVICE_CODE, deviceCode) } catch (_) {}
+    return deviceCode
+  }
+
+  let deviceLoginPromise = null
+  async function ensureDeviceLogin() {
+    if (state.player) return state.player
+    try {
+      if (localStorage.getItem(STORAGE_MANUAL_LOGOUT) === '1') return null
+    } catch (_) {}
+    if (!deviceLoginPromise) {
+      deviceLoginPromise = apiRequest('/web/device-login', {
+        method: 'POST',
+        data: { device_code: getBrowserDeviceCode() },
+        auth: 'none'
+      }).then(player => {
+        if (player && player.id && player.token) {
+          saveStoredPlayer(player)
+          return player
+        }
+        return null
+      }).catch(() => null).finally(() => {
+        deviceLoginPromise = null
+      })
+    }
+    return deviceLoginPromise
+  }
+
   function saveStoredPlayer(player) {
     state.player = player
-    if (player) localStorage.setItem(STORAGE_PLAYER, JSON.stringify(player))
-    else localStorage.removeItem(STORAGE_PLAYER)
+    if (player) {
+      localStorage.setItem(STORAGE_PLAYER, JSON.stringify(player))
+      try { localStorage.removeItem(STORAGE_MANUAL_LOGOUT) } catch (_) {}
+    } else {
+      localStorage.removeItem(STORAGE_PLAYER)
+    }
     renderTopAccountSlot()
   }
 
@@ -455,7 +513,7 @@
     } catch (_) {
       throw new Error(`服务返回无效内容（HTTP ${res.status}）`)
     }
-    if (res.status === 401 && !['/web/login', '/web/login-id', '/web/register'].includes(path)) {
+    if (res.status === 401 && !['/web/login', '/web/login-id', '/web/register', '/web/device-login'].includes(path)) {
       if (state.player && state.player.token === sentToken) saveStoredPlayer(null)
       if (auth === 'required' && document.getElementById('page-stage') === requestStage) {
         const ok = await openLoginModal('登录状态已失效，请重新登录')
@@ -505,10 +563,21 @@
     })
   }
 
+  function storeBrowserCredential(id, password, name) {
+    try {
+      if (!id || !password) return
+      if (window.PasswordCredential && navigator.credentials && typeof navigator.credentials.store === 'function') {
+        const cred = new window.PasswordCredential({ id: String(id), password: String(password), name: String(name || id) })
+        navigator.credentials.store(cred).catch(() => {})
+      }
+    } catch (_) {}
+  }
+
   function openLoginModal(hint = '') {
     return new Promise(resolve => {
       const backdrop = document.getElementById('modal-backdrop')
       let mode = 'login'
+      let submitting = false
       backdrop.innerHTML = `
         <div class="modal-dialog page" style="min-height:0;margin:0">
           <div class="section-heading">
@@ -520,49 +589,21 @@
             <button type="button" class="tab" id="login-id-mode">ID 登录</button>
             <button type="button" class="tab" id="register-mode">创建账号</button>
           </div>
-          <div class="meta" id="login-hint" style="margin-bottom:12px">${esc(hint || '使用已有用户名和密码登录，可在手机、平板、电脑同步账号资料。')}</div>
+          <div class="meta" id="login-hint" style="margin-bottom:12px"></div>
           <div id="login-error" class="error" hidden>
             <div class="error-title" id="login-error-title">登录未完成</div>
             <div class="error-detail" id="login-error-text"></div>
           </div>
-          <form id="login-form">
-            <div class="field" style="margin-top:8px">
-              <div class="meta" id="login-user-label" style="margin-bottom:4px">用户名</div>
-              <div class="search-field">
-                <input id="login-user" maxlength="20" autocomplete="username" aria-label="用户名" placeholder="2-20 位中文、字母、数字或下划线" required>
-                <button type="button" class="button-link" data-size="mini" id="login-random-user" hidden>随机生成</button>
-              </div>
-            </div>
-            <div class="field">
-              <div class="meta" style="margin-bottom:4px">密码</div>
-              <div class="password-field"><input id="login-pass" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" placeholder="4-64 位密码" required><button type="button" class="password-toggle" data-password-toggle="login-pass" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div>
-            </div>
-            <div class="field" id="register-confirm-field" hidden>
-              <div class="meta" style="margin-bottom:4px">确认密码</div>
-              <div class="password-field"><input id="register-confirm" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="再次输入密码"><button type="button" class="password-toggle" data-password-toggle="register-confirm" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div>
-            </div>
-            <button type="submit" id="login-submit" class="button-primary" style="width:100%">登录</button>
-          </form>
+          <div id="login-form-host"></div>
         </div>
       `
       backdrop.hidden = false
       const done = v => { closeModal(); resolve(v) }
       backdrop.querySelector('#login-close').onclick = () => done(false)
       backdrop.onclick = e => { if (e.target === backdrop) done(false) }
-      const usernameInput = backdrop.querySelector('#login-user')
-      backdrop.querySelector('#login-random-user').onclick = () => {
-        const words = [
-          ['清晨', '午后', '傍晚', '夜里', '春日', '夏日', '秋日', '冬日', '晴天', '雨天', '雪天', '周末', '今天', '明天', '此刻', '平日'],
-          ['听风的', '追光的', '看云的', '听雨的', '散步的', '读书的', '唱歌的', '旅行的', '探险的', '奔跑的', '画画的', '赏花的', '望月的', '数星的', '逐梦的', '漫游的'],
-          ['森林', '山间', '湖畔', '海边', '草原', '溪边', '花园', '田野', '竹林', '松林', '雪山', '河畔', '云端', '山谷', '小岛', '校园'],
-          ['小鹿', '松鼠', '白兔', '熊猫', '海豚', '小猫', '小狗', '狐狸', '企鹅', '白鲸', '水獭', '小熊', '刺猬', '考拉', '海豹', '云雀']
-        ]
-        usernameInput.value = words.map(list => list[Math.floor(Math.random() * list.length)]).join('')
-        usernameInput.focus()
-      }
-      const setMode = next => {
-        if (backdrop.querySelector('#login-submit').disabled) return
-        if ((next === 'id') !== (mode === 'id')) usernameInput.value = ''
+
+      const renderModeForm = next => {
+        if (submitting) return
         mode = next
         const registering = mode === 'register'
         const idLogin = mode === 'id'
@@ -570,71 +611,127 @@
         backdrop.querySelector('#login-mode').className = 'tab' + (mode === 'login' ? ' selected' : '')
         backdrop.querySelector('#login-id-mode').className = 'tab' + (idLogin ? ' selected' : '')
         backdrop.querySelector('#register-mode').className = 'tab' + (registering ? ' selected' : '')
-        backdrop.querySelector('#login-hint').textContent = registering ? '用户名区分大小写，请记住注册时的写法。' : (idLogin ? '使用个人主页中显示的账号 ID 和密码登录。' : (hint || '用户名区分大小写，也可切换为 ID 登录。'))
-        backdrop.querySelector('#login-user-label').textContent = idLogin ? '账号 ID' : '用户名'
-        usernameInput.setAttribute('aria-label', idLogin ? '账号 ID' : '用户名')
-        usernameInput.setAttribute('inputmode', idLogin ? 'numeric' : 'text')
-        usernameInput.setAttribute('maxlength', idLogin ? '16' : '20')
-        usernameInput.setAttribute('minlength', idLogin ? '1' : '2')
-        usernameInput.placeholder = idLogin ? '填写个人主页中的 ID' : '2-20 位中文、字母、数字或下划线'
-        if (idLogin) usernameInput.setAttribute('pattern', '[1-9][0-9]*')
-        else usernameInput.removeAttribute('pattern')
-        backdrop.querySelector('#login-random-user').hidden = !registering
-        backdrop.querySelector('#register-confirm-field').hidden = !registering
-        backdrop.querySelector('#register-confirm').required = registering
-        backdrop.querySelector('#register-confirm').value = ''
-        backdrop.querySelector('#login-pass').value = ''
-        backdrop.querySelector('#login-pass').setAttribute('autocomplete', registering ? 'new-password' : 'current-password')
+        backdrop.querySelector('#login-hint').textContent = registering
+          ? '用户名区分大小写，支持浏览器自动生成并保存强密码。'
+          : (idLogin ? '使用个人主页中显示的账号 ID 和密码登录。' : (hint || '支持浏览器密码管理器自动填充，也可切换为 ID 登录。'))
         backdrop.querySelector('#login-error').hidden = true
         backdrop.querySelector('#login-error-title').textContent = registering ? '注册未完成' : '登录未完成'
-        backdrop.querySelector('#login-submit').textContent = registering ? '创建账号' : '登录'
-        bindPasswordToggles(backdrop)
-        usernameInput.focus()
+
+        const action = registering ? '/api/web/register' : (idLogin ? '/api/web/login-id' : '/api/web/login')
+        const host = backdrop.querySelector('#login-form-host')
+        if (registering) {
+          host.innerHTML = `
+            <form id="login-form" action="${action}" method="post" autocomplete="on">
+              <div class="field" style="margin-top:8px">
+                <label class="meta" for="login-user" style="display:block;margin-bottom:4px">用户名</label>
+                <div class="search-field">
+                  <input id="login-user" name="username" type="text" minlength="2" maxlength="20" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="2-20 位中文、字母、数字或下划线" required>
+                  <button type="button" class="button-link" data-size="mini" id="login-random-user">随机生成</button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="meta" for="login-pass" style="display:block;margin-bottom:4px">密码</label>
+                <div class="password-field">
+                  <input id="login-pass" name="new-password" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" passwordrules="minlength: 12; maxlength: 64; required: lower; required: upper; required: digit;" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="4-64 位密码（支持浏览器推荐强密码）" required>
+                  <button type="button" class="password-toggle" data-password-toggle="login-pass" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="meta" for="register-confirm" style="display:block;margin-bottom:4px">确认密码</label>
+                <div class="password-field">
+                  <input id="register-confirm" name="confirm-password" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="再次输入密码" required>
+                  <button type="button" class="password-toggle" data-password-toggle="register-confirm" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button>
+                </div>
+              </div>
+              <button type="submit" id="login-submit" class="button-primary" style="width:100%">创建账号</button>
+            </form>
+          `
+          host.querySelector('#login-random-user').onclick = () => {
+            const words = [
+              ['清晨', '午后', '傍晚', '夜里', '春日', '夏日', '秋日', '冬日', '晴天', '雨天', '雪天', '周末', '今天', '明天', '此刻', '平日'],
+              ['听风的', '追光的', '看云的', '听雨的', '散步的', '读书的', '唱歌的', '旅行的', '探险的', '奔跑的', '画画的', '赏花的', '望月的', '数星的', '逐梦的', '漫游的'],
+              ['森林', '山间', '湖畔', '海边', '草原', '溪边', '花园', '田野', '竹林', '松林', '雪山', '河畔', '云端', '山谷', '小岛', '校园'],
+              ['小鹿', '松鼠', '白兔', '熊猫', '海豚', '小猫', '小狗', '狐狸', '企鹅', '白鲸', '水獭', '小熊', '刺猬', '考拉', '海豹', '云雀']
+            ]
+            const u = host.querySelector('#login-user')
+            u.value = words.map(list => list[Math.floor(Math.random() * list.length)]).join('')
+            u.focus()
+          }
+        } else {
+          host.innerHTML = `
+            <form id="login-form" action="${action}" method="post" autocomplete="on">
+              <div class="field" style="margin-top:8px">
+                <label class="meta" for="login-user" style="display:block;margin-bottom:4px">${idLogin ? '账号 ID' : '用户名'}</label>
+                <div class="search-field">
+                  <input id="login-user" name="username" type="text" inputmode="${idLogin ? 'numeric' : 'text'}" minlength="${idLogin ? '1' : '2'}" maxlength="${idLogin ? '16' : '20'}" ${idLogin ? 'pattern="[1-9][0-9]*"' : ''} autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${idLogin ? '填写个人主页中的 ID' : '2-20 位中文、字母、数字或下划线'}" required>
+                </div>
+              </div>
+              <div class="field">
+                <label class="meta" for="login-pass" style="display:block;margin-bottom:4px">密码</label>
+                <div class="password-field">
+                  <input id="login-pass" name="password" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="4-64 位密码" required>
+                  <button type="button" class="password-toggle" data-password-toggle="login-pass" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button>
+                </div>
+              </div>
+              <button type="submit" id="login-submit" class="button-primary" style="width:100%">登录</button>
+            </form>
+          `
+        }
+
+        bindPasswordToggles(host)
+        const form = host.querySelector('#login-form')
+        form.onsubmit = async e => {
+          e.preventDefault()
+          const errBox = backdrop.querySelector('#login-error')
+          const errText = backdrop.querySelector('#login-error-text')
+          const btn = form.querySelector('#login-submit')
+          const username = form.querySelector('#login-user').value.trim()
+          const password = form.querySelector('#login-pass').value
+          if (submitting || btn.disabled) return
+          errBox.hidden = true
+          const confirmEl = form.querySelector('#register-confirm')
+          const confirmPassword = confirmEl ? confirmEl.value : ''
+          if (registering && password !== confirmPassword) {
+            errText.textContent = '两次输入的密码不一致'
+            errBox.hidden = false
+            focusFormError(host, '#register-confirm')
+            return
+          }
+          if (idLogin && (!/^[1-9][0-9]*$/.test(username) || !Number.isSafeInteger(Number(username)))) {
+            errText.textContent = '请输入有效的账号 ID'
+            errBox.hidden = false
+            focusFormError(host, '#login-user')
+            return
+          }
+          submitting = true
+          btn.disabled = true
+          btn.textContent = registering ? '正在创建账号...' : '正在登录...'
+          try {
+            const p = await apiRequest(registering ? '/web/register' : (idLogin ? '/web/login-id' : '/web/login'), {
+              method: 'POST',
+              data: { ...(idLogin ? { player_id: Number(username) } : { username }), password, ...(registering ? { confirm_password: confirmPassword } : {}) }
+            })
+            storeBrowserCredential(p.username || username, password, p.nickname || p.username || username)
+            saveStoredPlayer(p)
+            showToast(registering ? '账号创建成功' : '登录成功')
+            refreshCounts()
+            done(true)
+          } catch (err) {
+            errText.textContent = err.message
+            errBox.hidden = false
+            focusFormError(backdrop, '#login-error')
+            submitting = false
+            btn.disabled = false
+            btn.textContent = registering ? '创建账号' : '登录'
+          }
+        }
+        form.querySelector('#login-user').focus()
       }
-      backdrop.querySelector('#login-mode').onclick = () => setMode('login')
-      backdrop.querySelector('#login-id-mode').onclick = () => setMode('id')
-      backdrop.querySelector('#register-mode').onclick = () => setMode('register')
-      setMode('login')
-      backdrop.querySelector('#login-form').onsubmit = async e => {
-        e.preventDefault()
-        const errBox = backdrop.querySelector('#login-error')
-        const errText = backdrop.querySelector('#login-error-text')
-        const btn = backdrop.querySelector('#login-submit')
-        const username = backdrop.querySelector('#login-user').value.trim()
-        const password = backdrop.querySelector('#login-pass').value
-        if (btn.disabled) return
-        errBox.hidden = true
-        const registering = mode === 'register'
-        const idLogin = mode === 'id'
-        const confirmPassword = backdrop.querySelector('#register-confirm').value
-        if (registering && password !== confirmPassword) {
-          errText.textContent = '两次输入的密码不一致'
-          errBox.hidden = false
-          focusFormError(backdrop, '#register-confirm')
-          return
-        }
-        if (idLogin && (!/^[1-9][0-9]*$/.test(username) || !Number.isSafeInteger(Number(username)))) {
-          errText.textContent = '请输入有效的账号 ID'
-          errBox.hidden = false
-          focusFormError(backdrop, '#login-user')
-          return
-        }
-        btn.disabled = true
-        btn.textContent = registering ? '正在创建账号...' : '正在登录...'
-        try {
-          const p = await apiRequest(registering ? '/web/register' : (idLogin ? '/web/login-id' : '/web/login'), { method: 'POST', data: { ...(idLogin ? { player_id: Number(username) } : { username }), password, ...(registering ? { confirm_password: confirmPassword } : {}) } })
-          saveStoredPlayer(p)
-          showToast(registering ? '账号创建成功' : '登录成功')
-          refreshCounts()
-          done(true)
-        } catch (err) {
-          errText.textContent = err.message
-          errBox.hidden = false
-          focusFormError(backdrop, '#login-error')
-          btn.disabled = false
-          btn.textContent = registering ? '创建账号' : '登录'
-        }
-      }
+
+      backdrop.querySelector('#login-mode').onclick = () => renderModeForm('login')
+      backdrop.querySelector('#login-id-mode').onclick = () => renderModeForm('id')
+      backdrop.querySelector('#register-mode').onclick = () => renderModeForm('register')
+      renderModeForm('login')
     })
   }
 
@@ -739,24 +836,19 @@
 
   function mapPinContent(selected = false, ended = false) {
     const classes = ['wx-map-pin', selected ? 'selected' : '', ended ? 'ended' : ''].filter(Boolean).join(' ')
-    return `<div class="${classes}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="290 180 720 870" aria-hidden="true" focusable="false">
-        <g fill="currentColor" stroke="#fff" stroke-width="14" stroke-linejoin="round" paint-order="stroke fill">
-          <path d="M508 856 C420 868 365 899 365 936 C365 989 480 1029 622 1029 C764 1029 879 989 879 936 C879 897 820 868 736 855 L721 871 C776 884 811 903 811 925 C811 956 727 982 622 982 C518 982 434 956 434 925 C434 902 469 884 524 872 Z"/>
-          <path d="M622 204 C697 204 767 234 823 283 C799 296 795 324 815 344 C822 351 833 356 845 364 C893 400 922 458 922 522 C922 598 894 664 847 714 L633 929 C627 937 616 937 609 929 L395 707 C345 654 315 582 315 506 C315 341 458 204 622 204 Z M624 298 C508 298 413 389 413 502 C413 549 429 592 458 627 C461 630 462 632 461 637 L450 691 C447 702 455 709 466 705 L526 684 C555 700 589 709 624 709 C740 709 834 617 834 503 C834 390 740 298 624 298 Z" fill-rule="evenodd"/>
-          <path d="M531 453 C548 453 561 466 561 483 L561 538 C561 555 548 568 531 568 C514 568 502 555 502 538 L502 483 C502 466 514 453 531 453 Z"/>
-          <path d="M626 389 C643 389 656 402 656 420 L656 595 C656 612 643 626 626 626 C609 626 596 612 596 595 L596 420 C596 402 609 389 626 389 Z"/>
-          <path d="M720 453 C737 453 750 466 750 483 L750 538 C750 555 737 568 720 568 C703 568 691 555 691 538 L691 483 C691 466 703 453 720 453 Z"/>
-          <path d="M909 245 C910 239 917 239 919 245 C929 282 944 301 983 314 C989 315 990 321 983 323 C945 335 929 355 919 390 C917 397 910 397 908 390 C899 355 883 336 844 323 C837 321 838 315 844 314 C883 302 899 281 909 245 Z" fill="#95f1fc"/>
-        </g>
+    return `<div class="${classes}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 36" aria-hidden="true" focusable="false">
+        <path d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 9.4 10.6 18.8 11.7 19.7a1.2 1.2 0 0 0 1.6 0C15.9 32.8 26.5 23.4 26.5 14 26.5 7.1 20.9 1.5 14 1.5Z" fill="currentColor" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="14" cy="13.5" r="4.8" fill="#fff"/>
       </svg></div>`
   }
 
   function addMapMarker(map, latitude, longitude, selected = true, options = {}) {
-    const size = selected ? 34 : 28
+    const width = selected ? 32 : 26
+    const height = selected ? 42 : 34
     return new window.AMap.Marker({
       map, position: [longitude, latitude],
       content: mapPinContent(selected),
-      offset: new window.AMap.Pixel(-size / 2, -Math.round((selected ? 43 : 35) * 0.86)), ...options
+      offset: new window.AMap.Pixel(-width / 2, -height), ...options
     })
   }
 
@@ -1376,7 +1468,9 @@
 
       stage.innerHTML = `
         <div class="page task-page">
-          <div class="section task-overview">
+          <div class="task-detail-layout">
+            <div class="task-detail-main">
+              <div class="section task-overview">
             <div class="task-heading">
               <div class="page-title">${esc(task.title)}</div>
               <span class="badge ${task.statusClass}">${esc(task.statusText)}</span>
@@ -1403,16 +1497,6 @@
                 <button type="button" class="button-primary" data-decision="accepted" ${managing ? 'disabled' : ''}>接受任务</button>
               </div>
               ${error && errorArea === 'invitation' ? `<div class="error"><div class="error-title">未能处理好友邀请</div><div class="error-detail">${esc(error)}</div></div>` : ''}
-            </div>
-          ` : ''}
-
-          ${!task.canChallenge && state.player ? `
-            <div class="section result-section">
-              <div class="title ${task.myCompleted ? 'success' : ''}">${esc(task.myCompleted ? '你已打卡成功' : task.participationText || task.statusText)}</div>
-              ${task.myCompleted ? `<div class="meta">累计 ${task.my_checkin_count} 次 · ${esc(task.myCompletedAt)}</div>` : ''}
-              ${task.status !== 'open' ? '<div class="hint">打卡记录已保留</div>' : ''}
-              ${elapsedText ? `<div class="meta">本次验证用时 ${esc(elapsedText)}</div>` : ''}
-              <div class="saved-spell">咒语：${esc(task.spell)}</div>
             </div>
           ` : ''}
 
@@ -1462,7 +1546,17 @@
                   ` : ''}
                 ` : ''}
               </div>
-
+            </div>
+            <div class="task-detail-side">
+              ${!task.canChallenge && state.player ? `
+                <div class="section result-section">
+                  <div class="title ${task.myCompleted ? 'success' : ''}">${esc(task.myCompleted ? '你已打卡成功' : task.participationText || task.statusText)}</div>
+                  ${task.myCompleted ? `<div class="meta">累计 ${task.my_checkin_count} 次 · ${esc(task.myCompletedAt)}</div>` : ''}
+                  ${task.status !== 'open' ? '<div class="hint">打卡记录已保留</div>' : ''}
+                  ${elapsedText ? `<div class="meta">本次验证用时 ${esc(elapsedText)}</div>` : ''}
+                  <div class="saved-spell">咒语：${esc(task.spell)}</div>
+                </div>
+              ` : ''}
               ${task.canChallenge || !state.player ? `
                 <div class="section checkin-step challenge-section">
                   <div class="section-heading">
@@ -1567,6 +1661,8 @@
                 `).join('')}
                 ${recordsCursor ? `<button type="button" data-size="mini" id="td-more-rec" style="width:100%;margin-top:8px" ${recordsLoading ? 'disabled' : ''}>更多记录</button>` : ''}
               </div>
+            </div>
+          </div>
         </div>
       `
 
@@ -2563,15 +2659,9 @@
             <div class="meta" style="margin-bottom:14px">支持手机、电脑、平板多端同号登录</div>
             <button type="button" class="button-primary" id="p-login">登录 / 创建账号</button>
           </div>
-          <div class="section profile-navigation">
-            <button type="button" class="navigation-row" id="p-nav-rank"><span class="navigation-label"><span class="rank-icon"><span></span><span></span><span></span></span>打卡排行</span><span class="chevron">›</span></button>
-            <button type="button" class="navigation-row" id="p-nav-settings"><span class="navigation-label"><span class="settings-icon">⚙</span>设置</span><span class="chevron">›</span></button>
-          </div>
         </div>
       `
       stage.querySelector('#p-login').onclick = async () => { if (await openLoginModal() && stage.isConnected) renderProfilePage(stage) }
-      stage.querySelector('#p-nav-rank').onclick = () => navigate('#/rankings')
-      stage.querySelector('#p-nav-settings').onclick = () => navigate('#/settings')
       return
     }
 
@@ -2886,6 +2976,7 @@
       logoutBtn.onclick = async () => {
         if (!await showModalDialog({ title: '退出登录', content: '确认退出当前账号？', danger: true })) return
         if (!stage.isConnected) return
+        try { localStorage.setItem(STORAGE_MANUAL_LOGOUT, '1') } catch (_) {}
         saveStoredPlayer(null)
         state.pendingCount = 0
         state.incomingFriendsCount = 0
@@ -2905,10 +2996,11 @@
     if (!stage.isConnected) return
     stage.innerHTML = `
       <div class="page settings-page">
-        <form id="password-form" class="section">
-          <div class="field"><label for="password-old" class="field-label">原密码</label><div class="password-field"><input id="password-old" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" required><button type="button" class="password-toggle" data-password-toggle="password-old" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div></div>
-          <div class="field"><label for="password-new" class="field-label">新密码</label><div class="password-field"><input id="password-new" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="4-64 位密码" required><button type="button" class="password-toggle" data-password-toggle="password-new" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div></div>
-          <div class="field"><label for="password-confirm" class="field-label">确认新密码</label><div class="password-field"><input id="password-confirm" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" required><button type="button" class="password-toggle" data-password-toggle="password-confirm" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div></div>
+        <form id="password-form" class="section" action="/api/web/password" method="post" autocomplete="on">
+          <input type="text" name="username" autocomplete="username" value="${esc(state.player.username || state.player.nickname || '')}" readonly tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+          <div class="field"><label for="password-old" class="field-label">原密码</label><div class="password-field"><input id="password-old" name="current-password" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required><button type="button" class="password-toggle" data-password-toggle="password-old" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div></div>
+          <div class="field"><label for="password-new" class="field-label">新密码</label><div class="password-field"><input id="password-new" name="new-password" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" passwordrules="minlength: 12; maxlength: 64; required: lower; required: upper; required: digit;" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="4-64 位密码" required><button type="button" class="password-toggle" data-password-toggle="password-new" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div></div>
+          <div class="field"><label for="password-confirm" class="field-label">确认新密码</label><div class="password-field"><input id="password-confirm" name="confirm-password" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" required><button type="button" class="password-toggle" data-password-toggle="password-confirm" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div></div>
           <div class="meta">修改后，其他设备需使用新密码重新登录。</div>
           <div class="field-error" id="password-error" role="alert" hidden></div>
           <button type="submit" class="button-primary settings-submit" id="password-save">保存新密码</button>
@@ -2932,6 +3024,7 @@
       const account = state.player
       try {
         const result = await apiRequest('/web/password', { method: 'PATCH', data: { old_password: oldPassword, new_password: newPassword } })
+        storeBrowserCredential(account.username || account.nickname || String(account.id), newPassword, account.nickname || account.username)
         if (state.player && state.player.token === account.token) saveStoredPlayer({ ...state.player, token: result.token })
         if (!stage.isConnected) return
         showToast('密码已修改')
@@ -3800,6 +3893,14 @@
         renderMapPage()
       }
     })
+    if (!state.player) {
+      ensureDeviceLogin().then(player => {
+        if (player) {
+          refreshCounts()
+          route()
+        }
+      })
+    }
     refreshCounts()
     route()
   }

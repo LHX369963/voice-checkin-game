@@ -30,7 +30,8 @@ stt = None
 judge_tokenizer = None
 judge_model = None
 judge_loaded_name = None
-_inference_lock = Lock()
+_stt_lock = Lock()
+_judge_lock = Lock()
 # 数字按单个字符读音核对，如 123 对应“一二三”；此处没有把 123 改读为“一百二十三”。
 DIGIT_READINGS = str.maketrans("0123456789", "零一二三四五六七八九")
 
@@ -158,9 +159,12 @@ def transcriptions(response: Response, file: UploadFile = File(...), model: str 
     decoded_at = perf_counter()
     # 超过 Whisper 单窗口长度的音频启用时间戳处理，短录音省去时间戳生成开销。
     try:
-        with _inference_lock:
-            out = stt({"raw": audio, "sampling_rate": 16000},
-                      generate_kwargs={"language": "zh", "task": "transcribe"}, return_timestamps=len(audio) > 30 * 16000)
+        with _stt_lock:
+            out = stt(
+                {"raw": audio, "sampling_rate": 16000},
+                generate_kwargs={"language": "zh", "task": "transcribe", "num_beams": 1, "max_new_tokens": 64},
+                return_timestamps=len(audio) > 30 * 16000,
+            )
     except Exception:
         raise HTTPException(status_code=503, detail="语音识别暂不可用，请稍后重试") from None
     if not isinstance(out, dict) or not isinstance(out.get("text"), str):
@@ -210,7 +214,7 @@ def judge_spell(spell: str = Form(..., min_length=1, max_length=20),
         return fallback_judge(spell, transcript)
 
     try:
-        with _inference_lock:
+        with _judge_lock:
             score = model_judge(spell, transcript, phonetic_spell, phonetic_transcript)
         if isinstance(score, bool) or not math.isfinite(score) or not 0 <= score <= 1:
             raise ValueError("模型判定分数无效")
