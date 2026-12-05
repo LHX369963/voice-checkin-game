@@ -1949,7 +1949,7 @@
               <input id="rc-search" maxlength="20" placeholder="搜索好友昵称" value="${esc(kw)}">
             </div>
             <div class="row" style="margin-bottom:8px">
-              <span class="meta">已选 ${selectedIds.size} 人</span>
+              <span class="meta" id="rc-selected-count">已选 ${selectedIds.size} 人</span>
               ${list.length ? `<button type="button" class="button-link" data-size="mini" id="rc-all">${allChecked ? '取消全选' : '全选'}</button>` : ''}
             </div>
             <div class="section" style="max-height:46vh;overflow-y:auto;padding:4px 12px">
@@ -1957,7 +1957,7 @@
                 <label class="friend-row" style="cursor:pointer">
                   <input type="checkbox" value="${f.id}" ${selectedIds.has(f.id) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--brand)">
                   <span class="friend-name">${esc(f.nickname)}</span>
-                  ${selectedIds.has(f.id) ? '<span class="badge active">已选</span>' : ''}
+                  <span class="badge active" data-recipient-selected ${selectedIds.has(f.id) ? '' : 'hidden'}>已选</span>
                 </label>
               `).join('') : '<div class="hint">暂无匹配好友</div>'}
             </div>
@@ -1992,11 +1992,20 @@
           }
         }
         const allBtn = backdrop.querySelector('#rc-all')
+        const updateSelection = () => {
+          backdrop.querySelector('#rc-selected-count').textContent = `已选 ${selectedIds.size} 人`
+          backdrop.querySelector('#rc-confirm').textContent = `确定 · ${selectedIds.size} 人`
+          if (allBtn) allBtn.textContent = list.every(f => selectedIds.has(f.id)) ? '取消全选' : '全选'
+          backdrop.querySelectorAll('input[type="checkbox"]').forEach(chk => {
+            chk.checked = selectedIds.has(Number(chk.value))
+            chk.closest('.friend-row').querySelector('[data-recipient-selected]').hidden = !chk.checked
+          })
+        }
         if (allBtn) {
           allBtn.onclick = () => {
-            if (allChecked) list.forEach(f => selectedIds.delete(f.id))
+            if (list.every(f => selectedIds.has(f.id))) list.forEach(f => selectedIds.delete(f.id))
             else list.forEach(f => selectedIds.add(f.id))
-            render()
+            updateSelection()
           }
         }
         backdrop.querySelectorAll('input[type="checkbox"]').forEach(chk => {
@@ -2004,7 +2013,7 @@
             const id = Number(chk.value)
             if (chk.checked) selectedIds.add(id)
             else selectedIds.delete(id)
-            render()
+            updateSelection()
           }
         })
         backdrop.querySelector('#rc-confirm').onclick = () => {
