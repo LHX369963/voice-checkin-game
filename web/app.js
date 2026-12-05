@@ -78,6 +78,7 @@
   let homeMap = null
   let homeMarkers = null
   let homeUserDot = null
+  let homeRequestId = 0
   let toastTimer = null
   let currentRouteHash = window.location.hash || '#/map'
 
@@ -354,6 +355,7 @@
   }
 
   async function apiRequest(path, { method = 'GET', data, formData, auth = 'optional' } = {}) {
+    const requestStage = document.getElementById('page-stage')
     if (auth === 'required' && !state.player) {
       const logged = await openLoginModal()
       if (!logged) throw new Error('登录未完成，请登录后继续')
@@ -383,7 +385,7 @@
     }
     if (res.status === 401 && !['/web/login', '/web/login-id', '/web/register'].includes(path)) {
       if (state.player && state.player.token === sentToken) saveStoredPlayer(null)
-      if (auth === 'required') {
+      if (auth === 'required' && document.getElementById('page-stage') === requestStage) {
         const ok = await openLoginModal('登录状态已失效，请重新登录')
         if (ok) return apiRequest(path, { method, data, formData, auth: 'optional' })
       }
@@ -633,12 +635,14 @@
       updateTabBadges()
       return
     }
+    const playerToken = state.player.token
     try {
       const [tasksRes, friendsRes, meRes] = await Promise.all([
         apiRequest('/tasks?scope=received'),
         apiRequest('/friends'),
         apiRequest('/me')
       ])
+      if (!state.player || state.player.token !== playerToken) return
       state.pendingCount = tasksRes.pending_count || 0
       state.incomingFriendsCount = Array.isArray(friendsRes.incoming) ? friendsRes.incoming.length : 0
       if (meRes && state.player) {
@@ -869,27 +873,31 @@
   }
 
   async function loadMapData() {
+    const request = ++homeRequestId
+    const current = () => request === homeRequestId && !document.getElementById('page-map').hidden
     state.map.loading = true
     state.map.error = ''
     renderMapPage()
     try {
       const { tasks, pending_count } = await apiRequest('/tasks' + (state.player ? '?scope=available' : ''))
+      if (!current()) return
       state.map.rawTasks = tasks || []
       if (typeof pending_count === 'number') {
         state.pendingCount = pending_count
         updateTabBadges()
       }
     } catch (err) {
-      state.map.error = err.message
+      if (current()) state.map.error = err.message
     } finally {
-      state.map.loading = false
-      renderMapPage()
+      if (current()) { state.map.loading = false; renderMapPage() }
     }
   }
 
   async function triggerMapLocate() {
+    const map = homeMap
     try {
       const pos = await locateDevice()
+      if (map !== homeMap || document.getElementById('page-map').hidden) return
       state.map.selectedId = null
       if (homeMap) homeMap.setZoomAndCenter(16, [pos.longitude, pos.latitude])
       renderMapPage()
@@ -901,10 +909,12 @@
   // ==================== 2. 任务总览（1:1 复刻 pages/tasks） ====================
   async function renderTasksPage(stage) {
     const ts = state.tasks
+    let taskRequestId = 0
     let loading = false
     let error = ''
 
     const draw = () => {
+      if (!stage.isConnected) return
       const filtered = queryTasks(ts.rawTasks, {
         mode: ts.mode,
         keyword: ts.keyword,
@@ -1151,27 +1161,31 @@
     }
 
     const fetchTasks = async () => {
+      if (!stage.isConnected) return
+      const request = ++taskRequestId
       loading = true
       error = ''
       draw()
       try {
         const suffix = ts.mode === 'public' ? '' : '?scope=' + ts.mode
         const res = await apiRequest('/tasks' + suffix, { auth: ts.mode === 'public' ? 'optional' : 'required' })
+        if (!stage.isConnected || request !== taskRequestId) return
         ts.rawTasks = res.tasks || []
         if (typeof res.pending_count === 'number') {
           state.pendingCount = res.pending_count
           updateTabBadges()
         }
       } catch (err) {
+        if (!stage.isConnected || request !== taskRequestId) return
         error = err.message
         ts.rawTasks = []
       } finally {
-        loading = false
-        draw()
+        if (stage.isConnected && request === taskRequestId) { loading = false; draw() }
       }
     }
 
     await fetchTasks()
+    if (!stage.isConnected) return
     if (!state.position) locateDevice().then(() => draw()).catch(() => draw())
   }
 
@@ -1196,6 +1210,8 @@
     let recordsCursor = null
     let recordCount = 0
     let recordsLoading = false
+    let recordsRequestId = 0
+    let detailRequestId = 0
     let locationExpanded = true
     let lastLocationStatus = null
     let phase = 'idle'
@@ -1222,6 +1238,7 @@
     state.cleanup = cleanup
 
     const draw = () => {
+      if (!stage.isConnected) return
       if (detailMap) {
         detailMap.destroy()
         detailMap = null
@@ -1514,6 +1531,7 @@
               auth: 'required'
             })
             refreshCounts()
+            if (!stage.isConnected) return
             await loadAll()
           } catch (err) {
             error = err.message
@@ -1531,9 +1549,11 @@
       if (closeBtn) {
         closeBtn.onclick = async () => {
           if (!await showModalDialog({ title: '结束任务', content: '结束后无法继续打卡，确认结束这项任务？' })) return
+          if (!stage.isConnected) return
           managing = true; draw()
           try {
             await apiRequest(`/tasks/${task.id}/close`, { method: 'POST', data: { version: task.version }, auth: 'required' })
+            if (!stage.isConnected) return
             await loadAll()
           } catch (err) { error = err.message; errorArea = 'management'; managing = false; draw() }
         }
@@ -1543,9 +1563,11 @@
       if (delBtn) {
         delBtn.onclick = async () => {
           if (!await showModalDialog({ title: canAdminDelete && !canManage ? '管理员删除任务' : '删除任务', content: '永久删除将同时清除关联打卡记录与排行统计，确认删除？', confirmText: '删除', danger: true })) return
+          if (!stage.isConnected) return
           managing = true; draw()
           try {
             await apiRequest(`/tasks/${task.id}?version=${task.version}`, { method: 'DELETE', auth: 'required' })
+            if (!stage.isConnected) return
             showToast('已删除任务')
             navigate('#/tasks')
           } catch (err) { error = err.message; errorArea = 'management'; managing = false; draw() }
@@ -1555,28 +1577,32 @@
       stage.querySelectorAll('[data-rscope]').forEach(btn => {
         btn.onclick = async () => {
           recordScope = btn.dataset.rscope
+          const request = ++recordsRequestId
           recordsLoading = true; draw()
           try {
             const r = await apiRequest(`/tasks/${task.id}/records?scope=${recordScope}`, { auth: 'required' })
+            if (!stage.isConnected || request !== recordsRequestId) return
             visibleRecords = (r.records || []).map(recordView)
             recordsCursor = r.next_cursor || null
             recordCount = r.visible_record_count ?? visibleRecords.length
-          } catch (err) { showToast(err.message) }
-          recordsLoading = false; draw()
+          } catch (err) { if (stage.isConnected && request === recordsRequestId) showToast(err.message) }
+          if (stage.isConnected && request === recordsRequestId) { recordsLoading = false; draw() }
         }
       })
 
       const moreRec = stage.querySelector('#td-more-rec')
       if (moreRec) {
         moreRec.onclick = async () => {
+          const request = ++recordsRequestId
           recordsLoading = true; draw()
           try {
             const r = await apiRequest(`/tasks/${task.id}/records?scope=${recordScope}&before=${recordsCursor}`, { auth: 'required' })
+            if (!stage.isConnected || request !== recordsRequestId) return
             visibleRecords = visibleRecords.concat((r.records || []).map(recordView))
             recordsCursor = r.next_cursor || null
             recordCount = r.visible_record_count ?? recordCount
-          } catch (err) { showToast(err.message) }
-          recordsLoading = false; draw()
+          } catch (err) { if (stage.isConnected && request === recordsRequestId) showToast(err.message) }
+          if (stage.isConnected && request === recordsRequestId) { recordsLoading = false; draw() }
         }
       }
 
@@ -1589,6 +1615,7 @@
         try {
           let pos = state.position
           try { pos = await locateDevice(6000) } catch (e) { if (!isCoordinate(pos)) throw e }
+          if (!stage.isConnected) return
           const fd = new FormData()
           fd.append('file', sub.blob, sub.filename)
           fd.append('latitude', String(pos.latitude))
@@ -1597,6 +1624,7 @@
           fd.append('version', String(sub.version))
           fd.append('request_id', sub.requestId)
           const res = await apiRequest(`/tasks/${task.id}/checkins`, { method: 'POST', formData: fd, auth: 'required' })
+          if (!stage.isConnected) return
           pendingSubmission = null
           const secs = Math.max(0.1, (performance.now() - sub.startedAt) / 1000)
           elapsedText = `${secs.toFixed(1)} 秒`
@@ -1649,6 +1677,7 @@
           }
           if (!isCoordinate(state.position)) {
             await doLoc()
+            if (!stage.isConnected) return
             if (!isCoordinate(state.position)) return
           }
           const check = assessLocation(state.position, task)
@@ -1669,6 +1698,7 @@
             mediaStream = await navigator.mediaDevices.getUserMedia({
               audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
             })
+            if (!stage.isConnected) { mediaStream.getTracks().forEach(track => track.stop()); mediaStream = null; return }
           } catch (_) {
             phase = 'idle'
             error = '麦克风权限未开启，请在浏览器地址栏开启麦克风访问权限'
@@ -1689,6 +1719,7 @@
           mediaRecorder = mime ? new window.MediaRecorder(mediaStream, { mimeType: mime }) : new window.MediaRecorder(mediaStream)
           mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data) }
           mediaRecorder.onstop = () => {
+            if (!stage.isConnected) return
             clearInterval(recordTimer)
             recordTimer = null
             if (mediaStream) {
@@ -1737,27 +1768,34 @@
     }
 
     const loadAll = async () => {
+      if (!stage.isConnected) return
+      const request = ++detailRequestId
+      recordsRequestId += 1
+      recordsLoading = false
       loading = true
       managing = false
       error = ''
       draw()
       try {
-        resultData = await apiRequest(`/tasks/${taskId}`)
+        const result = await apiRequest(`/tasks/${taskId}`)
+        if (!stage.isConnected || request !== detailRequestId) return
+        resultData = result
         visibleRecords = (resultData.records || []).map(recordView)
         recordsCursor = resultData.next_cursor || null
         recordCount = resultData.visible_record_count ?? visibleRecords.length
         if (state.player && resultData.task.creator_id === state.player.id && resultData.task.visibility === 'directed') {
           const ar = await apiRequest(`/tasks/${taskId}/assignments`, { auth: 'required' })
+          if (!stage.isConnected || request !== detailRequestId) return
           assignments = ar.assignments || []
         }
       } catch (err) {
+        if (!stage.isConnected || request !== detailRequestId) return
         error = err.message
         resultData = null
       } finally {
-        loading = false
-        draw()
+        if (stage.isConnected && request === detailRequestId) { loading = false; draw() }
       }
-      if (resultData && taskView(resultData.task).canChallenge && !state.position) {
+      if (stage.isConnected && request === detailRequestId && resultData && taskView(resultData.task).canChallenge && !state.position) {
         locateDevice().then(() => draw()).catch(() => draw())
       }
     }
@@ -2031,10 +2069,11 @@
   async function renderCreatePage(stage, editId = null) {
     if (!state.player) {
       if (!await openLoginModal('发布任务前请先登录玩家账号')) {
-        navigate('#/tasks')
+        if (stage.isConnected) navigate('#/tasks')
         return
       }
     }
+    if (!stage.isConnected) return
 
     let previewMap = null
 
@@ -2064,16 +2103,20 @@
       fieldErrors: {}
     }
 
+    stage.innerHTML = '<div class="page create-page"><div class="loading">正在加载任务表单</div></div>'
     let allFriends = []
     try {
       const fr = await apiRequest('/friends', { auth: 'required' })
+      if (!stage.isConnected) return
       allFriends = fr.friends || []
     } catch (_) {}
 
+    if (!stage.isConnected) return
     if (editId) {
       stage.innerHTML = '<div class="page create-page"><div class="loading">正在加载任务</div></div>'
       try {
         const { task } = await apiRequest(`/tasks/${editId}`, { auth: 'required' })
+        if (!stage.isConnected) return
         data.title = taskView(task).title
         data.place = { latitude: task.latitude, longitude: task.longitude, name: task.place_name, address: task.address || '' }
         data.spell = task.spell
@@ -2092,10 +2135,12 @@
         }
         if (data.visibility === 'directed') {
           const ar = await apiRequest(`/tasks/${editId}/assignments`, { auth: 'required' })
+          if (!stage.isConnected) return
           data.recipients = (ar.assignments || []).map(a => ({ id: a.player_id, nickname: a.nickname }))
         }
         data.loading = false
       } catch (err) {
+        if (!stage.isConnected) return
         stage.innerHTML = `<div class="page create-page"><div class="error"><div class="error-title">未能加载任务</div><div class="error-detail">${esc(err.message)}</div></div></div>`
         return
       }
@@ -2112,6 +2157,7 @@
     const initialValues = formValues()
     let submitted = false
     const hasUnsavedChanges = () => !submitted && formValues() !== initialValues
+    if (!stage.isConnected) return
     state.beforeLeave = () => !hasUnsavedChanges() || window.confirm(
       `${data.editing ? '退出任务编辑' : '退出发布任务'}？已填写的内容将丢失。`
     )
@@ -2147,6 +2193,7 @@
     }
 
     const draw = () => {
+      if (!stage.isConnected) return
       if (previewMap) { previewMap.destroy(); previewMap = null }
       const spellLen = Array.from(data.spell).length
       const submitHint = getSubmitHint()
@@ -2260,6 +2307,7 @@
         addMapMarker(previewMap, data.place.latitude, data.place.longitude)
         pMapEl.onclick = async () => {
           const chosen = await openPlacePickerModal(data.place)
+          if (!stage.isConnected) return
           if (chosen) { data.place = chosen; data.fieldErrors = {}; draw() }
         }
       }
@@ -2275,6 +2323,7 @@
       }
       stage.querySelector('#c-choose-place').onclick = async () => {
         const chosen = await openPlacePickerModal(data.place)
+        if (!stage.isConnected) return
         if (chosen) { data.place = chosen; data.fieldErrors = {}; draw() }
       }
       stage.querySelectorAll('[data-vis]').forEach(el => {
@@ -2289,6 +2338,7 @@
       if (chooseFriends) {
         chooseFriends.onclick = async () => {
           const picked = await openRecipientsModal(allFriends, data.recipients)
+          if (!stage.isConnected) return
           if (picked) { data.recipients = picked; draw() }
         }
       }
@@ -2378,6 +2428,7 @@
             data: body,
             auth: 'required'
           })
+          if (!stage.isConnected) return
           submitted = true
           showToast(data.editing ? '已保存' : '已发布')
           navigate(`#/task/${saved.id}`)
@@ -2409,7 +2460,7 @@
           </div>
         </div>
       `
-      stage.querySelector('#p-login').onclick = async () => { if (await openLoginModal()) renderProfilePage(stage) }
+      stage.querySelector('#p-login').onclick = async () => { if (await openLoginModal() && stage.isConnected) renderProfilePage(stage) }
       stage.querySelector('#p-nav-rank').onclick = () => navigate('#/rankings')
       stage.querySelector('#p-nav-settings').onclick = () => navigate('#/settings')
       return
@@ -2418,6 +2469,7 @@
     stage.innerHTML = '<div class="page profile-page"><div class="loading">正在读取玩家信息</div></div>'
     try {
       const player = await apiRequest('/me', { auth: 'required' })
+      if (!stage.isConnected) return
       saveStoredPlayer({ ...state.player, nickname: player.nickname, signature: player.signature || '', published_count: player.published_count, completed_task_count: player.completed_task_count, checkin_count: player.checkin_count, avatar_url: player.avatar_url || '', is_admin: !!player.is_admin, name_color: player.name_color || '' })
       const records = (player.records || []).slice(0, 2).map(recordView)
       stage.innerHTML = `
@@ -2489,6 +2541,7 @@
         el.onclick = () => navigate('#/task/' + el.dataset.tid)
       })
     } catch (err) {
+      if (!stage.isConnected) return
       stage.innerHTML = `<div class="page profile-page"><div class="error"><div class="error-title">未能读取个人资料</div><div class="error-detail">${esc(err.message)}</div></div></div>`
     }
   }
@@ -2516,6 +2569,7 @@
     stage.innerHTML = '<div class="page profile-edit-page"><div class="loading">正在读取个人资料</div></div>'
     try {
       const player = await apiRequest('/me', { auth: 'required' })
+      if (!stage.isConnected) return
       let nameColor = player.name_color || ''
       const nameColors = [['#096448', '绿色'], ['#246197', '蓝色'], ['#875015', '棕色'], ['#a73631', '红色'], ['#7356a6', '紫色'], ['#148078', '青色'], ['#b54874', '玫红色']]
       stage.innerHTML = `
@@ -2574,9 +2628,11 @@
         stage.querySelector('#pe-err').hidden = true
         try {
           const blob = await cropAvatarFile(f)
+          if (!stage.isConnected) return
           const fd = new FormData()
           fd.append('file', blob, 'avatar.jpg')
           const up = await apiRequest('/me/avatar', { method: 'POST', formData: fd, auth: 'required' })
+          if (!stage.isConnected) return
           saveStoredPlayer({ ...state.player, avatar_url: up.avatar_url })
           stage.querySelector('#pe-avatar-box').innerHTML = avatarHtml(up.avatar_url, 'editor-avatar')
           showToast('头像已更新')
@@ -2677,12 +2733,14 @@
         stage.querySelector('#pe-err').hidden = true
         try {
           const res = await apiRequest(player.username ? '/web/profile' : '/me', { method: 'PATCH', data: { ...(player.username ? { username: nickname } : { nickname }), signature, ...(colorInput ? { name_color: nameColor } : {}) } })
+          if (!stage.isConnected) return
           saveStoredPlayer({ ...state.player, nickname: res.nickname, signature: res.signature, is_admin: !!res.is_admin, name_color: res.name_color || '', ...(res.username ? { username: res.username } : {}) })
           showToast('资料已保存')
           history.back()
         } catch (err) { showErr(err.message) }
       }
     } catch (err) {
+      if (!stage.isConnected) return
       stage.innerHTML = `<div class="page profile-edit-page"><div class="error"><div class="error-title">未能读取个人资料</div><div class="error-detail">${esc(err.message)}</div></div></div>`
     }
   }
@@ -2711,12 +2769,13 @@
       stage.querySelector('#s-' + section).onclick = () => navigate('#/settings/' + section)
     }
     stage.querySelector('#s-switch').onclick = async () => {
-      if (await openLoginModal('输入用户名与密码切换玩家身份')) navigate('#/profile')
+      if (await openLoginModal('输入用户名与密码切换玩家身份') && stage.isConnected) navigate('#/profile')
     }
     const logoutBtn = stage.querySelector('#s-logout')
     if (logoutBtn) {
       logoutBtn.onclick = async () => {
         if (!await showModalDialog({ title: '退出登录', content: '确认退出当前账号？', danger: true })) return
+        if (!stage.isConnected) return
         saveStoredPlayer(null)
         state.pendingCount = 0
         state.incomingFriendsCount = 0
@@ -2732,7 +2791,8 @@
 
   // ==================== 6. 好友与历史记录（1:1 复刻 pages/friends & friend-profile） ====================
   async function renderPasswordPage(stage) {
-    if (!state.player && !await openLoginModal('修改密码前请先登录')) { navigate('#/settings'); return }
+    if (!state.player && !await openLoginModal('修改密码前请先登录')) { if (stage.isConnected) navigate('#/settings'); return }
+    if (!stage.isConnected) return
     stage.innerHTML = `
       <div class="page settings-page">
         <form id="password-form" class="section">
@@ -2761,6 +2821,7 @@
       try {
         const result = await apiRequest('/web/password', { method: 'PATCH', data: { old_password: oldPassword, new_password: newPassword } })
         if (state.player && state.player.token === account.token) saveStoredPlayer({ ...state.player, token: result.token })
+        if (!stage.isConnected) return
         showToast('密码已修改')
         navigate('#/settings')
       } catch (err) { error.textContent = err.message; error.hidden = false; button.disabled = false }
@@ -2798,6 +2859,7 @@
       locateButton.disabled = true
       try {
         const position = await locateDevice()
+        if (!stage.isConnected) return
         updateStatus('geolocation', '定位正常', true)
         showToast(`定位检测成功\n定位精度：±${Math.round(position.accuracy)} 米`)
       }
@@ -2811,6 +2873,7 @@
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('当前浏览器不支持麦克风访问，请使用 HTTPS 地址打开')
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
         stream.getTracks().forEach(track => track.stop())
+        if (!stage.isConnected) return
         updateStatus('microphone', '麦克风正常', true)
         showToast('麦克风检测成功')
       } catch (_) { updateStatus('microphone', '麦克风未可用'); showToast('无法使用麦克风，请检查浏览器和系统权限') }
@@ -2838,10 +2901,12 @@
       </div>`
     const content = stage.querySelector('#admin-records')
     const load = async () => {
+      if (!stage.isConnected) return
       const request = ++requestId
       content.innerHTML = '<div class="section"><div class="loading">正在读取记录</div></div>'
       try {
         const result = await apiRequest(`/admin/records?kind=${kind}&page=${page}`, { auth: 'required' })
+        if (!stage.isConnected) return
         if (!active || request !== requestId || stage.querySelector('#admin-records') !== content) return
         const feedback = kind === 'feedback'
         content.innerHTML = `
@@ -2933,6 +2998,7 @@
       button.disabled = true
       try {
         await apiRequest('/feedback', { method: 'POST', data: { content }, auth: 'required' })
+        if (!stage.isConnected) return
         stage.querySelector('#feedback-content').value = ''
         stage.querySelector('#feedback-count').textContent = '0 / 1000'
         showToast('反馈成功')
@@ -2977,13 +3043,16 @@
     let playerSearchRequest = 0
 
     const load = async () => {
+      if (!stage.isConnected) return
       stage.innerHTML = '<div class="page friends-page"><div class="loading">正在加载好友</div></div>'
       try {
         const res = await apiRequest('/friends', { auth: 'required' })
+        if (!stage.isConnected) return
         state.incomingFriendsCount = (res.incoming || []).length
         updateTabBadges()
 
         const draw = () => {
+          if (!stage.isConnected) return
           const friends = sortPeopleByName(res.friends || [])
           const sortedSearchResults = sortPeopleByName(searchResults)
           const visibleFriends = friendKeyword
@@ -3139,6 +3208,7 @@
             }
             try {
               const sr = await apiRequest('/players/search?q=' + encodeURIComponent(keyword), { auth: 'required' })
+              if (!stage.isConnected) return
               if (request !== playerSearchRequest || playerSearchComposing || stage.querySelector('#f-q') !== input || input.value.trim() !== keyword) return
               const focused = document.activeElement === input
               const start = input.selectionStart
@@ -3177,6 +3247,7 @@
             btn.onclick = async () => {
               try {
                 await apiRequest('/friends', { method: 'POST', data: { player_id: Number(btn.dataset.addId) }, auth: 'required' })
+                if (!stage.isConnected) return
                 showToast('已发送申请')
                 await runPlayerSearch()
               } catch (err) { showToast(err.message) }
@@ -3192,6 +3263,7 @@
             btn.onclick = async () => {
               try {
                 await apiRequest(`/friends/${btn.dataset.decId}`, { method: 'PATCH', data: { accept: btn.dataset.ok === 'yes' }, auth: 'required' })
+                if (!stage.isConnected) return
                 showToast('操作成功')
                 await load()
               } catch (err) { showToast(err.message) }
@@ -3200,8 +3272,10 @@
           stage.querySelectorAll('[data-cancel-id]').forEach(btn => {
             btn.onclick = async () => {
               if (!await showModalDialog({ title: '撤回申请', content: '确认撤回这条好友申请？' })) return
+              if (!stage.isConnected) return
               try {
                 await apiRequest(`/friends/${btn.dataset.cancelId}`, { method: 'DELETE', auth: 'required' })
+                if (!stage.isConnected) return
                 showToast('已撤回')
                 await load()
               } catch (err) { showToast(err.message) }
@@ -3211,6 +3285,7 @@
 
         draw()
       } catch (err) {
+        if (!stage.isConnected) return
         stage.innerHTML = `<div class="page friends-page"><div class="error"><div class="error-title">好友操作未完成</div><div class="error-detail">${esc(err.message)}</div></div></div>`
       }
     }
@@ -3235,8 +3310,10 @@
     }
 
     const fetchPage = async append => {
+      if (!stage.isConnected) return
       if (self && view === 'published') {
         const res = await apiRequest('/tasks?scope=mine', { auth: 'required' })
+        if (!stage.isConnected) return
         profile = state.player
         tasks = (res.tasks || []).sort((a, b) => b.id - a.id).map(taskView)
         cursor = null
@@ -3244,6 +3321,7 @@
       }
       const url = (self ? '/me' : `/players/${friendId}/profile`) + (append && cursor ? `?before=${cursor}` : '')
       const res = await apiRequest(url, { auth: 'required' })
+      if (!stage.isConnected) return
       profile = res
       cursor = res.next_cursor || null
       const mapped = (res.records || []).map(recordView)
@@ -3252,6 +3330,7 @@
     }
 
     const draw = () => {
+      if (!stage.isConnected) return
       const shownRecords = view === 'profile' ? records.slice(0, 2) : records
       stage.innerHTML = `
         <div class="page friend-profile-page">
@@ -3335,6 +3414,7 @@
         addBtn.disabled = true
         try {
           await apiRequest('/friends', { method: 'POST', data: { player_id: friendId }, auth: 'required' })
+          if (!stage.isConnected) return
           showToast('好友申请已发送')
           await fetchPage(false)
           draw()
@@ -3345,6 +3425,7 @@
         acceptBtn.disabled = true
         try {
           await apiRequest(`/friends/${friendId}`, { method: 'PATCH', data: { accept: true }, auth: 'required' })
+          if (!stage.isConnected) return
           showToast('已成为好友')
           refreshCounts()
           await fetchPage(false)
@@ -3355,8 +3436,10 @@
       if (rmBtn) {
         rmBtn.onclick = async () => {
           if (!await showModalDialog({ title: '解除好友', content: `确认解除与“${profile.nickname}”的好友关系？`, confirmText: '解除', danger: true })) return
+          if (!stage.isConnected) return
           try {
             await apiRequest(`/friends/${friendId}`, { method: 'DELETE', auth: 'required' })
+            if (!stage.isConnected) return
             showToast('已解除好友')
             navigate('#/friends')
           } catch (err) { showToast(err.message) }
@@ -3368,6 +3451,7 @@
       await fetchPage(false)
       draw()
     } catch (err) {
+      if (!stage.isConnected) return
       stage.innerHTML = `<div class="page friend-profile-page"><div class="error"><div class="error-title">操作未完成</div><div class="error-detail">${esc(err.message)}</div></div></div>`
     }
   }
@@ -3379,6 +3463,7 @@
     stage.innerHTML = '<div class="page rankings-page"><div class="loading">正在读取排行</div></div>'
     try {
       const res = await apiRequest(`/rankings?metric=${metric}&page=${page}`, { auth: 'required' })
+      if (!stage.isConnected) return
       const myRank = res.my_rank
       const players = res.players || []
       const myId = state.player && state.player.id
@@ -3439,6 +3524,7 @@
       const rkTasks = stage.querySelector('#rk-tasks')
       if (rkTasks) rkTasks.onclick = () => navigate('#/tasks')
     } catch (err) {
+      if (!stage.isConnected) return
       stage.innerHTML = `<div class="page rankings-page"><div class="error"><div class="error-title">未能加载打卡排行</div><div class="error-detail">${esc(err.message)}</div></div></div>`
     }
   }
@@ -3464,7 +3550,9 @@
     const head = parts[0] || 'map'
 
     const mapPage = document.getElementById('page-map')
-    const stage = document.getElementById('page-stage')
+    const previousStage = document.getElementById('page-stage')
+    const stage = previousStage.cloneNode(false)
+    previousStage.replaceWith(stage)
 
     if (head === 'map') {
       state.map.selectedId = null
