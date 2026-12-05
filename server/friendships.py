@@ -2,6 +2,7 @@
 """Friend relation mutations, including pending task invitation cancellation."""
 from fastapi import HTTPException
 from assignments import cancel_between
+from storage import notify
 
 
 def request(db, player_id, receiver_id, timestamp):
@@ -16,9 +17,11 @@ def request(db, player_id, receiver_id, timestamp):
             '已发送申请，请等待对方处理' if existing['requester_id'] == player_id else '对方已申请，请在收到的申请中处理')
         raise HTTPException(409, message)
     db.execute("INSERT INTO friendships VALUES (?, ?, ?, 'pending', ?)", (low, high, player_id, timestamp))
+    name = db.execute('SELECT nickname FROM players WHERE id = ?', (player_id,)).fetchone()[0]
+    notify(db, receiver_id, 'friend_request', '收到好友申请', f'{name} 申请添加你为好友。', timestamp, actor_id=player_id)
 
 
-def decide(db, player_id, other_id, accept):
+def decide(db, player_id, other_id, accept, timestamp):
     low, high = sorted((player_id, other_id))
     row = db.execute('SELECT status, requester_id FROM friendships WHERE low_id = ? AND high_id = ?', (low, high)).fetchone()
     if not row or row['status'] != 'pending':
@@ -27,6 +30,8 @@ def decide(db, player_id, other_id, accept):
         raise HTTPException(403, '请由接收者处理申请')
     if accept:
         db.execute("UPDATE friendships SET status = 'accepted' WHERE low_id = ? AND high_id = ?", (low, high))
+        name = db.execute('SELECT nickname FROM players WHERE id = ?', (player_id,)).fetchone()[0]
+        notify(db, other_id, 'friend_accepted', '好友申请已通过', f'{name} 接受了你的好友申请。', timestamp, actor_id=player_id)
     else:
         db.execute('DELETE FROM friendships WHERE low_id = ? AND high_id = ?', (low, high))
 

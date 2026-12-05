@@ -88,6 +88,86 @@ class V2Tests(unittest.TestCase):
                 files={'file': ('recording.mp3', b'audio', 'audio/mpeg')})
         return result, speech
 
+    def notifications(self, player=None, suffix=''):
+        response = self.client.get('/api/notifications' + suffix, headers=self.header_for(player))
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def test_notification_welcome_is_created_once_and_private(self):
+        self.assertEqual(self.client.get('/api/notifications').status_code, 401)
+        messages = self.notifications()['items']
+        self.assertEqual([item['kind'] for item in messages], ['welcome'])
+        self.client.post('/api/login', json={'code': 'alice'})
+        game.init_database()
+        self.assertEqual(len(self.notifications()['items']), 1)
+        message_id = messages[0]['id']
+        self.assertEqual(self.client.patch(f'/api/notifications/{message_id}/read', headers=self.header_for(self.bob)).status_code, 404)
+        for _ in range(2):
+            result = self.client.patch(f'/api/notifications/{message_id}/read', headers=self.header_for())
+            self.assertEqual(result.json()['unread_count'], 0)
+        self.assertIsNotNone(self.notifications()['items'][0]['read_at'])
+        self.assertNotIn('token', str(messages))
+        self.assertNotIn('recipient_id', str(messages))
+
+    def test_notification_friend_events_and_failed_request(self):
+        self.friend(self.bob)
+        alice = self.notifications()['items']
+        bob = self.notifications(self.bob)['items']
+        self.assertEqual(alice[0]['kind'], 'friend_accepted')
+        self.assertEqual(alice[0]['actor_id'], self.bob['id'])
+        self.assertEqual(bob[0]['kind'], 'friend_request')
+        self.assertIn(self.alice['nickname'], bob[0]['content'])
+        self.assertEqual(self.client.post('/api/friends', headers=self.header_for(), json={'player_id': self.bob['id']}).status_code, 409)
+        self.assertEqual(len(self.notifications(self.bob)['items']), len(bob))
+
+    def test_notification_pagination_and_read_cutoff(self):
+        with game.database() as db:
+            for number in range(25):
+                storage.notify(db, self.alice['id'], 'announcement', str(number), '内容', game.now())
+        first = self.notifications()
+        self.assertEqual(len(first['items']), 20)
+        second = self.notifications(suffix='?before=' + str(first['next_before']))
+        self.assertEqual(len(second['items']), 6)
+        self.assertIsNone(second['next_before'])
+        self.assertFalse({x['id'] for x in first['items']} & {x['id'] for x in second['items']})
+        with game.database() as db:
+            storage.notify(db, self.alice['id'], 'announcement', '新消息', '内容', game.now())
+        result = self.client.patch('/api/notifications/read', headers=self.header_for(), json={'through_id': first['items'][0]['id']})
+        self.assertEqual(result.json()['unread_count'], 1)
+        self.assertEqual(self.client.get('/api/notifications/count', headers=self.header_for()).json()['unread_count'], 1)
+        self.assertEqual(self.notifications(self.bob)['unread_count'], 1)
+        self.assertEqual(self.client.patch('/api/notifications/read', headers=self.header_for(), json={'through_id': 0}).status_code, 422)
+
+    def test_notification_task_events_are_idempotent_and_survive_deletion(self):
+        task = self.directed(allow_repeat=True)
+        invitation = self.notifications(self.bob)['items'][0]
+        self.assertEqual(invitation['kind'], 'task_invitation')
+        self.assertEqual(invitation['task_id'], task['id'])
+        # Editing the same recipients does not resend the invitation.
+        updated = self.client.patch(f"/api/tasks/{task['id']}", headers=self.header_for(),
+            json={**self.body, 'allow_repeat': True, 'visibility': 'directed', 'recipient_ids': [self.bob['id']], 'version': task['version']}).json()
+        self.assertEqual(sum(x['kind'] == 'task_invitation' for x in self.notifications(self.bob)['items']), 1)
+        for _ in range(2):
+            self.assertEqual(self.decision(updated).status_code, 200)
+            response, _ = self.success(updated, key='notification-checkin')
+            self.assertEqual(response.status_code, 200, response.text)
+        kinds = [x['kind'] for x in self.notifications()['items']]
+        self.assertEqual(kinds.count('task_response'), 1)
+        self.assertEqual(kinds.count('task_checkin'), 1)
+        self.assertEqual(self.client.delete(f"/api/tasks/{updated['id']}?version={updated['version']}", headers=self.header_for()).status_code, 200)
+        deleted = next(x for x in self.notifications(self.bob)['items'] if x['kind'] == 'task_invitation')
+        self.assertFalse(deleted['task_exists'])
+        self.assertEqual(deleted['id'], invitation['id'])
+
+    def test_notification_writes_roll_back_with_business_transaction(self):
+        with self.assertRaises(RuntimeError):
+            with game.database() as db:
+                db.execute('BEGIN IMMEDIATE')
+                game.friendships.request(db, self.alice['id'], self.bob['id'], game.now())
+                raise RuntimeError('rollback')
+        self.assertEqual([x['kind'] for x in self.notifications(self.bob)['items']], ['welcome'])
+        self.assertEqual(self.client.get('/api/friends', headers=self.header_for(self.bob)).json()['incoming'], [])
+
     def test_protocol_and_capabilities(self):
         health = self.client.get('/api/health').json()
         self.assertEqual(health['protocols'], [1, 2])

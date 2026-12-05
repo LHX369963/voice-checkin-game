@@ -62,6 +62,12 @@ class WebPasswordInput(BaseModel):
     new_password: str = Field(min_length=4, max_length=64)
 
 
+class AnnouncementInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    title: str = Field(min_length=1, max_length=100)
+    content: str = Field(min_length=1, max_length=2000)
+
+
 class FeedbackInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     content: str = Field(min_length=1, max_length=1000)
@@ -221,6 +227,14 @@ def create_app():
             db.execute(ADMIN_TASK_DELETIONS_SQL)
             migrate_web_appearance(db)
             migrate_web_passwords(db)
+            db.execute("""DELETE FROM notifications WHERE kind = 'announcement'
+                AND julianday(created_at) < (
+                    SELECT MIN(julianday(registered.created_at)) FROM (
+                        SELECT created_at FROM web_accounts WHERE player_id = notifications.recipient_id
+                        UNION ALL
+                        SELECT created_at FROM web_device_accounts WHERE player_id = notifications.recipient_id
+                    ) AS registered
+                )""")
 
     def check_spell_mixed(spell, player_id):
         with game.database() as db:
@@ -513,6 +527,8 @@ def create_app():
                 'INSERT OR REPLACE INTO web_device_accounts(device_code, player_id, created_at) VALUES (?, ?, ?)',
                 (device_code, player_id, timestamp),
             )
+            db.execute("UPDATE notifications SET created_at = ? WHERE recipient_id = ? AND kind = 'welcome'",
+                       (timestamp, player_id))
         return {
             'id': player_id,
             'nickname': nickname,
@@ -574,6 +590,8 @@ def create_app():
                 'INSERT INTO web_accounts(username, secret, player_id, created_at) VALUES (?, ?, ?, ?)',
                 (raw_name, hash_password(body.password), player_id, timestamp),
             )
+            db.execute("UPDATE notifications SET created_at = ? WHERE recipient_id = ? AND kind = 'welcome'",
+                       (timestamp, player_id))
         return {
             'id': player_id,
             'nickname': nickname,
@@ -623,6 +641,19 @@ def create_app():
             db.execute('UPDATE web_accounts SET secret = ? WHERE player_id = ?', (hash_password(body.new_password), player['id']))
             db.execute('UPDATE players SET token = ? WHERE id = ?', (token, player['id']))
         return {'token': token}
+
+    @game.app.post('/api/admin/announcements', status_code=201)
+    def publish_announcement(body: AnnouncementInput, player=Depends(game.current_player)):
+        if player['id'] not in ADMIN_IDS:
+            raise HTTPException(403, '需要管理员身份')
+        timestamp = game.now()
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            announcement_id = db.execute('INSERT INTO announcements(title, content, created_at) VALUES (?, ?, ?)',
+                                         (body.title, body.content, timestamp)).lastrowid
+            db.execute("""INSERT INTO notifications(recipient_id, kind, title, content, created_at, announcement_id)
+                SELECT id, 'announcement', ?, ?, ?, ? FROM players""", (body.title, body.content, timestamp, announcement_id))
+        return {'id': announcement_id}
 
     @game.app.get('/api/admin/records')
     def admin_records(

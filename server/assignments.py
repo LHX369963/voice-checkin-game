@@ -2,6 +2,7 @@
 """Directed invitations and friend changes share the caller's write transaction."""
 from fastapi import HTTPException
 from task_policy import close_if_finished
+from storage import notify
 
 
 def validate_recipients(db, creator, visibility, recipients):
@@ -19,9 +20,16 @@ def validate_recipients(db, creator, visibility, recipients):
 
 def replace_pending(db, task_id, recipients, timestamp):
     # All invitations are still unanswered when editing is allowed.
+    previous = {row[0] for row in db.execute('SELECT player_id FROM task_assignments WHERE task_id = ?', (task_id,))}
     db.execute('DELETE FROM task_assignments WHERE task_id = ?', (task_id,))
     db.executemany("INSERT INTO task_assignments VALUES (?, ?, 'directed', 'pending', ?, NULL)",
                    [(task_id, receiver, timestamp) for receiver in recipients])
+    task = db.execute('SELECT creator_id, title FROM tasks WHERE id = ?', (task_id,)).fetchone()
+    name = db.execute('SELECT nickname FROM players WHERE id = ?', (task['creator_id'],)).fetchone()[0]
+    for receiver in recipients:
+        if receiver not in previous:
+            notify(db, receiver, 'task_invitation', '收到好友任务', f'{name} 向你发送了任务「{task["title"]}」。',
+                   timestamp, actor_id=task['creator_id'], task_id=task_id)
 
 
 def decide(db, task, player_id, decision, version, timestamp):
@@ -34,6 +42,10 @@ def decide(db, task, player_id, decision, version, timestamp):
         raise HTTPException(409, '邀请或任务已变化，请刷新')
     db.execute('UPDATE task_assignments SET state = ?, responded_at = ? WHERE task_id = ? AND player_id = ?',
                (decision, timestamp, task['id'], player_id))
+    name = db.execute('SELECT nickname FROM players WHERE id = ?', (player_id,)).fetchone()[0]
+    action = '接受' if decision == 'accepted' else '拒绝'
+    notify(db, task['creator_id'], 'task_response', '任务邀请有新回复', f'{name} {action}了任务「{task["title"]}」的邀请。',
+           timestamp, actor_id=player_id, task_id=task['id'])
     close_if_finished(db, task['id'], timestamp)
     return {**dict(row), 'state': decision, 'responded_at': timestamp}
 

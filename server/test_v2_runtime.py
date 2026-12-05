@@ -12,6 +12,71 @@ from unittest.mock import patch
 from v2_runtime import deployment_settings
 
 
+class AnnouncementTests(unittest.TestCase):
+    def test_admin_broadcast_and_newcomer_delivery(self):
+        code = r"""
+import os
+import sqlite3
+os.environ['GAME_DATABASE'] = 'file:announcement-test?mode=memory&cache=shared'
+os.environ.pop('WEB_GAME_DATABASE', None)
+from fastapi.testclient import TestClient
+from web_runtime import create_app
+anchor = sqlite3.connect(os.environ['GAME_DATABASE'], uri=True)
+with TestClient(create_app()) as client:
+    players = [client.post('/api/web/device-login', json={'device_code': f'device_000{i}'}).json() for i in range(6)]
+    headers = lambda p: {'Authorization': 'Bearer ' + p['token']}
+    import game
+    for player in players:
+        with game.database() as db:
+            registered_at = db.execute('SELECT created_at FROM web_device_accounts WHERE player_id = ?', (player['id'],)).fetchone()[0]
+        welcome = next(x for x in client.get('/api/notifications', headers=headers(player)).json()['items'] if x['kind'] == 'welcome')
+        assert welcome['created_at'] == registered_at
+    payload = {'title': '系统公告', 'content': '公告内容\n第二行'}
+    assert client.post('/api/admin/announcements', json=payload).status_code == 401
+    assert client.post('/api/admin/announcements', headers=headers(players[5]), json=payload).status_code == 403
+    assert client.post('/api/admin/announcements', headers=headers(players[0]), json={'title': ' ', 'content': '内容'}).status_code == 422
+    assert client.post('/api/admin/announcements', headers=headers(players[0]), json=payload).status_code == 201
+    for player in players:
+        items = client.get('/api/notifications', headers=headers(player)).json()['items']
+        assert sum(x['kind'] == 'announcement' for x in items) == 1
+        assert items[0]['content'] == payload['content']
+    newcomer = client.post('/api/web/device-login', json={'device_code': 'device_newcomer'}).json()
+    items = client.get('/api/notifications', headers=headers(newcomer)).json()['items']
+    assert [x['kind'] for x in items] == ['welcome']
+    client.post('/api/web/device-login', json={'device_code': 'device_newcomer'})
+    assert len(client.get('/api/notifications', headers=headers(newcomer)).json()['items']) == 1
+    import game
+    with game.database() as db:
+        announcement = db.execute('SELECT * FROM announcements ORDER BY id LIMIT 1').fetchone()
+        db.execute("INSERT INTO notifications(recipient_id, kind, title, content, created_at, announcement_id) VALUES (?, 'announcement', ?, ?, ?, ?)",
+            (newcomer['id'], announcement['title'], announcement['content'], announcement['created_at'], announcement['id']))
+    game.init_database()
+    assert [x['kind'] for x in client.get('/api/notifications', headers=headers(newcomer)).json()['items']] == ['welcome']
+    assert sum(x['kind'] == 'announcement' for x in client.get('/api/notifications', headers=headers(players[0])).json()['items']) == 1
+    assert client.post('/api/admin/announcements', headers=headers(players[0]), json={'title': '新公告', 'content': '注册后发布'}).status_code == 201
+    items = client.get('/api/notifications', headers=headers(newcomer)).json()['items']
+    assert sorted(x['kind'] for x in items) == ['announcement', 'welcome']
+    assert next(x for x in items if x['kind'] == 'announcement')['title'] == '新公告'
+    from unittest.mock import patch
+    timestamp = '2030-01-01T01:02:03.456789+00:00'
+    with patch.object(game, 'now', return_value=timestamp), patch('web_runtime.hash_password', return_value='test-secret'):
+        registered = client.post('/api/web/register', json={'username': 'welcome_time', 'password': 'test-password', 'confirm_password': 'test-password'})
+    assert registered.status_code == 201, registered.text
+    player = registered.json()
+    welcome = next(x for x in client.get('/api/notifications', headers=headers(player)).json()['items'] if x['kind'] == 'welcome')
+    with game.database() as db:
+        assert db.execute('SELECT created_at FROM web_accounts WHERE player_id = ?', (player['id'],)).fetchone()[0] == timestamp
+    assert welcome['created_at'] == timestamp
+    guest_welcome = next(x for x in client.get('/api/notifications', headers=headers(newcomer)).json()['items'] if x['kind'] == 'welcome')
+    client.post('/api/web/device-login', json={'device_code': 'device_newcomer'})
+    assert next(x for x in client.get('/api/notifications', headers=headers(newcomer)).json()['items'] if x['kind'] == 'welcome')['created_at'] == guest_welcome['created_at']
+anchor.close()
+"""
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=Path(__file__).parent,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
 class DeploymentIsolationTests(unittest.TestCase):
     def settings(self, root):
         return {'VOICE_CHECKIN_V2_ROOT': str(root), 'GAME_DATABASE': str(root / 'data' / 'game.sqlite'),

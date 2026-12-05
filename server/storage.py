@@ -37,6 +37,37 @@ CHECKINS = """CREATE TABLE checkins (
     FOREIGN KEY(task_id, player_id) REFERENCES task_assignments(task_id, player_id))"""
 
 
+def notify(db, recipient_id, kind, title, content, timestamp, actor_id=None, task_id=None):
+    db.execute("""INSERT INTO notifications(recipient_id, kind, title, content, created_at, actor_id, task_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)""", (recipient_id, kind, title, content, timestamp, actor_id, task_id))
+
+
+def migrate_notifications(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS announcements (
+        id INTEGER PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, recipient_id INTEGER NOT NULL REFERENCES players(id),
+        kind TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL,
+        actor_id INTEGER, task_id INTEGER, announcement_id INTEGER REFERENCES announcements(id), read_at TEXT,
+        UNIQUE(recipient_id, announcement_id))""")
+    db.execute("""UPDATE notifications SET kind = 'public_task_checkin'
+        WHERE kind = 'task_checkin' AND task_id IN (SELECT id FROM tasks WHERE visibility = 'public')""")
+    db.execute('CREATE INDEX IF NOT EXISTS notifications_inbox ON notifications(recipient_id, id DESC)')
+    db.execute('CREATE INDEX IF NOT EXISTS notifications_unread ON notifications(recipient_id, id) WHERE read_at IS NULL')
+    db.execute("DROP TRIGGER IF EXISTS player_welcome")
+    db.execute("""CREATE TRIGGER player_welcome AFTER INSERT ON players BEGIN
+        INSERT INTO notifications(recipient_id, kind, title, content, created_at)
+        VALUES (NEW.id, 'welcome', '欢迎加入声控打卡', '叮咚！欢迎加入 BIT 声控打卡 🎉
+
+你的校园冒险已开启！去附近找个任务，到达目的地，念出打卡咒语，用声音留下“我来过”的印记 🎤
+
+想当任务发起人？发布一个任务，邀请好友来挑战。也可以接下好友的邀请，看看谁才是行动派！
+
+准备好了吗？第一站，你说了算 ✨',
+            strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now'));
+        END""")
+
+
 def columns(db, table):
     return {row['name'] for row in db.execute('PRAGMA table_info(' + table + ')')}
 
@@ -73,6 +104,7 @@ def migrate(db):
         if 'title' not in columns(db, 'tasks'):
             db.execute("ALTER TABLE tasks ADD COLUMN title TEXT NOT NULL DEFAULT ''")
         migrate_task_deletion(db)
+        migrate_notifications(db)
         return
     if tables:
         if not {'players', 'tasks', 'checkins'} <= tables or columns(db, 'checkins') != {
@@ -137,4 +169,5 @@ def migrate(db):
     if db.execute('PRAGMA foreign_key_check').fetchone():
         raise RuntimeError('Migration foreign key check failed')
     migrate_task_deletion(db)
+    migrate_notifications(db)
     db.execute('PRAGMA user_version = 2')

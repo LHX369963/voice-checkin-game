@@ -131,6 +131,14 @@ button:disabled { cursor: not-allowed; }
 }
 .nav-avatar-button { width: 36px; height: 36px; padding: 3px; justify-content: center; }
 .nav-avatar { display: block; width: 28px; height: 28px; font-size: 10px; }
+.nav-notifications { position: relative; width: 36px; height: 36px; padding: 6px; justify-content: center; }
+.nav-notifications .tab-badge { top: -4px; right: -5px; background: var(--danger); }
+.notification-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.notification-card { overflow-wrap: anywhere; }
+.notification-unread { border-left: 3px solid var(--brand); }
+.notification-content { margin: 8px 0 12px; white-space: pre-wrap; }
+.notification-card .section-heading { flex-wrap: wrap; gap: 8px; }
+.notification-card .badge.admin-badge { margin-left: 0; }
 .nav-profile { position: relative; }
 .nav-profile-popover { display: none; position: absolute; top: 100%; right: 0; width: 280px; max-width: calc(100vw - 32px); padding-top: 8px; }
 .nav-profile-card { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 8px 24px rgba(23, 43, 36, 0.12); overflow-wrap: anywhere; }

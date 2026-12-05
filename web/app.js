@@ -54,6 +54,7 @@
     locationError: '',
     pendingCount: 0,
     incomingFriendsCount: 0,
+    unreadNotifications: 0,
     map: {
       rawTasks: [],
       loading: false,
@@ -236,6 +237,7 @@
   }
 
   function saveStoredPlayer(player) {
+    if (state.player?.token !== player?.token) state.unreadNotifications = 0
     state.player = player
     if (player) {
       localStorage.setItem(STORAGE_PLAYER, JSON.stringify(player))
@@ -749,6 +751,10 @@
       return
     }
     slot.innerHTML = `
+      <button type="button" class="nav-user-chip nav-notifications" id="top-notifications" aria-label="消息通知">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+        <span class="tab-badge" data-badge="notifications" hidden></span>
+      </button>
       <div class="nav-profile">
         <button type="button" class="nav-user-chip nav-avatar-button" id="top-user-chip" aria-label="查看个人主页">
           ${avatarHtml(state.player.avatar_url || '', 'publisher-avatar nav-avatar')}
@@ -768,6 +774,8 @@
       </div>
     `
     slot.querySelector('#top-user-chip').onclick = () => navigate('#/profile')
+    slot.querySelector('#top-notifications').onclick = () => navigate('#/notifications')
+    updateNotificationBadge()
   }
 
   function updateHeaderAndTabs({ title = 'BIT 声控打卡', activeTab = '', showBack = false } = {}) {
@@ -801,7 +809,28 @@
     })
   }
 
+  function updateNotificationBadge() {
+    const button = document.getElementById('top-notifications')
+    if (!button) return
+    const badge = button.querySelector('[data-badge="notifications"]')
+    badge.hidden = !state.unreadNotifications
+    badge.textContent = state.unreadNotifications > 99 ? '99+' : String(state.unreadNotifications)
+    button.setAttribute('aria-label', state.unreadNotifications ? `消息通知，${state.unreadNotifications} 条未读` : '消息通知')
+  }
+
+  async function refreshNotificationCount() {
+    const token = state.player?.token
+    if (!token) return
+    try {
+      const result = await apiRequest('/notifications/count')
+      if (state.player?.token !== token) return
+      state.unreadNotifications = result.unread_count
+      updateNotificationBadge()
+    } catch (_) {}
+  }
+
   async function refreshCounts() {
+    refreshNotificationCount()
     if (!state.player) {
       state.pendingCount = 0
       state.incomingFriendsCount = 0
@@ -3090,6 +3119,140 @@
     }
   }
 
+  async function renderNotificationsPage(stage) {
+    if (!state.player) {
+      stage.innerHTML = '<div class="page"><div class="section empty"><div class="title">登录后查看消息通知</div><button class="button-primary" id="notifications-login">登录</button></div></div>'
+      stage.querySelector('#notifications-login').onclick = async () => { if (await openLoginModal()) route() }
+      return
+    }
+    const token = state.player.token
+    let active = true
+    let items = []
+    let nextBefore = null
+    let loading = false
+    let busy = false
+    let error = ''
+    state.cleanup = () => { active = false }
+    const current = () => active && stage.isConnected && state.player?.token === token
+    const labels = { welcome: '欢迎消息', announcement: '系统公告', friend_request: '好友申请', friend_accepted: '好友申请通过', task_invitation: '任务邀请', task_response: '任务回复', task_checkin: '任务打卡', public_task_checkin: '任务打卡' }
+    const colors = { welcome: 'info', announcement: 'admin-badge', friend_request: 'pending', friend_accepted: 'pending', task_invitation: 'pending', task_response: 'pending', task_checkin: 'pending', public_task_checkin: 'public-task' }
+    const render = () => {
+      if (!active || !stage.isConnected) return
+      if (state.player?.token !== token) {
+        stage.innerHTML = '<div class="page"><div class="section empty"><div class="title">登录状态已变化</div><button type="button" class="button-primary" id="notifications-reload">重新加载消息</button></div></div>'
+        stage.querySelector('#notifications-reload').onclick = route
+        return
+      }
+      stage.innerHTML = `<div class="page notifications-page">
+        <div class="section-heading"><div class="title">消息通知</div><div class="notification-actions">
+          <button type="button" class="button-link" data-size="mini" id="notifications-refresh" ${loading || busy ? 'disabled' : ''}>刷新</button>
+          <button type="button" class="button-link" data-size="mini" id="notifications-read-all" ${loading || busy ? 'disabled' : ''}>全部已读</button>
+        </div></div>
+        ${error ? `<div class="error" role="alert">${esc(error)}</div>` : ''}
+        <div class="notification-list" aria-busy="${loading}">
+          ${items.map(item => `<article class="section notification-card ${item.read_at ? '' : 'notification-unread'}">
+            <div class="section-heading"><span class="badge ${item.read_at ? '' : (colors[item.kind] || '')}">${esc(labels[item.kind] || '消息通知')}</span><span class="meta">${esc(formatTime(item.created_at))}</span></div>
+            <div class="title">${esc(item.title)}</div><div class="notification-content">${esc(item.content)}</div>
+            <div class="notification-actions">
+              ${!item.read_at ? `<button type="button" class="button-link" data-size="mini" data-read-notification="${item.id}" ${busy || loading ? 'disabled' : ''}>标为已读</button>` : '<span class="meta">已读</span>'}
+              ${item.kind === 'friend_request' || item.kind === 'friend_accepted' || (item.task_id && item.task_exists) ? `<button type="button" class="button-soft" data-size="mini" data-open-notification="${item.id}" ${busy || loading ? 'disabled' : ''}>${item.kind === 'friend_request' ? '查看申请' : item.kind === 'friend_accepted' ? '查看好友' : '查看任务'}</button>` : item.task_id ? '<span class="meta">任务已删除或无法查看</span>' : ''}
+            </div></article>`).join('')}
+        </div>
+        ${loading ? '<div class="loading" role="status">正在加载消息</div>' : !items.length && !error ? '<div class="section empty"><div class="title">暂无消息</div><div class="meta">好友和任务的新动态将在这里通知你</div></div>' : ''}
+        ${nextBefore ? `<button type="button" class="button-soft load-more" id="notifications-more" ${loading || busy ? 'disabled' : ''}>加载更多</button>` : ''}
+      </div>`
+      stage.querySelector('#notifications-refresh').onclick = () => load(null, true)
+      stage.querySelector('#notifications-read-all').onclick = () => markRead(null)
+      const more = stage.querySelector('#notifications-more')
+      if (more) more.onclick = () => load(nextBefore)
+      stage.querySelectorAll('[data-read-notification]').forEach(button => { button.onclick = () => markRead(Number(button.dataset.readNotification)) })
+      stage.querySelectorAll('[data-open-notification]').forEach(button => { button.onclick = () => markRead(Number(button.dataset.openNotification), true) })
+    }
+    const markRead = async (id, open = false) => {
+      if (busy || loading) return
+      if (!id && !state.unreadNotifications) { showToast('暂无未读消息'); return }
+      if (!items.length) { showToast('请先刷新消息后重试'); return }
+      const item = items.find(row => row.id === id)
+      const throughId = items[0].id
+      busy = true
+      error = ''
+      render()
+      try {
+        const result = await apiRequest(id ? `/notifications/${id}/read` : '/notifications/read', {
+          method: 'PATCH', ...(id ? {} : { data: { through_id: throughId } })
+        })
+        if (!current()) return
+        items.forEach(row => { if (!id || row.id === id) row.read_at = row.read_at || new Date().toISOString() })
+        state.unreadNotifications = result.unread_count
+        updateNotificationBadge()
+        if (!id) showToast(result.unread_count ? '当前消息已标为已读，有新消息待查看' : '已全部标为已读')
+        if (open && item) {
+          navigate(item.kind === 'friend_request' ? '#/friends/requests' : item.kind === 'friend_accepted' ? `#/friend/${item.actor_id}` : `#/task/${item.task_id}`)
+        }
+      } catch (err) {
+        if (current()) {
+          error = err.message
+          if (!id) showToast('全部已读失败：' + err.message)
+        }
+      }
+      finally { busy = false; render() }
+    }
+    const load = async (before = null, notifyResult = false) => {
+      if (loading || busy) return
+      loading = true
+      error = ''
+      render()
+      try {
+        const result = await apiRequest('/notifications' + (before ? `?before=${before}` : ''))
+        if (!current()) return
+        items = before ? items.concat(result.items) : result.items
+        nextBefore = result.next_before
+        state.unreadNotifications = result.unread_count
+        updateNotificationBadge()
+        if (notifyResult) showToast('刷新成功')
+      } catch (err) {
+        if (current()) {
+          error = err.message
+          if (notifyResult) showToast('刷新失败：' + err.message)
+        }
+      }
+      finally { loading = false; render() }
+    }
+    await load()
+  }
+
+  function renderAnnouncementPage(stage) {
+    if (!state.player?.is_admin) {
+      stage.innerHTML = '<div class="page"><div class="section">需要管理员身份</div></div>'
+      return
+    }
+    stage.innerHTML = `<div class="page settings-page"><form class="section" id="announcement-form">
+      <div class="title">发布系统公告</div><div class="meta">公告将发送给当前所有用户。</div>
+      <div class="field"><label class="field-label" for="announcement-title">公告标题</label><input class="input" id="announcement-title" maxlength="100" required></div>
+      <div class="field"><label class="field-label" for="announcement-content">公告内容</label><textarea class="input" rows="6" id="announcement-content" maxlength="2000" required></textarea></div>
+      <div class="error" id="announcement-error" role="alert" hidden></div>
+      <button type="submit" class="button-primary settings-submit">发布公告</button>
+    </form></div>`
+    const token = state.player.token
+    stage.querySelector('#announcement-form').onsubmit = async event => {
+      event.preventDefault()
+      const title = stage.querySelector('#announcement-title').value.trim()
+      const content = stage.querySelector('#announcement-content').value.trim()
+      if (!title || !content) { setInlineError(stage, '#announcement-error', '请填写公告标题和内容'); return }
+      const button = stage.querySelector('[type="submit"]')
+      button.disabled = true
+      setInlineError(stage, '#announcement-error', '')
+      try {
+        await apiRequest('/admin/announcements', { method: 'POST', data: { title, content }, auth: 'required' })
+        if (!stage.isConnected || state.player?.token !== token) return
+        stage.querySelector('#announcement-form').reset()
+        showToast('公告已发布')
+        refreshNotificationCount()
+      } catch (err) { if (stage.isConnected) setInlineError(stage, '#announcement-error', err.message) }
+      finally { button.disabled = false }
+    }
+  }
+
   function renderAdminPage(stage) {
     if (!state.player || !state.player.is_admin) {
       stage.innerHTML = '<div class="page settings-page"><div class="section"><div class="title">需要管理员身份</div><div class="meta">请使用管理员账号登录后查看。</div></div></div>'
@@ -3102,12 +3265,14 @@
     state.cleanup = () => { active = false }
     stage.innerHTML = `
       <div class="page settings-page admin-page">
+        <div class="section-heading"><div class="title">管理功能</div><button type="button" class="button-primary" data-size="mini" id="admin-announcement">发布公告</button></div>
         <div class="tabs admin-record-tabs" role="group" aria-label="管理记录类型">
           <button type="button" class="tab selected" data-admin-kind="feedback" aria-pressed="true">意见反馈</button>
           <button type="button" class="tab" data-admin-kind="deletions" aria-pressed="false">删除记录</button>
         </div>
         <div id="admin-records" aria-live="polite"></div>
       </div>`
+    stage.querySelector('#admin-announcement').onclick = () => navigate('#/settings/announcements')
     const content = stage.querySelector('#admin-records')
     const load = async () => {
       if (!stage.isConnected) return
@@ -3801,17 +3966,21 @@
     } else if (head === 'profile') {
       updateHeaderAndTabs({ title: 'BIT 声控打卡', activeTab: 'profile', showBack: false })
       renderProfilePage(stage)
+    } else if (head === 'notifications') {
+      updateHeaderAndTabs({ title: '消息通知', showBack: true })
+      renderNotificationsPage(stage)
     } else if (head === 'profile-edit') {
       updateHeaderAndTabs({ title: '个人资料', activeTab: 'profile', showBack: true })
       renderProfileEditPage(stage)
     } else if (head === 'settings') {
       const section = parts[1]
-      const titles = { password: '修改密码', permissions: '检查权限', help: '使用帮助', feedback: '问题反馈', privacy: '隐私说明', admin: '管理功能' }
+      const titles = { password: '修改密码', permissions: '检查权限', help: '使用帮助', feedback: '问题反馈', privacy: '隐私说明', admin: '管理功能', announcements: '发布公告' }
       updateHeaderAndTabs({ title: titles[section] || '设置', activeTab: 'profile', showBack: true })
       if (section === 'password') renderPasswordPage(stage)
       else if (section === 'permissions') renderPermissionsPage(stage)
       else if (section === 'feedback') renderFeedbackPage(stage)
       else if (section === 'admin') renderAdminPage(stage)
+      else if (section === 'announcements') renderAnnouncementPage(stage)
       else if (section === 'help' || section === 'privacy') renderSettingsTextPage(stage, section)
       else renderSettingsPage(stage)
     } else if (head === 'rankings') {
@@ -3888,6 +4057,9 @@
     document.getElementById('map-locate-btn').onclick = () => triggerMapLocate()
 
     window.addEventListener('hashchange', route)
+    window.addEventListener('focus', refreshNotificationCount)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshNotificationCount() })
+    setInterval(() => { if (!document.hidden) refreshNotificationCount() }, 30000)
     window.addEventListener('resize', () => {
       if (homeMap && !document.getElementById('page-map').hidden) {
         renderMapPage()

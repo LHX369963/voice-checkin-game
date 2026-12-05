@@ -170,6 +170,54 @@ def wire_records(records):
     return {**records, 'completed_count': records['checkin_count']}
 
 
+def unread_notifications(db, player_id):
+    return db.execute('SELECT COUNT(*) FROM notifications WHERE recipient_id = ? AND read_at IS NULL', (player_id,)).fetchone()[0]
+
+
+@app.get('/api/notifications/count')
+def notification_count(player=Depends(current_player)):
+    with database() as db:
+        return {'unread_count': unread_notifications(db, player['id'])}
+
+
+@app.get('/api/notifications')
+def list_notifications(before: int | None = Query(default=None, gt=0, le=9007199254740991), player=Depends(current_player)):
+    with database() as db:
+        db.execute('BEGIN')
+        visible = task_policy.VISIBLE.replace(':viewer', 'n.recipient_id')
+        rows = db.execute("""SELECT n.*, EXISTS(SELECT 1 FROM tasks t WHERE t.id = n.task_id AND """ + visible + """) AS task_exists
+            FROM notifications n WHERE n.recipient_id = ? AND (? IS NULL OR n.id < ?)
+            ORDER BY n.id DESC LIMIT 21""", (player['id'], before, before)).fetchall()
+        items = [{key: row[key] for key in ('id', 'kind', 'title', 'content', 'created_at', 'read_at', 'actor_id', 'task_id', 'task_exists')} for row in rows[:20]]
+        return {'items': items, 'unread_count': unread_notifications(db, player['id']),
+                'next_before': items[-1]['id'] if len(rows) > 20 else None}
+
+
+class NotificationReadInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    through_id: int = Field(gt=0, le=9007199254740991, strict=True)
+
+
+@app.patch('/api/notifications/read')
+def read_notifications(body: NotificationReadInput, player=Depends(current_player)):
+    with database() as db:
+        db.execute('BEGIN IMMEDIATE')
+        db.execute('UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND id <= ? AND read_at IS NULL',
+                   (now(), player['id'], body.through_id))
+        return {'unread_count': unread_notifications(db, player['id'])}
+
+
+@app.patch('/api/notifications/{notification_id}/read')
+def read_notification(notification_id: ResourceId, player=Depends(current_player)):
+    with database() as db:
+        db.execute('BEGIN IMMEDIATE')
+        updated = db.execute('UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ? AND recipient_id = ?',
+                             (now(), notification_id, player['id']))
+        if not updated.rowcount:
+            raise HTTPException(404, '消息不存在')
+        return {'unread_count': unread_notifications(db, player['id'])}
+
+
 class FriendInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     player_id: int = Field(gt=0, le=9007199254740991, strict=True)
@@ -273,7 +321,7 @@ def request_friend(body: FriendInput, player=Depends(current_player)):
 def decide_friend(other_id: ResourceId, body: FriendDecision, player=Depends(current_player)):
     with database() as db:
         db.execute('BEGIN IMMEDIATE')
-        friendships.decide(db, player['id'], other_id, body.accept)
+        friendships.decide(db, player['id'], other_id, body.accept, now())
     return {'status': 'accepted' if body.accept else 'rejected'}
 
 
