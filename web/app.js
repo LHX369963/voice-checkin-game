@@ -562,7 +562,7 @@
 
   function playerNameHtml(player, showAdmin = true) {
     const color = player.is_admin && /^#[0-9a-f]{6}$/i.test(player.name_color || '') ? player.name_color : ''
-    return `<span${color ? ` style="color:${color}"` : ''}>${esc(player.nickname)}</span>${showAdmin && player.is_admin ? '<span class="badge pending admin-badge">管理员</span>' : ''}`
+    return `<span${color ? ` style="color:${color}"` : ''}>${esc(player.nickname)}</span>${showAdmin && player.is_admin ? '<span class="badge admin-badge">管理员</span>' : ''}`
   }
 
   function renderTopAccountSlot() {
@@ -2514,6 +2514,8 @@
     stage.innerHTML = '<div class="page profile-edit-page"><div class="loading">正在读取个人资料</div></div>'
     try {
       const player = await apiRequest('/me', { auth: 'required' })
+      let nameColor = player.name_color || ''
+      const nameColors = [['#096448', '绿色'], ['#246197', '蓝色'], ['#875015', '棕色'], ['#a73631', '红色'], ['#7356a6', '紫色'], ['#148078', '青色'], ['#b54874', '玫红色']]
       stage.innerHTML = `
         <div class="page profile-edit-page">
           <div id="pe-err" class="error" hidden><div class="error-title">保存未完成</div><div class="error-detail" id="pe-err-msg"></div></div>
@@ -2534,13 +2536,26 @@
               <input id="pe-signature" class="input" maxlength="50" value="${esc(player.signature || '')}" placeholder="选填，介绍一下自己">
             </div>
             ${player.is_admin && player.username ? `
-              <div class="field" style="margin-bottom:0">
-                <div class="section-heading"><label for="pe-name-color" class="field-label">用户名颜色</label><span class="badge pending">管理员</span></div>
-                <div class="profile-color-row">
-                  <input type="color" id="pe-name-color" class="profile-color-input" value="${esc(player.name_color || '#172b24')}" ${player.name_color ? '' : 'disabled'} aria-label="选择用户名颜色">
-                  <label class="task-filter-option"><input type="checkbox" id="pe-default-color" ${player.name_color ? '' : 'checked'}>使用默认颜色</label>
+              <div class="field profile-color-settings" data-color-controls style="margin-bottom:0">
+                <div class="section-heading profile-color-heading"><span class="field-label">用户名颜色</span><span class="badge admin-badge">管理员</span></div>
+                <div class="profile-color-preview">
+                  ${avatarHtml(player.avatar_url || '', 'friend-avatar')}
+                  <div class="profile-color-preview-text"><div id="pe-color-preview">${esc(player.username)}</div></div>
                 </div>
-                <div class="profile-color-preview" id="pe-color-preview">${esc(player.username)}</div>
+                <div class="profile-color-palette" role="group" aria-label="选择用户名颜色">
+                  <button type="button" class="profile-color-default" data-name-color="" aria-pressed="false">默认</button>
+                  ${nameColors.map(([color, label]) => `<button type="button" class="profile-color-swatch" data-name-color="${color}" style="--swatch:${color}" aria-label="${label}" aria-pressed="false"><span aria-hidden="true">✓</span></button>`).join('')}
+                </div>
+                <button type="button" class="profile-custom-color" id="pe-custom-color-toggle" aria-expanded="false" aria-controls="pe-color-panel">
+                  <span class="profile-custom-color-label"><span class="profile-custom-color-dot" id="pe-custom-color-dot"></span>自定义颜色</span>
+                  <span class="profile-color-disclosure"><span class="meta" id="pe-custom-color-state">展开选色</span><span class="query-chevron" aria-hidden="true"></span></span>
+                </button>
+                <div class="profile-color-panel" id="pe-color-panel" hidden>
+                  <div class="profile-color-plane" id="pe-color-plane" tabindex="0" aria-label="选择颜色深浅，方向键微调"><span id="pe-color-cursor"></span></div>
+                  <label class="profile-hue-label" for="pe-color-hue">色相</label>
+                  <input type="range" id="pe-color-hue" class="profile-color-hue" min="0" max="360" step="1" aria-label="色相">
+                  <div class="profile-color-value"><label for="pe-name-color">颜色值</label><input id="pe-name-color" maxlength="7" value="${esc(player.name_color || '#096448')}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="十六进制颜色值"></div>
+                </div>
               </div>
             ` : ''}
           </div>
@@ -2566,16 +2581,85 @@
         } catch (err) { showErr(err.message) }
       }
       const colorInput = stage.querySelector('#pe-name-color')
-      const defaultColor = stage.querySelector('#pe-default-color')
-      if (colorInput && defaultColor) {
-        const updatePreview = () => {
-          colorInput.disabled = defaultColor.checked
-          const preview = stage.querySelector('#pe-color-preview')
-          preview.style.color = defaultColor.checked ? '' : colorInput.value
-          preview.textContent = stage.querySelector('#pe-nick').value || player.username
+      if (colorInput) {
+        const plane = stage.querySelector('#pe-color-plane')
+        const hue = stage.querySelector('#pe-color-hue')
+        const panel = stage.querySelector('#pe-color-panel')
+        const toggle = stage.querySelector('#pe-custom-color-toggle')
+        const toHsv = hex => {
+          const rgb = hex.match(/[a-f0-9]{2}/gi).map(x => parseInt(x, 16) / 255)
+          const [r, g, b] = rgb, v = Math.max(...rgb), min = Math.min(...rgb), d = v - min
+          let h = !d ? 0 : v === r ? (g - b) / d : v === g ? (b - r) / d + 2 : (r - g) / d + 4
+          return { h: (h * 60 + 360) % 360, s: v ? d / v : 0, v }
         }
-        colorInput.oninput = updatePreview
-        defaultColor.onchange = updatePreview
+        const toHex = ({ h, s, v }) => {
+          const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, '0') }
+          return '#' + f(5) + f(3) + f(1)
+        }
+        let hsv = toHsv(nameColor || '#096448')
+        const updatePreview = () => {
+          const preview = stage.querySelector('#pe-color-preview')
+          preview.style.color = nameColor
+          preview.textContent = stage.querySelector('#pe-nick').value || player.username
+          stage.querySelectorAll('[data-name-color]').forEach(button => {
+            button.setAttribute('aria-pressed', String(button.dataset.nameColor === nameColor.toLowerCase()))
+          })
+          const custom = !!nameColor && !nameColors.some(([color]) => color === nameColor.toLowerCase())
+          toggle.classList.toggle('selected', custom)
+          stage.querySelector('#pe-custom-color-dot').style.background = toHex(hsv)
+          stage.querySelector('#pe-custom-color-state').textContent = panel.hidden ? '展开选色' : '收起选色'
+          colorInput.value = toHex(hsv)
+          colorInput.setAttribute('aria-invalid', 'false')
+          hue.value = String(Math.round(hsv.h))
+          plane.style.backgroundColor = `hsl(${hsv.h} 100% 50%)`
+          const cursor = stage.querySelector('#pe-color-cursor')
+          cursor.style.left = `${hsv.s * 100}%`
+          cursor.style.top = `${(1 - hsv.v) * 100}%`
+        }
+        const selectHsv = () => { nameColor = toHex(hsv); updatePreview() }
+        toggle.onclick = () => {
+          panel.hidden = !panel.hidden
+          toggle.setAttribute('aria-expanded', String(!panel.hidden))
+          updatePreview()
+        }
+        stage.querySelectorAll('[data-name-color]').forEach(button => {
+          button.onclick = () => {
+            nameColor = button.dataset.nameColor
+            if (nameColor) hsv = toHsv(nameColor)
+            updatePreview()
+          }
+        })
+        const pickPoint = e => {
+          const rect = plane.getBoundingClientRect()
+          hsv.s = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+          hsv.v = 1 - Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+          selectHsv()
+        }
+        let dragging = null
+        plane.onpointerdown = e => {
+          if (e.isPrimary === false || e.button > 0) return
+          e.preventDefault()
+          dragging = e.pointerId
+          plane.setPointerCapture(e.pointerId)
+          pickPoint(e)
+        }
+        plane.onpointermove = e => { if (e.pointerId === dragging) pickPoint(e) }
+        plane.onpointerup = plane.onpointercancel = plane.onlostpointercapture = () => { dragging = null }
+        plane.onkeydown = e => {
+          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+          e.preventDefault()
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') hsv.s = Math.max(0, Math.min(1, hsv.s + (e.key === 'ArrowRight' ? .01 : -.01)))
+          else hsv.v = Math.max(0, Math.min(1, hsv.v + (e.key === 'ArrowUp' ? .01 : -.01)))
+          selectHsv()
+        }
+        hue.oninput = () => { hsv.h = Number(hue.value); selectHsv() }
+        colorInput.oninput = () => {
+          if (!/^#[0-9a-f]{6}$/i.test(colorInput.value)) { colorInput.setAttribute('aria-invalid', 'true'); return }
+          nameColor = colorInput.value.toLowerCase()
+          hsv = toHsv(nameColor)
+          updatePreview()
+        }
+        colorInput.onblur = updatePreview
         stage.querySelector('#pe-nick').oninput = updatePreview
         updatePreview()
       }
@@ -2590,7 +2674,7 @@
         if (player.username && (nickname.length < 2 || nickname.length > 20)) { showErr('用户名需为 2 至 20 个字符'); return }
         stage.querySelector('#pe-err').hidden = true
         try {
-          const res = await apiRequest(player.username ? '/web/profile' : '/me', { method: 'PATCH', data: { ...(player.username ? { username: nickname } : { nickname }), signature, ...(colorInput ? { name_color: defaultColor.checked ? '' : colorInput.value } : {}) } })
+          const res = await apiRequest(player.username ? '/web/profile' : '/me', { method: 'PATCH', data: { ...(player.username ? { username: nickname } : { nickname }), signature, ...(colorInput ? { name_color: nameColor } : {}) } })
           saveStoredPlayer({ ...state.player, nickname: res.nickname, signature: res.signature, is_admin: !!res.is_admin, name_color: res.name_color || '', ...(res.username ? { username: res.username } : {}) })
           showToast('资料已保存')
           history.back()
@@ -3385,7 +3469,7 @@
     }, { passive: false })
     let lastTouchEnd = 0
     document.addEventListener('touchend', e => {
-      if (inZoomableMap(e.target)) return
+      if (inZoomableMap(e.target) || e.target.closest('[data-color-controls]')) return
       const now = Date.now()
       if (now - lastTouchEnd <= 300) e.preventDefault()
       lastTouchEnd = now
