@@ -41,6 +41,15 @@ FEEDBACK_SQL = """CREATE TABLE IF NOT EXISTS feedback (
 )"""
 
 
+ADMIN_TASK_DELETIONS_SQL = """CREATE TABLE IF NOT EXISTS admin_task_deletions (
+    id INTEGER PRIMARY KEY,
+    admin_id INTEGER NOT NULL,
+    task_id INTEGER NOT NULL,
+    task_title TEXT NOT NULL,
+    creator_id INTEGER NOT NULL,
+    deleted_at TEXT NOT NULL
+)"""
+
 class WebPasswordInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     old_password: str = Field(min_length=4, max_length=64)
@@ -197,6 +206,7 @@ def create_app():
         with game.database() as db:
             db.execute(WEB_ACCOUNTS_SQL)
             db.execute(FEEDBACK_SQL)
+            db.execute(ADMIN_TASK_DELETIONS_SQL)
             migrate_web_appearance(db)
             migrate_web_passwords(db)
 
@@ -407,6 +417,10 @@ def create_app():
             timestamp = game.now()
             task = task_policy.read(db, task_id, player['id'], timestamp, game.avatar_url)
             task_management.finish(db, task, task['creator_id'], version, timestamp, delete=True)
+            db.execute(
+                'INSERT INTO admin_task_deletions(admin_id, task_id, task_title, creator_id, deleted_at) VALUES (?, ?, ?, ?, ?)',
+                (player['id'], task['id'], task['title'], task['creator_id'], timestamp),
+            )
         return {'deleted': True}
 
     route_overrides = {
@@ -537,6 +551,35 @@ def create_app():
             db.execute('UPDATE web_accounts SET secret = ? WHERE player_id = ?', (hash_password(body.new_password), player['id']))
             db.execute('UPDATE players SET token = ? WHERE id = ?', (token, player['id']))
         return {'token': token}
+
+    @game.app.get('/api/admin/records')
+    def admin_records(
+        kind: str = Query(default='feedback', pattern='^(feedback|deletions)$'),
+        page: int = Query(default=1, ge=1, le=9007199254740991),
+        player=Depends(game.current_player),
+    ):
+        if player['id'] not in ADMIN_IDS:
+            raise HTTPException(status_code=403, detail='管理员可以查看管理记录')
+        page_size = 10
+        with game.database() as db:
+            db.execute('BEGIN')
+            if kind == 'feedback':
+                total = db.execute('SELECT COUNT(*) FROM feedback').fetchone()[0]
+                rows = db.execute(
+                    """SELECT f.id, f.player_id, p.nickname, f.content, f.created_at
+                    FROM feedback f LEFT JOIN players p ON p.id = f.player_id
+                    ORDER BY f.id DESC LIMIT ? OFFSET ?""", (page_size, (page - 1) * page_size),
+                ).fetchall()
+            else:
+                total = db.execute('SELECT COUNT(*) FROM admin_task_deletions').fetchone()[0]
+                rows = db.execute(
+                    """SELECT d.id, d.admin_id, a.nickname AS admin_name, d.task_id, d.task_title,
+                    d.creator_id, c.nickname AS creator_name, d.deleted_at
+                    FROM admin_task_deletions d LEFT JOIN players a ON a.id = d.admin_id
+                    LEFT JOIN players c ON c.id = d.creator_id
+                    ORDER BY d.id DESC LIMIT ? OFFSET ?""", (page_size, (page - 1) * page_size),
+                ).fetchall()
+        return {'items': [dict(row) for row in rows], 'total_count': total, 'page': page, 'page_size': page_size}
 
     @game.app.post('/api/feedback', status_code=201)
     def submit_feedback(body: FeedbackInput, player=Depends(game.current_player)):

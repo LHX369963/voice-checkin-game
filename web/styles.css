@@ -474,6 +474,13 @@ button:disabled { cursor: not-allowed; }
 .count-value { font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
 .profile-navigation, .settings-list { padding-top: 0; padding-bottom: 0; }
 .page button.settings-submit { width: 100%; margin-top: 12px; }
+.admin-record-tabs { margin-bottom: 12px; }
+.admin-record-total { margin-bottom: 10px; }
+.admin-record-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.admin-record-heading .field-label { min-width: 0; overflow-wrap: anywhere; }
+.admin-record-heading > .meta { flex-shrink: 0; }
+.admin-record-content { margin: 12px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-record-card .meta { overflow-wrap: anywhere; }
 .settings-copy p { margin: 8px 0 0; line-height: 1.7; color: var(--muted); }
 .page .navigation-row, .page .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 12px 0; background: transparent; border-radius: 0; border-bottom: 1px solid var(--line); text-align: left; }
 .page .navigation-row:last-child, .page .settings-row:last-child { border-bottom: 0; }

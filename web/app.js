@@ -2697,6 +2697,7 @@
           <button type="button" class="settings-row" id="s-help"><span>使用帮助</span><span class="chevron">›</span></button>
           <button type="button" class="settings-row" id="s-feedback"><span>问题反馈</span><span class="chevron">›</span></button>
           <button type="button" class="settings-row" id="s-privacy"><span>隐私说明</span><span class="chevron">›</span></button>
+          ${state.player && state.player.is_admin ? '<button type="button" class="settings-row" id="s-admin"><span class="navigation-label">管理功能<span class="badge admin-badge">管理员</span></span><span class="chevron">›</span></button>' : ''}
           <button type="button" class="settings-row" id="s-switch"><span>${state.player ? '切换账号' : '登录账号'}</span><span class="chevron">›</span></button>
           ${state.player ? '<button type="button" class="settings-row" id="s-logout"><span style="color:var(--danger)">退出当前账号</span><span class="chevron">›</span></button>' : ''}
           <button type="button" class="settings-row" id="s-about"><span>关于声控打卡</span><span class="chevron">›</span></button>
@@ -2704,6 +2705,8 @@
       </div>
     `
     stage.querySelector('#s-edit').onclick = () => navigate('#/profile-edit')
+    const adminButton = stage.querySelector('#s-admin')
+    if (adminButton) adminButton.onclick = () => navigate('#/settings/admin')
     for (const section of ['password', 'permissions', 'help', 'feedback', 'privacy']) {
       stage.querySelector('#s-' + section).onclick = () => navigate('#/settings/' + section)
     }
@@ -2813,6 +2816,78 @@
       } catch (_) { updateStatus('microphone', '麦克风未可用'); showToast('无法使用麦克风，请检查浏览器和系统权限') }
       finally { micButton.disabled = false }
     }
+  }
+
+  function renderAdminPage(stage) {
+    if (!state.player || !state.player.is_admin) {
+      stage.innerHTML = '<div class="page settings-page"><div class="section"><div class="title">需要管理员身份</div><div class="meta">请使用管理员账号登录后查看。</div></div></div>'
+      return
+    }
+    let kind = 'feedback'
+    let page = 1
+    let active = true
+    let requestId = 0
+    state.cleanup = () => { active = false }
+    stage.innerHTML = `
+      <div class="page settings-page admin-page">
+        <div class="tabs admin-record-tabs" role="group" aria-label="管理记录类型">
+          <button type="button" class="tab selected" data-admin-kind="feedback" aria-pressed="true">意见反馈</button>
+          <button type="button" class="tab" data-admin-kind="deletions" aria-pressed="false">删除记录</button>
+        </div>
+        <div id="admin-records" aria-live="polite"></div>
+      </div>`
+    const content = stage.querySelector('#admin-records')
+    const load = async () => {
+      const request = ++requestId
+      content.innerHTML = '<div class="section"><div class="loading">正在读取记录</div></div>'
+      try {
+        const result = await apiRequest(`/admin/records?kind=${kind}&page=${page}`, { auth: 'required' })
+        if (!active || request !== requestId || stage.querySelector('#admin-records') !== content) return
+        const feedback = kind === 'feedback'
+        content.innerHTML = `
+          <div class="meta admin-record-total">共 ${result.total_count} 条记录</div>
+          ${result.items.length ? result.items.map(item => feedback ? `
+            <article class="section admin-record-card">
+              <div class="admin-record-heading"><span class="field-label">${esc(item.nickname || '用户')} · ID ${item.player_id}</span><span class="meta">反馈 #${item.id}</span></div>
+              <div class="meta">${esc(formatTime(item.created_at))}</div>
+              <div class="admin-record-content">${esc(item.content)}</div>
+            </article>` : `
+            <article class="section admin-record-card">
+              <div class="admin-record-heading"><span class="field-label">${esc(item.task_title)}</span><span class="badge unchecked">已删除</span></div>
+              <div class="meta">任务 ID：${item.task_id}</div>
+              <div class="admin-record-content">操作管理员：${esc(item.admin_name || '用户')} · ID ${item.admin_id}</div>
+              <div class="meta">原发布者：${esc(item.creator_name || '用户')} · ID ${item.creator_id}</div>
+              <div class="meta">删除时间：${esc(formatTime(item.deleted_at))}</div>
+            </article>`).join('') : `<div class="section empty"><div class="title">${feedback ? '暂无意见反馈' : '暂无删除记录'}</div></div>`}
+          ${result.total_count > result.page_size ? `
+            <div class="ranking-pagination">
+              <button type="button" class="button-link" data-size="mini" id="admin-prev" ${page <= 1 ? 'disabled' : ''}>上一页</button>
+              <span class="meta">${page} / ${Math.ceil(result.total_count / result.page_size)}</span>
+              <button type="button" class="button-link" data-size="mini" id="admin-next" ${page * result.page_size >= result.total_count ? 'disabled' : ''}>下一页</button>
+            </div>` : ''}`
+        const previous = content.querySelector('#admin-prev')
+        const next = content.querySelector('#admin-next')
+        if (previous) previous.onclick = () => { page -= 1; load() }
+        if (next) next.onclick = () => { page += 1; load() }
+      } catch (err) {
+        if (!active || request !== requestId || stage.querySelector('#admin-records') !== content) return
+        content.innerHTML = `<div class="section"><div class="error"><div class="error-title">未能读取记录</div><div class="error-detail">${esc(err.message)}</div></div><button type="button" class="button-soft settings-submit" id="admin-retry">重新加载</button></div>`
+        content.querySelector('#admin-retry').onclick = load
+      }
+    }
+    stage.querySelectorAll('[data-admin-kind]').forEach(button => {
+      button.onclick = () => {
+        if (kind === button.dataset.adminKind) return
+        kind = button.dataset.adminKind
+        page = 1
+        stage.querySelectorAll('[data-admin-kind]').forEach(tab => {
+          tab.classList.toggle('selected', tab === button)
+          tab.setAttribute('aria-pressed', String(tab === button))
+        })
+        load()
+      }
+    })
+    load()
   }
 
   function renderSettingsTextPage(stage, section) {
@@ -3419,11 +3494,12 @@
       renderProfileEditPage(stage)
     } else if (head === 'settings') {
       const section = parts[1]
-      const titles = { password: '修改密码', permissions: '检查权限', help: '使用帮助', feedback: '问题反馈', privacy: '隐私说明' }
+      const titles = { password: '修改密码', permissions: '检查权限', help: '使用帮助', feedback: '问题反馈', privacy: '隐私说明', admin: '管理功能' }
       updateHeaderAndTabs({ title: titles[section] || '设置', activeTab: 'profile', showBack: true })
       if (section === 'password') renderPasswordPage(stage)
       else if (section === 'permissions') renderPermissionsPage(stage)
       else if (section === 'feedback') renderFeedbackPage(stage)
+      else if (section === 'admin') renderAdminPage(stage)
       else if (section === 'help' || section === 'privacy') renderSettingsTextPage(stage, section)
       else renderSettingsPage(stage)
     } else if (head === 'rankings') {
