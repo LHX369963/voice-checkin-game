@@ -596,7 +596,7 @@ button:disabled { cursor: not-allowed; }
 .modal-dialog { width: 100%; max-width: 480px; max-height: 88dvh; overflow-y: auto; padding: 18px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(23, 43, 36, 0.18); }
 .modal-dialog-wide { max-width: 680px; }
 .picker-modal-map { width: 100%; height: 290px; border-radius: var(--control-radius); overflow: hidden; border: 1px solid var(--line); margin: 10px 0; }
-.wx-toast { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 1500; padding: 12px 20px; border-radius: 10px; background: rgba(23, 43, 36, 0.88); color: #fff; font-size: 14px; text-align: center; pointer-events: none; }
+.wx-toast { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 1500; padding: 12px 20px; border-radius: 10px; background: rgba(23, 43, 36, 0.88); color: #fff; font-size: 14px; text-align: center; white-space: pre-line; pointer-events: none; }
 
 /* 平板与桌面端多端响应式布局（保持原视觉风格不变，扩展宽屏空间） */
 @media (min-width: 768px) {

@@ -2793,7 +2793,11 @@
     const locateButton = stage.querySelector('#permission-locate')
     locateButton.onclick = async () => {
       locateButton.disabled = true
-      try { await locateDevice(); updateStatus('geolocation', '定位正常', true); showToast('定位检测成功') }
+      try {
+        const position = await locateDevice()
+        updateStatus('geolocation', '定位正常', true)
+        showToast(`定位检测成功\n定位精度：±${Math.round(position.accuracy)} 米`)
+      }
       catch (err) { updateStatus('geolocation', '定位未成功'); showToast(err.message) }
       finally { locateButton.disabled = false }
     }
