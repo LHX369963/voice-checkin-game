@@ -1248,6 +1248,7 @@
       const task = taskView(resultData.task)
       const maxSeconds = recordingLimitSeconds(task.spell)
       const canManage = !!(state.player && state.player.id === task.creator_id)
+      const canAdminDelete = !!(state.player && state.player.is_admin)
       const canEdit = typeof task.can_edit === 'boolean'
         ? task.can_edit
         : (canManage && task.status === 'open' && task.success_count === 0)
@@ -1405,16 +1406,17 @@
                 <div><div class="meta">截止时间</div><div class="rule-value rule-deadline">${esc(task.deadline ? task.deadlineText : '不限时间')}</div></div>
               </div>
 
-              ${canManage ? `
+              ${canManage || canAdminDelete ? `
                 <div class="section">
                   <div class="section-heading">
                     <div class="title">任务管理</div>
                   </div>
                   <div class="management">
-                    ${canEdit ? '<button type="button" class="button-soft" data-size="mini" id="td-edit">编辑任务</button>' : ''}
-                    ${task.status === 'open' ? `<button type="button" data-size="mini" id="td-close" ${managing || phase !== 'idle' ? 'disabled' : ''}>结束任务</button>` : ''}
-                    <button type="button" class="button-danger" data-size="mini" id="td-delete" ${managing || phase !== 'idle' ? 'disabled' : ''}>删除任务</button>
+                    ${canManage && canEdit ? '<button type="button" class="button-soft" data-size="mini" id="td-edit">编辑任务</button>' : ''}
+                    ${canManage && task.status === 'open' ? `<button type="button" data-size="mini" id="td-close" ${managing || phase !== 'idle' ? 'disabled' : ''}>结束任务</button>` : ''}
+                    <button type="button" class="button-danger" data-size="mini" id="td-delete" ${managing || phase !== 'idle' ? 'disabled' : ''}>删除任务${canAdminDelete ? '<span class="badge admin-badge">管理员</span>' : ''}</button>
                   </div>
+                  ${error && errorArea === 'management' ? `<div class="error" role="alert"><div class="error-title">操作未完成</div><div class="error-detail">${esc(error)}</div></div>` : ''}
                 </div>
               ` : ''}
 
@@ -1540,7 +1542,7 @@
       const delBtn = stage.querySelector('#td-delete')
       if (delBtn) {
         delBtn.onclick = async () => {
-          if (!await showModalDialog({ title: '删除任务', content: '永久删除将同时清除关联打卡记录与排行统计，确认删除？', confirmText: '删除', danger: true })) return
+          if (!await showModalDialog({ title: canAdminDelete && !canManage ? '管理员删除任务' : '删除任务', content: '永久删除将同时清除关联打卡记录与排行统计，确认删除？', confirmText: '删除', danger: true })) return
           managing = true; draw()
           try {
             await apiRequest(`/tasks/${task.id}?version=${task.version}`, { method: 'DELETE', auth: 'required' })

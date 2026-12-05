@@ -188,6 +188,7 @@ def create_app():
     original_create_task = game.create_task
     original_task_detail = game.task_detail
     original_edit_task = game.edit_task
+    original_delete_task = game.delete_task
     original_me = game.me
     original_player_profile = game.player_profile
 
@@ -391,11 +392,29 @@ def create_app():
             account = db.execute('SELECT name_color FROM web_accounts WHERE player_id = ?', (other_id,)).fetchone()
         return {**result, **player_appearance(other_id, account['name_color'] if account else '')}
 
+    def web_delete_task(
+        task_id: game.ResourceId,
+        version: int = Query(ge=1, le=9007199254740991),
+        protocol=Depends(game.client_protocol),
+        player=Depends(game.current_player),
+        edition: str | None = Header(default=None, alias='X-Client-Edition'),
+    ):
+        if is_personal(edition) or player['id'] not in ADMIN_IDS:
+            return original_delete_task(task_id=task_id, version=version, protocol=protocol, player=player)
+        game.require_v2(protocol)
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            timestamp = game.now()
+            task = task_policy.read(db, task_id, player['id'], timestamp, game.avatar_url)
+            task_management.finish(db, task, task['creator_id'], version, timestamp, delete=True)
+        return {'deleted': True}
+
     route_overrides = {
         ('/api/tasks', 'GET'): personal_list_tasks,
         ('/api/tasks', 'POST'): personal_create_task,
         ('/api/tasks/{task_id}', 'GET'): personal_task_detail,
         ('/api/tasks/{task_id}', 'PATCH'): personal_edit_task,
+        ('/api/tasks/{task_id}', 'DELETE'): web_delete_task,
         ('/api/me', 'GET'): personal_me,
         ('/api/players/{other_id}/profile', 'GET'): web_player_profile,
     }
