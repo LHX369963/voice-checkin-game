@@ -121,7 +121,20 @@ button:disabled { cursor: not-allowed; }
   font-size: 13px;
   color: var(--ink);
 }
-.nav-avatar { width: 22px; height: 22px; font-size: 9px; }
+.nav-avatar-button { width: 36px; height: 36px; padding: 3px; justify-content: center; }
+.nav-avatar { display: block; width: 28px; height: 28px; font-size: 10px; }
+.nav-profile { position: relative; }
+.nav-profile-popover { display: none; position: absolute; top: 100%; right: 0; width: 280px; max-width: calc(100vw - 32px); padding-top: 8px; }
+.nav-profile-card { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 8px 24px rgba(23, 43, 36, 0.12); overflow-wrap: anywhere; }
+.nav-profile-name { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.nav-profile-signature { margin-top: 8px; white-space: pre-wrap; }
+.nav-profile-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; }
+.nav-profile-counts .count-value { font-size: 20px; }
+.nav-profile-counts .meta { font-size: 12px; }
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .nav-profile:hover .nav-profile-popover,
+  .nav-profile:focus-within .nav-profile-popover { display: block; }
+}
 
 .tabbar {
   position: fixed;

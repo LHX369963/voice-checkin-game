@@ -574,10 +574,23 @@
       return
     }
     slot.innerHTML = `
-      <button type="button" class="nav-user-chip" id="top-user-chip" title="查看个人主页">
-        ${avatarHtml(state.player.avatar_url || '', 'publisher-avatar nav-avatar')}
-        <span style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${playerNameHtml(state.player, false)}</span>
-      </button>
+      <div class="nav-profile">
+        <button type="button" class="nav-user-chip nav-avatar-button" id="top-user-chip" aria-label="查看个人主页">
+          ${avatarHtml(state.player.avatar_url || '', 'publisher-avatar nav-avatar')}
+        </button>
+        <div class="nav-profile-popover" role="tooltip" aria-label="个人信息">
+          <div class="nav-profile-card">
+            <div class="nav-profile-name">${playerNameHtml(state.player)}</div>
+            <div class="meta">ID：${esc(state.player.id)}</div>
+            ${state.player.signature ? `<div class="meta nav-profile-signature">${esc(state.player.signature)}</div>` : ''}
+            <div class="nav-profile-counts">
+              <div><div class="count-value">${esc(state.player.published_count ?? '—')}</div><div class="meta">发布任务</div></div>
+              <div><div class="count-value">${esc(state.player.completed_task_count ?? '—')}</div><div class="meta">完成任务</div></div>
+              <div><div class="count-value">${esc(state.player.checkin_count ?? '—')}</div><div class="meta">打卡次数</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
     `
     slot.querySelector('#top-user-chip').onclick = () => navigate('#/profile')
   }
@@ -629,7 +642,7 @@
       state.pendingCount = tasksRes.pending_count || 0
       state.incomingFriendsCount = Array.isArray(friendsRes.incoming) ? friendsRes.incoming.length : 0
       if (meRes && state.player) {
-        saveStoredPlayer({ ...state.player, nickname: meRes.nickname, avatar_url: meRes.avatar_url || '', is_admin: !!meRes.is_admin, name_color: meRes.name_color || '' })
+        saveStoredPlayer({ ...state.player, nickname: meRes.nickname, signature: meRes.signature || '', published_count: meRes.published_count, completed_task_count: meRes.completed_task_count, checkin_count: meRes.checkin_count, avatar_url: meRes.avatar_url || '', is_admin: !!meRes.is_admin, name_color: meRes.name_color || '' })
       }
       updateTabBadges()
     } catch (_) {}
@@ -2394,7 +2407,7 @@
     stage.innerHTML = '<div class="page profile-page"><div class="loading">正在读取玩家信息</div></div>'
     try {
       const player = await apiRequest('/me', { auth: 'required' })
-      saveStoredPlayer({ ...state.player, nickname: player.nickname, avatar_url: player.avatar_url || '', is_admin: !!player.is_admin, name_color: player.name_color || '' })
+      saveStoredPlayer({ ...state.player, nickname: player.nickname, signature: player.signature || '', published_count: player.published_count, completed_task_count: player.completed_task_count, checkin_count: player.checkin_count, avatar_url: player.avatar_url || '', is_admin: !!player.is_admin, name_color: player.name_color || '' })
       const records = (player.records || []).slice(0, 2).map(recordView)
       stage.innerHTML = `
         <div class="page profile-page">
