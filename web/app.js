@@ -820,13 +820,12 @@
     updateNotificationBadge()
   }
 
-  // 更新标题、返回按钮及主导航选中项。
+  // 更新标题、返回按钮、外部入口可见性及主导航选中项。
   function updateHeaderAndTabs({ title = 'BIT 声控打卡', activeTab = '', showBack = false } = {}) {
     document.getElementById('nav-title').textContent = title
     const backBtn = document.getElementById('nav-back-btn')
     backBtn.hidden = !showBack
-    const dashboardLink = document.getElementById('nav-dashboard-link')
-    if (dashboardLink) dashboardLink.hidden = showBack
+    document.querySelectorAll('.nav-project-link').forEach(link => { link.hidden = showBack })
 
     document.querySelectorAll('[data-tab]').forEach(btn => {
       const tab = btn.dataset.tab

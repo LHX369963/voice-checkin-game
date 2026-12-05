@@ -92,7 +92,7 @@ button:disabled { cursor: not-allowed; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.nav-dashboard-link {
+.nav-project-link {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -110,11 +110,13 @@ button:disabled { cursor: not-allowed; }
   border: 1px solid rgba(9, 100, 72, 0.16);
   transition: background-color 0.15s ease, color 0.15s ease;
 }
-.nav-dashboard-link:hover {
+.nav-title + .nav-project-link { margin-left: 4px; }
+.nav-project-icon { display: block; width: 14px; height: 14px; flex-shrink: 0; object-fit: contain; }
+.nav-project-link:hover {
   background: var(--brand);
   color: #fff;
 }
-.nav-dashboard-link[hidden] {
+.nav-project-link[hidden] {
   display: none;
 }
 .desktop-tabs {
@@ -740,10 +742,16 @@ button:disabled { cursor: not-allowed; }
 }
 
 @media (max-width: 767px) {
+  .top-nav-left { gap: 6px; }
+  .nav-project-link { justify-content: center; width: 28px; height: 28px; padding: 0; }
+  .nav-project-label { display: none; }
+  .nav-project-icon { width: 16px; height: 16px; }
   .query-sort-menu { left: 0; transform: none; }
 }
 
 @media (max-width: 360px) {
+  .top-nav-inner { gap: 8px; }
+  .nav-title { font-size: 15px; }
   :root, .page { --gutter: 12px; }
   .section, .card { padding: 12px; }
   .page .tabs .tab { font-size: 13px; }
