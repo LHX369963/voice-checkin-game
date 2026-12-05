@@ -825,6 +825,8 @@
     document.getElementById('nav-title').textContent = title
     const backBtn = document.getElementById('nav-back-btn')
     backBtn.hidden = !showBack
+    const dashboardLink = document.getElementById('nav-dashboard-link')
+    if (dashboardLink) dashboardLink.hidden = showBack
 
     document.querySelectorAll('[data-tab]').forEach(btn => {
       const tab = btn.dataset.tab

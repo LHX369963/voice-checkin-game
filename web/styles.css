@@ -92,6 +92,31 @@ button:disabled { cursor: not-allowed; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.nav-dashboard-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid rgba(9, 100, 72, 0.16);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.nav-dashboard-link:hover {
+  background: var(--brand);
+  color: #fff;
+}
+.nav-dashboard-link[hidden] {
+  display: none;
+}
 .desktop-tabs {
   display: none;
   align-items: center;
