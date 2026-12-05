@@ -99,6 +99,78 @@
     toastTimer = setTimeout(() => { el.hidden = true }, ms)
   }
 
+  function focusFormError(root, target) {
+    const field = typeof target === 'string' ? root.querySelector(target) : target
+    if (!field || !field.isConnected) return
+    root.querySelectorAll('.field-invalid').forEach(item => { item.classList.remove('field-invalid'); item.removeAttribute('aria-invalid') })
+    if (field.matches('input, textarea, select, button')) {
+      field.classList.add('field-invalid')
+      field.setAttribute('aria-invalid', 'true')
+      const clear = () => { field.classList.remove('field-invalid'); field.removeAttribute('aria-invalid') }
+      field.addEventListener('input', clear, { once: true })
+      field.addEventListener('change', clear, { once: true })
+    } else field.setAttribute('tabindex', '-1')
+    field.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    field.focus({ preventScroll: true })
+  }
+
+  function setInlineError(root, selector, message) {
+    const box = root.querySelector(selector)
+    if (!root.isConnected || !box) return
+    box.textContent = message
+    box.hidden = !message
+  }
+
+  function passwordVisibilityIcon() {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m3 3 18 18"/></svg>'
+  }
+
+  function bindPasswordToggles(root) {
+    root.querySelectorAll('[data-password-toggle]').forEach(button => {
+      const input = root.querySelector('#' + button.dataset.passwordToggle)
+      input.type = 'password'
+      button.innerHTML = passwordVisibilityIcon()
+      button.setAttribute('aria-label', '显示密码')
+      button.setAttribute('aria-pressed', 'false')
+      button.onclick = () => {
+        const visible = input.type === 'password'
+        input.type = visible ? 'text' : 'password'
+        button.setAttribute('aria-label', visible ? '隐藏密码' : '显示密码')
+        button.setAttribute('aria-pressed', String(visible))
+      }
+    })
+    root.querySelectorAll('form').forEach(form => {
+      if (form.dataset.invalidFocusBound) return
+      form.dataset.invalidFocusBound = 'true'
+      form.addEventListener('invalid', event => {
+        if (form.querySelector(':invalid') === event.target) focusFormError(root, event.target)
+      }, true)
+    })
+  }
+
+  function bindSearchClear(root, selector, onClear) {
+    const input = root.querySelector(selector)
+    if (!input) return
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'search-clear'
+    button.textContent = '×'
+    button.setAttribute('aria-label', '清空搜索')
+    const update = () => { button.hidden = !input.value }
+    input.addEventListener('input', update)
+    input.addEventListener('compositionend', update)
+    button.onclick = () => {
+      input.value = ''
+      if (onClear) onClear()
+      else input.dispatchEvent(new Event('input', { bubbles: true }))
+      update()
+      const current = root.querySelector(selector)
+      if (current) current.focus({ preventScroll: true })
+    }
+    input.parentElement.append(button)
+    update()
+  }
+
   function loadStoredPlayer() {
     try {
       const raw = localStorage.getItem(STORAGE_PLAYER)
@@ -463,11 +535,11 @@
             </div>
             <div class="field">
               <div class="meta" style="margin-bottom:4px">密码</div>
-              <input id="login-pass" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" placeholder="4-64 位密码" required>
+              <div class="password-field"><input id="login-pass" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" placeholder="4-64 位密码" required><button type="button" class="password-toggle" data-password-toggle="login-pass" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div>
             </div>
             <div class="field" id="register-confirm-field" hidden>
               <div class="meta" style="margin-bottom:4px">确认密码</div>
-              <input id="register-confirm" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="再次输入密码">
+              <div class="password-field"><input id="register-confirm" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="再次输入密码"><button type="button" class="password-toggle" data-password-toggle="register-confirm" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div>
             </div>
             <button type="submit" id="login-submit" class="button-primary" style="width:100%">登录</button>
           </form>
@@ -516,6 +588,7 @@
         backdrop.querySelector('#login-error').hidden = true
         backdrop.querySelector('#login-error-title').textContent = registering ? '注册未完成' : '登录未完成'
         backdrop.querySelector('#login-submit').textContent = registering ? '创建账号' : '登录'
+        bindPasswordToggles(backdrop)
         usernameInput.focus()
       }
       backdrop.querySelector('#login-mode').onclick = () => setMode('login')
@@ -537,11 +610,13 @@
         if (registering && password !== confirmPassword) {
           errText.textContent = '两次输入的密码不一致'
           errBox.hidden = false
+          focusFormError(backdrop, '#register-confirm')
           return
         }
         if (idLogin && (!/^[1-9][0-9]*$/.test(username) || !Number.isSafeInteger(Number(username)))) {
           errText.textContent = '请输入有效的账号 ID'
           errBox.hidden = false
+          focusFormError(backdrop, '#login-user')
           return
         }
         btn.disabled = true
@@ -555,6 +630,7 @@
         } catch (err) {
           errText.textContent = err.message
           errBox.hidden = false
+          focusFormError(backdrop, '#login-error')
           btn.disabled = false
           btn.textContent = registering ? '创建账号' : '登录'
         }
@@ -943,7 +1019,7 @@
           <div class="search-field task-search">
             <span class="meta task-search-label" aria-hidden="true">搜索</span>
             <input id="t-search" value="${esc(ts.keyword)}" maxlength="100" placeholder="搜索标题、地点、咒语或发布者" aria-label="搜索任务">
-            ${ts.keyword ? '<button type="button" data-size="mini" class="clear-search button-link" id="t-clear">×</button>' : ''}
+            ${ts.keyword ? '<button type="button" data-size="mini" class="clear-search button-link" id="t-clear" aria-label="清空搜索">×</button>' : ''}
           </div>
 
           ${ts.activeDropdown ? '<div class="query-filter-backdrop" id="t-backdrop"></div>' : ''}
@@ -1009,6 +1085,7 @@
             <div class="empty">
               <div class="title">${ts.keyword || filtersActive ? '未找到任务' : ts.mode === 'received' ? '暂无收到的任务' : '暂无任务'}</div>
               ${ts.keyword || filtersActive || ts.mode === 'received' ? `<div class="hint">${ts.keyword || filtersActive ? '调整搜索或状态后重试' : '好友发来的挑战会显示在这里'}</div>` : ''}
+              ${ts.keyword || filtersActive ? '<button type="button" class="button-soft" data-size="mini" id="t-reset-query">重置搜索和筛选</button>' : ''}
             </div>
           ` : ''}
 
@@ -1111,7 +1188,17 @@
           ts.keyword = ''
           ts.visibleCount = PAGE_SIZE
           draw()
+          stage.querySelector('#t-search').focus({ preventScroll: true })
         }
+      }
+      const resetQuery = stage.querySelector('#t-reset-query')
+      if (resetQuery) resetQuery.onclick = () => {
+        ts.keyword = ''
+        ts.filters = createTaskFilters()
+        ts.activeDropdown = ''
+        ts.visibleCount = PAGE_SIZE
+        draw()
+        stage.querySelector('#t-search').focus({ preventScroll: true })
       }
       const backdrop = stage.querySelector('#t-backdrop')
       if (backdrop) backdrop.onclick = () => { ts.activeDropdown = ''; draw() }
@@ -1210,6 +1297,7 @@
     let recordsCursor = null
     let recordCount = 0
     let recordsLoading = false
+    let recordsError = ''
     let recordsRequestId = 0
     let detailRequestId = 0
     let locationExpanded = true
@@ -1294,7 +1382,7 @@
               <span class="badge ${task.statusClass}">${esc(task.statusText)}</span>
               <span class="badge ${task.completionClass}">${esc(task.completionText)}</span>
             </div>
-            <div class="meta task-place">${esc(task.place_name)}</div>
+            <div class="meta task-place"><img class="pin-icon" src="/assets/tabbar/map-selected.png" alt=""><span>${esc(task.place_name)}</span></div>
             <div class="publisher">
               ${avatarHtml(task.creatorAvatarSrc)}
               <div class="publisher-name meta">${esc(task.creator_name)} 发布</div>
@@ -1462,6 +1550,7 @@
                     <button type="button" data-size="mini" class="tab ${recordScope === 'mine' ? 'selected' : ''}" data-rscope="mine">我的记录</button>
                   </div>
                 ` : ''}
+                ${recordsError ? `<div class="error" role="alert">${esc(recordsError)}</div>` : ''}
                 ${recordsLoading ? '<div class="loading">正在读取记录</div>' : ''}
                 ${!visibleRecords.length && !recordsLoading ? '<div class="hint">暂无打卡记录</div>' : ''}
                 ${visibleRecords.map(item => `
@@ -1578,6 +1667,7 @@
         btn.onclick = async () => {
           recordScope = btn.dataset.rscope
           const request = ++recordsRequestId
+          recordsError = ''
           recordsLoading = true; draw()
           try {
             const r = await apiRequest(`/tasks/${task.id}/records?scope=${recordScope}`, { auth: 'required' })
@@ -1585,7 +1675,7 @@
             visibleRecords = (r.records || []).map(recordView)
             recordsCursor = r.next_cursor || null
             recordCount = r.visible_record_count ?? visibleRecords.length
-          } catch (err) { if (stage.isConnected && request === recordsRequestId) showToast(err.message) }
+          } catch (err) { if (stage.isConnected && request === recordsRequestId) recordsError = err.message }
           if (stage.isConnected && request === recordsRequestId) { recordsLoading = false; draw() }
         }
       })
@@ -1594,6 +1684,7 @@
       if (moreRec) {
         moreRec.onclick = async () => {
           const request = ++recordsRequestId
+          recordsError = ''
           recordsLoading = true; draw()
           try {
             const r = await apiRequest(`/tasks/${task.id}/records?scope=${recordScope}&before=${recordsCursor}`, { auth: 'required' })
@@ -1601,7 +1692,7 @@
             visibleRecords = visibleRecords.concat((r.records || []).map(recordView))
             recordsCursor = r.next_cursor || null
             recordCount = r.visible_record_count ?? recordCount
-          } catch (err) { if (stage.isConnected && request === recordsRequestId) showToast(err.message) }
+          } catch (err) { if (stage.isConnected && request === recordsRequestId) recordsError = err.message }
           if (stage.isConnected && request === recordsRequestId) { recordsLoading = false; draw() }
         }
       }
@@ -1771,6 +1862,7 @@
       if (!stage.isConnected) return
       const request = ++detailRequestId
       recordsRequestId += 1
+      recordsError = ''
       recordsLoading = false
       loading = true
       managing = false
@@ -1812,6 +1904,7 @@
       let pMap = null
       let pMarker = null
       let closed = false
+      let searchRequestId = 0
 
       backdrop.innerHTML = `
         <div class="modal-dialog modal-dialog-wide page" style="min-height:0;margin:0">
@@ -1828,6 +1921,7 @@
           <div id="pm-results" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"></div>
           <div id="pm-map" class="picker-modal-map"></div>
           <div class="meta" id="pm-coords" style="margin-bottom:10px">点击地图或拖动图钉选点：${lat.toFixed(6)}, ${lon.toFixed(6)}</div>
+          <div class="field-error" role="alert" id="pm-error" hidden></div>
           <div class="field" style="margin:8px 0">
             <input id="pm-name" class="input" maxlength="100" placeholder="地点名称（选填，留空使用最近的地点名称）" value="${esc(initialPlace ? initialPlace.name : '')}">
           </div>
@@ -1850,6 +1944,7 @@
       }
 
       const updatePin = (newLat, newLon, pan = false) => {
+        setInlineError(backdrop, '#pm-error', '')
         lat = newLat
         lon = newLon
         backdrop.querySelector('#pm-name').value = ''
@@ -1873,10 +1968,11 @@
         try {
           const pos = await locateDevice()
           updatePin(pos.latitude, pos.longitude, true)
-        } catch (err) { showToast(err.message) }
+        } catch (err) { if (!closed) setInlineError(backdrop, '#pm-error', err.message) }
       }
 
       const runSearch = async () => {
+        const request = ++searchRequestId
         const q = backdrop.querySelector('#pm-q').value.trim()
         const box = backdrop.querySelector('#pm-results')
         if (!q) return
@@ -1896,6 +1992,7 @@
               })
             })
           })
+          if (closed || request !== searchRequestId || backdrop.querySelector('#pm-q').value.trim() !== q) return
           if (!Array.isArray(arr) || !arr.length) {
             box.innerHTML = '<span class="meta">未搜到结果，请直接点击地图选点</span>'
             return
@@ -1913,14 +2010,17 @@
             }
           })
         } catch (_) {
+          if (closed || request !== searchRequestId || backdrop.querySelector('#pm-q').value.trim() !== q) return
           box.innerHTML = '<span class="meta">搜索暂不可用，可直接点击地图选点</span>'
         }
       }
+      bindSearchClear(backdrop, '#pm-q', () => { searchRequestId += 1; backdrop.querySelector('#pm-results').innerHTML = '' })
       backdrop.querySelector('#pm-search').onclick = runSearch
       backdrop.querySelector('#pm-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); runSearch() } }
 
       backdrop.querySelector('#pm-cancel').onclick = () => finish(null)
       backdrop.querySelector('#pm-ok').onclick = async () => {
+        setInlineError(backdrop, '#pm-error', '')
         const button = backdrop.querySelector('#pm-ok')
         if (button.disabled) return
         const selectedLat = lat
@@ -1942,20 +2042,21 @@
             })
             if (closed) return
             if (lat !== selectedLat || lon !== selectedLon) {
-              showToast('选点已改变，请重新确认')
+              setInlineError(backdrop, '#pm-error', '选点已改变，请重新确认')
               return
             }
             const nearest = (regeocode.pois || [])
               .filter(poi => poi.name && poi.name.trim())
               .sort((a, b) => Number(a.distance) - Number(b.distance))[0]
             if (!nearest) {
-              showToast('附近未找到有名称的地点，请移动选点或填写名称')
+              setInlineError(backdrop, '#pm-error', '附近未找到有名称的地点，请移动选点或填写名称')
+              focusFormError(backdrop, '#pm-name')
               return
             }
             name = backdrop.querySelector('#pm-name').value.trim() || nearest.name.trim().slice(0, 100)
             address = backdrop.querySelector('#pm-addr').value.trim() || (typeof nearest.address === 'string' ? nearest.address : '').slice(0, 300)
           } catch (err) {
-            if (!closed) showToast(err.message)
+            if (!closed) setInlineError(backdrop, '#pm-error', err.message)
             return
           } finally {
             if (!closed) {
@@ -2031,6 +2132,7 @@
             searchFriends()
           }
         }
+        bindSearchClear(backdrop, '#rc-search', () => { kw = ''; render() })
         const allBtn = backdrop.querySelector('#rc-all')
         const updateSelection = () => {
           backdrop.querySelector('#rc-selected-count').textContent = `已选 ${selectedIds.size} 人`
@@ -2285,7 +2387,7 @@
           </div>
 
           ${data.error ? `
-            <div class="error" role="alert">
+            <div class="error" id="c-error" role="alert">
               <div class="error-title">${data.editing ? '未能完成任务编辑' : '未能完成任务发布'}</div>
               <div class="error-detail">${esc(data.error)}</div>
             </div>
@@ -2371,25 +2473,30 @@
       stage.querySelector('#c-submit').onclick = async () => {
         if (data.publishing) return
         const hint = getSubmitHint()
-        if (hint) { showToast(hint); return }
-        if (Array.from(data.title.trim()).length > 20) { showToast('任务标题最多20个字符'); return }
+        if (hint) {
+          showToast(hint)
+          const target = !data.place ? '#c-choose-place' : !data.spell.trim() ? '#c-spell' : data.visibility === 'directed' && !data.recipients.length ? '#c-choose-friends' : !data.radius.trim() ? '#c-radius' : data.visibility === 'public' && !data.maxSuccessCount.trim() ? '#c-limit' : '#c-dl-toggle'
+          focusFormError(stage, target)
+          return
+        }
+        if (Array.from(data.title.trim()).length > 20) { data.error = '任务标题最多20个字符'; draw(); focusFormError(stage, '#c-title'); return }
         data.error = ''
         data.fieldErrors = {}
         const spell = data.spell.trim()
-        if (!data.place) { data.fieldErrors.place = '请选择任务地点'; draw(); return }
-        if (!spell || !/[A-Za-z0-9\u4e00-\u9fff]/.test(spell)) { data.fieldErrors.spell = '咒语需要包含可朗读的文字'; draw(); return }
+        if (!data.place) { data.fieldErrors.place = '请选择任务地点'; draw(); focusFormError(stage, '#c-choose-place'); return }
+        if (!spell || !/[A-Za-z0-9\u4e00-\u9fff]/.test(spell)) { data.fieldErrors.spell = '咒语需要包含可朗读的文字'; draw(); focusFormError(stage, '#c-spell'); return }
         const radiusNum = Number.parseInt(data.radius, 10)
-        if (!Number.isSafeInteger(radiusNum) || radiusNum < 1) { data.error = '打卡半径须为正整数'; draw(); return }
+        if (!Number.isSafeInteger(radiusNum) || radiusNum < 1) { data.error = '打卡半径须为正整数'; draw(); focusFormError(stage, '#c-radius'); return }
 
         let limitNum = 1
         let recipientIds = []
         if (data.visibility === 'directed') {
           recipientIds = data.recipients.map(r => r.id)
-          if (!recipientIds.length) { data.fieldErrors.recipients = '请至少选择一位接收好友'; draw(); return }
+          if (!recipientIds.length) { data.fieldErrors.recipients = '请至少选择一位接收好友'; draw(); focusFormError(stage, '#c-choose-friends'); return }
           limitNum = recipientIds.length
         } else {
           limitNum = Number.parseInt(data.maxSuccessCount, 10)
-          if (!Number.isSafeInteger(limitNum) || limitNum < 1) { data.fieldErrors.maxSuccessCount = '首次打卡人数上限须为正整数'; draw(); return }
+          if (!Number.isSafeInteger(limitNum) || limitNum < 1) { data.fieldErrors.maxSuccessCount = '首次打卡人数上限须为正整数'; draw(); focusFormError(stage, '#c-limit'); return }
         }
 
         let deadline = null
@@ -2399,6 +2506,7 @@
             data.fieldErrors.deadline = '请选择未来的截止时间'
             data.showDeadline = true
             draw()
+            focusFormError(stage, '#c-dl-date')
             return
           }
           deadline = dt.toISOString()
@@ -2436,6 +2544,7 @@
           data.error = err.message
           data.publishing = false
           draw()
+          focusFormError(stage, '#c-error')
         }
       }
     }
@@ -2618,9 +2727,10 @@
           <button type="button" class="button-primary save-profile" id="pe-save">保存资料</button>
         </div>
       `
-      const showErr = msg => {
+      const showErr = (msg, target = '#pe-err') => {
         stage.querySelector('#pe-err-msg').textContent = msg
         stage.querySelector('#pe-err').hidden = false
+        focusFormError(stage, target)
       }
       stage.querySelector('#pe-file').onchange = async e => {
         const f = e.target.files && e.target.files[0]
@@ -2727,9 +2837,9 @@
       stage.querySelector('#pe-save').onclick = async () => {
         const nickname = stage.querySelector('#pe-nick').value.trim()
         const signature = stage.querySelector('#pe-signature').value.trim()
-        if (Array.from(signature).length > 50) { showErr('个性签名最多50个字符'); return }
-        if (!nickname) { showErr(player.username ? '用户名不能为空' : '昵称不能为空'); return }
-        if (player.username && (nickname.length < 2 || nickname.length > 20)) { showErr('用户名需为 2 至 20 个字符'); return }
+        if (Array.from(signature).length > 50) { showErr('个性签名最多50个字符', '#pe-signature'); return }
+        if (!nickname) { showErr(player.username ? '用户名不能为空' : '昵称不能为空', '#pe-nick'); return }
+        if (player.username && (nickname.length < 2 || nickname.length > 20)) { showErr('用户名需为 2 至 20 个字符', '#pe-nick'); return }
         stage.querySelector('#pe-err').hidden = true
         try {
           const res = await apiRequest(player.username ? '/web/profile' : '/me', { method: 'PATCH', data: { ...(player.username ? { username: nickname } : { nickname }), signature, ...(colorInput ? { name_color: nameColor } : {}) } })
@@ -2796,14 +2906,15 @@
     stage.innerHTML = `
       <div class="page settings-page">
         <form id="password-form" class="section">
-          <div class="field"><label for="password-old" class="field-label">原密码</label><input id="password-old" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" required></div>
-          <div class="field"><label for="password-new" class="field-label">新密码</label><input id="password-new" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="4-64 位密码" required></div>
-          <div class="field"><label for="password-confirm" class="field-label">确认新密码</label><input id="password-confirm" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" required></div>
+          <div class="field"><label for="password-old" class="field-label">原密码</label><div class="password-field"><input id="password-old" class="input" type="password" minlength="4" maxlength="64" autocomplete="current-password" required><button type="button" class="password-toggle" data-password-toggle="password-old" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div></div>
+          <div class="field"><label for="password-new" class="field-label">新密码</label><div class="password-field"><input id="password-new" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="4-64 位密码" required><button type="button" class="password-toggle" data-password-toggle="password-new" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div></div>
+          <div class="field"><label for="password-confirm" class="field-label">确认新密码</label><div class="password-field"><input id="password-confirm" class="input" type="password" minlength="4" maxlength="64" autocomplete="new-password" required><button type="button" class="password-toggle" data-password-toggle="password-confirm" aria-label="显示密码" aria-pressed="false">${passwordVisibilityIcon()}</button></div></div>
           <div class="meta">修改后，其他设备需使用新密码重新登录。</div>
           <div class="field-error" id="password-error" role="alert" hidden></div>
           <button type="submit" class="button-primary settings-submit" id="password-save">保存新密码</button>
         </form>
       </div>`
+    bindPasswordToggles(stage)
     stage.querySelector('#password-form').onsubmit = async event => {
       event.preventDefault()
       const error = stage.querySelector('#password-error')
@@ -2813,9 +2924,10 @@
       const newPassword = stage.querySelector('#password-new').value.trim()
       const confirm = stage.querySelector('#password-confirm').value.trim()
       error.hidden = true
-      if (newPassword.length < 4 || newPassword.length > 64) { error.textContent = '新密码须为4-64位'; error.hidden = false; return }
-      if (newPassword !== confirm) { error.textContent = '两次输入的新密码不一致'; error.hidden = false; return }
-      if (oldPassword === newPassword) { error.textContent = '新密码不能与原密码相同'; error.hidden = false; return }
+      const fail = (message, target) => { error.textContent = message; error.hidden = false; focusFormError(stage, target) }
+      if (newPassword.length < 4 || newPassword.length > 64) { fail('新密码须为4-64位', '#password-new'); return }
+      if (newPassword !== confirm) { fail('两次输入的新密码不一致', '#password-confirm'); return }
+      if (oldPassword === newPassword) { fail('新密码不能与原密码相同', '#password-new'); return }
       button.disabled = true
       const account = state.player
       try {
@@ -2824,7 +2936,7 @@
         if (!stage.isConnected) return
         showToast('密码已修改')
         navigate('#/settings')
-      } catch (err) { error.textContent = err.message; error.hidden = false; button.disabled = false }
+      } catch (err) { if (!stage.isConnected) return; fail(err.message, '#password-error'); button.disabled = false }
     }
   }
 
@@ -2834,11 +2946,13 @@
         <div class="section">
           <div class="section-heading"><div class="title">位置信息</div><span class="badge pending" id="permission-geolocation">正在检查</span></div>
           <div class="meta">用于显示当前位置和校验打卡范围。</div>
+          <div class="field-error" role="alert" id="permission-location-error" hidden></div>
           <button type="button" class="button-soft settings-submit" id="permission-locate">检测定位</button>
         </div>
         <div class="section">
           <div class="section-heading"><div class="title">麦克风</div><span class="badge pending" id="permission-microphone">正在检查</span></div>
           <div class="meta">用于语音打卡。此处检测授权后会立即释放麦克风。</div>
+          <div class="field-error" role="alert" id="permission-mic-error" hidden></div>
           <button type="button" class="button-soft settings-submit" id="permission-mic">检测麦克风</button>
         </div>
         <div class="section settings-copy"><div class="title">如何开启权限</div><p>在浏览器地址栏的站点信息或网站设置中，允许使用位置和麦克风。如果仍无法使用，请检查手机或电脑系统中的定位服务及浏览器权限，再刷新网页。</p><p>部分浏览器无法直接显示权限状态，可以点击检测按钮确认是否可用。</p></div>
@@ -2857,18 +2971,20 @@
     const locateButton = stage.querySelector('#permission-locate')
     locateButton.onclick = async () => {
       locateButton.disabled = true
+      setInlineError(stage, '#permission-location-error', '')
       try {
         const position = await locateDevice()
         if (!stage.isConnected) return
         updateStatus('geolocation', '定位正常', true)
         showToast(`定位检测成功\n定位精度：±${Math.round(position.accuracy)} 米`)
       }
-      catch (err) { updateStatus('geolocation', '定位未成功'); showToast(err.message) }
+      catch (err) { updateStatus('geolocation', '定位未成功'); setInlineError(stage, '#permission-location-error', err.message) }
       finally { locateButton.disabled = false }
     }
     const micButton = stage.querySelector('#permission-mic')
     micButton.onclick = async () => {
       micButton.disabled = true
+      setInlineError(stage, '#permission-mic-error', '')
       try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('当前浏览器不支持麦克风访问，请使用 HTTPS 地址打开')
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -2876,7 +2992,7 @@
         if (!stage.isConnected) return
         updateStatus('microphone', '麦克风正常', true)
         showToast('麦克风检测成功')
-      } catch (_) { updateStatus('microphone', '麦克风未可用'); showToast('无法使用麦克风，请检查浏览器和系统权限') }
+      } catch (_) { updateStatus('microphone', '麦克风未可用'); setInlineError(stage, '#permission-mic-error', '无法使用麦克风，请检查浏览器和系统权限') }
       finally { micButton.disabled = false }
     }
   }
@@ -2994,7 +3110,7 @@
       const button = stage.querySelector('#feedback-submit')
       if (button.disabled) return
       error.hidden = true
-      if (!content) { error.textContent = '请填写问题描述'; error.hidden = false; return }
+      if (!content) { error.textContent = '请填写问题描述'; error.hidden = false; focusFormError(stage, '#feedback-content'); return }
       button.disabled = true
       try {
         await apiRequest('/feedback', { method: 'POST', data: { content }, auth: 'required' })
@@ -3002,7 +3118,7 @@
         stage.querySelector('#feedback-content').value = ''
         stage.querySelector('#feedback-count').textContent = '0 / 1000'
         showToast('反馈成功')
-      } catch (err) { error.textContent = err.message; error.hidden = false }
+      } catch (err) { if (!stage.isConnected) return; error.textContent = err.message; error.hidden = false; focusFormError(stage, '#feedback-error') }
       finally { button.disabled = false }
     }
   }
@@ -3061,6 +3177,7 @@
 
           stage.innerHTML = `
             <div class="page friends-page">
+              <div class="error" role="alert" id="f-error" hidden></div>
               ${subview === 'friends' ? `
                 <div class="friends-toolbar">
                   <button type="button" class="button-outline friends-request-button" data-size="mini" id="f-open-req">
@@ -3187,6 +3304,7 @@
               }
             }
           }
+          bindSearchClear(stage, '#f-filter', () => { friendKeyword = ''; draw() })
           stage.querySelectorAll('[data-fid]').forEach(row => {
             row.onclick = () => navigate('#/friend/' + row.dataset.fid)
           })
@@ -3194,6 +3312,7 @@
           const runPlayerSearch = async () => {
             const input = stage.querySelector('#f-q')
             if (!input || playerSearchComposing) return
+            setInlineError(stage, '#f-error', '')
             const keyword = input.value.trim()
             searchKeyword = input.value
             const request = ++playerSearchRequest
@@ -3223,7 +3342,7 @@
                 next.setSelectionRange(start, end)
               }
             } catch (err) {
-              if (request === playerSearchRequest && stage.querySelector('#f-q') === input && !playerSearchComposing && input.value.trim() === keyword) showToast(err.message)
+              if (request === playerSearchRequest && stage.querySelector('#f-q') === input && !playerSearchComposing && input.value.trim() === keyword) setInlineError(stage, '#f-error', err.message)
             }
           }
           const searchBtn = stage.querySelector('#f-do-search')
@@ -3232,6 +3351,7 @@
             const scheduleSearch = () => setTimeout(() => {
               if (!playerSearchComposing && stage.querySelector('#f-q') === input) runPlayerSearch()
             }, 0)
+            bindSearchClear(stage, '#f-q', () => { playerSearchComposing = false; runPlayerSearch() })
             searchBtn.onclick = scheduleSearch
             input.oncompositionstart = () => { playerSearchComposing = true }
             input.oncompositionend = () => { playerSearchComposing = false; searchKeyword = input.value }
@@ -3245,12 +3365,13 @@
           }
           stage.querySelectorAll('[data-add-id]').forEach(btn => {
             btn.onclick = async () => {
+              setInlineError(stage, '#f-error', '')
               try {
                 await apiRequest('/friends', { method: 'POST', data: { player_id: Number(btn.dataset.addId) }, auth: 'required' })
                 if (!stage.isConnected) return
                 showToast('已发送申请')
                 await runPlayerSearch()
-              } catch (err) { showToast(err.message) }
+              } catch (err) { setInlineError(stage, '#f-error', err.message) }
             }
           })
           const gotoIn = stage.querySelector('#f-goto-in')
@@ -3261,24 +3382,26 @@
           })
           stage.querySelectorAll('[data-dec-id]').forEach(btn => {
             btn.onclick = async () => {
+              setInlineError(stage, '#f-error', '')
               try {
                 await apiRequest(`/friends/${btn.dataset.decId}`, { method: 'PATCH', data: { accept: btn.dataset.ok === 'yes' }, auth: 'required' })
                 if (!stage.isConnected) return
                 showToast('操作成功')
                 await load()
-              } catch (err) { showToast(err.message) }
+              } catch (err) { setInlineError(stage, '#f-error', err.message) }
             }
           })
           stage.querySelectorAll('[data-cancel-id]').forEach(btn => {
             btn.onclick = async () => {
               if (!await showModalDialog({ title: '撤回申请', content: '确认撤回这条好友申请？' })) return
               if (!stage.isConnected) return
+              setInlineError(stage, '#f-error', '')
               try {
                 await apiRequest(`/friends/${btn.dataset.cancelId}`, { method: 'DELETE', auth: 'required' })
                 if (!stage.isConnected) return
                 showToast('已撤回')
                 await load()
-              } catch (err) { showToast(err.message) }
+              } catch (err) { setInlineError(stage, '#f-error', err.message) }
             }
           })
         }
@@ -3334,6 +3457,7 @@
       const shownRecords = view === 'profile' ? records.slice(0, 2) : records
       stage.innerHTML = `
         <div class="page friend-profile-page">
+          <div class="error" role="alert" id="person-error" hidden></div>
           ${view === 'profile' ? `
             <div class="section">
               <div class="profile-heading">
@@ -3408,9 +3532,15 @@
       const allBtn = stage.querySelector('#fp-all')
       if (allBtn) allBtn.onclick = () => navigate(`#/friend/${friendId}/records`)
       const moreBtn = stage.querySelector('#fp-more')
-      if (moreBtn) moreBtn.onclick = async () => { await fetchPage(true); draw() }
+      if (moreBtn) moreBtn.onclick = async () => {
+        moreBtn.disabled = true
+        setInlineError(stage, '#person-error', '')
+        try { await fetchPage(true); draw() }
+        catch (err) { if (stage.isConnected) { setInlineError(stage, '#person-error', err.message); moreBtn.disabled = false } }
+      }
       const addBtn = stage.querySelector('#fp-add')
       if (addBtn) addBtn.onclick = async () => {
+        setInlineError(stage, '#person-error', '')
         addBtn.disabled = true
         try {
           await apiRequest('/friends', { method: 'POST', data: { player_id: friendId }, auth: 'required' })
@@ -3418,10 +3548,11 @@
           showToast('好友申请已发送')
           await fetchPage(false)
           draw()
-        } catch (err) { addBtn.disabled = false; showToast(err.message) }
+        } catch (err) { addBtn.disabled = false; setInlineError(stage, '#person-error', err.message) }
       }
       const acceptBtn = stage.querySelector('#fp-accept')
       if (acceptBtn) acceptBtn.onclick = async () => {
+        setInlineError(stage, '#person-error', '')
         acceptBtn.disabled = true
         try {
           await apiRequest(`/friends/${friendId}`, { method: 'PATCH', data: { accept: true }, auth: 'required' })
@@ -3430,7 +3561,7 @@
           refreshCounts()
           await fetchPage(false)
           draw()
-        } catch (err) { acceptBtn.disabled = false; showToast(err.message) }
+        } catch (err) { acceptBtn.disabled = false; setInlineError(stage, '#person-error', err.message) }
       }
       const rmBtn = stage.querySelector('#fp-remove')
       if (rmBtn) {
@@ -3442,7 +3573,7 @@
             if (!stage.isConnected) return
             showToast('已解除好友')
             navigate('#/friends')
-          } catch (err) { showToast(err.message) }
+          } catch (err) { setInlineError(stage, '#person-error', err.message) }
         }
       }
     }
