@@ -1,8 +1,9 @@
 # AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
 """声控打卡游戏 API。
 
-身份由微信 code2Session 的 OpenID 确定，玩家会话用于后续请求。
-发布阶段检查咒语内容安全；打卡阶段依次验证版本、位置、录音和咒语。
+基础登录入口由微信 code2Session 的 OpenID 确定身份；网页账号与设备登录由 web_runtime 适配。
+玩家会话用于后续请求。
+发布流程负责咒语内容检查；打卡阶段依次验证版本、位置、录音和咒语。
 SQLite 事务控制成功名额和个人重复打卡，头像与业务记录共用现有数据库。
 微信凭证从服务器环境加载，接口响应与日志不得暴露这些凭证。
 """
@@ -150,7 +151,7 @@ def now():
 def current_player(authorization: str | None = Header(default=None)):
     """FastAPI 身份依赖：用游戏会话查询玩家，不接受客户端指定玩家 ID。
 
-    返回业务所需的编号和昵称，OpenID 与 token 不混入公开任务资料。
+    返回业务所需的编号、昵称和个性签名，OpenID 与 token 不混入公开任务资料。
     """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "请先通过微信登录")
@@ -384,7 +385,7 @@ class TaskInput(BaseModel):
     @field_validator("spell")
     @classmethod
     def spoken_text(cls, value):
-        """排除纯空白和纯标点咒语，内容合规性另交微信官方接口检测。"""
+        """排除纯空白和纯标点咒语；发布流程中的内容检查由具体服务入口配置。"""
         if not any(character.isalnum() for character in value):
             raise ValueError("咒语需要包含可朗读的文字")
         return value
@@ -521,7 +522,7 @@ def wechat_access_token(client):
 
 
 def check_spell(spell, player_id):
-    """在任务写入前调用 msgSecCheck 2.0，论坛发布场景为 scene=3。
+    """在微信发布流程写入任务前调用 msgSecCheck 2.0，论坛发布场景为 scene=3。
 
     OpenID 从已登录玩家的数据库记录读取。pass 允许保存，risky / review 提示修改，
     检测失败也不写入任务。打卡链路不重复进行该检测。
@@ -598,7 +599,7 @@ def avatar_image(raw):
     """解码真实图片、校正 EXIF 方向，再转为不携带原照片元信息的 JPEG。
 
     接受 JPEG / PNG / WebP，拒绝无法解码内容和异常大像素图片。
-    微信原生选择器负责组件内置内容安全检测，此处负责服务端图片格式处理。
+    本函数统一处理网页与小程序上传的图片格式；微信选择器自身的检测由组件负责。
     """
     try:
         with warnings.catch_warnings():
@@ -645,7 +646,7 @@ def player_avatar(player_id: ResourceId, version: int | None = Query(default=Non
 
 @app.patch("/api/me")
 def rename(body: Nickname, player=Depends(current_player)):
-    """保存本人昵称，头像和会话保持不变；原生昵称填写组件在前端提供便捷输入。"""
+    """保存本人昵称及可选个性签名，保留头像与会话；网页登录名由网页资料接口更新。"""
     if not body.nickname:
         raise HTTPException(422, "昵称不能为空")
     with database() as db:

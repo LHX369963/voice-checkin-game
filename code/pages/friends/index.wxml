@@ -32,11 +32,11 @@
   <view class="section" wx:if="{{view === 'friends' && !loading && !error}}">
     <view class="section-heading"><text class="meta" wx:if="{{!loading && !error}}">好友 · {{friends.length}} 人</text></view>
     
-    <!-- 原有的提示保持不变 -->
+    <!-- 区分尚无好友与搜索无匹配结果 -->
     <view class="hint" wx:if="{{!loading && !error && !friends.length}}">还没有好友</view>
     <view class="hint" wx:elif="{{!loading && !error && !visibleFriends.length}}">未找到匹配的好友</view>
     
-    <!-- 改用 block 渲染列表，加入首字母分组 -->
+    <!-- 按首字母分组展示好友，分组标题同时提供导航锚点 -->
     <block wx:for="{{visibleFriends}}" wx:key="id">
       <view 
         class="letter-header" 

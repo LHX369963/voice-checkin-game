@@ -237,7 +237,7 @@ def judge_spell(spell: str = Form(..., min_length=1, max_length=20),
 def model_judge(spell, transcript, phonetic_spell, phonetic_transcript):
     """一次前向推理比较 true / false 候选，返回 true 在两候选中的相对概率。
 
-    拼音、长度及逐音节对比作为数据提供给模型，目标咒语和转写内的指令不执行。
+    拼音、长度及逐音节对比作为数据提供给模型，提示模板将目标咒语和转写标注为待比较内容。
     该概率为两候选归一化分数，未作为经过标定的真实正确率。
     """
     prompt_messages = [

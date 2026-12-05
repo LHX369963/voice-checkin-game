@@ -28,7 +28,7 @@
   padding: 6px 15px; 
   font-size: 13px;
   color: #666;
-  background: var(--bg-color); /* 最好替换为你的背景主题色，比如 var(--bg-color) */
+  background: var(--bg-color); /* 分组标题背景由页面主题变量提供 */
   font-weight: bold;
   position: sticky; /* 实现吸顶效果 */
   top: 0;

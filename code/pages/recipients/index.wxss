@@ -93,7 +93,7 @@
   --letter-bar-bottom: calc(12px + 81px + env(safe-area-inset-bottom, 0px));
 }
 
-/* ==================== 新增：全选栏样式 ==================== */
+/* 全选栏：选择操作与已选人数 */
 .select-all-bar {
   display: flex;
   justify-content: space-between;
@@ -113,7 +113,7 @@
   transform: scale(0.8); 
 }
 
-/* 原有的 selected-count 样式如果之前没定义，加上这个 */
+/* 已选择人数提示 */
 .selected-count {
   font-size: 14px;
 }

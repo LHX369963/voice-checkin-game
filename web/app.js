@@ -2,6 +2,7 @@
 (() => {
   'use strict'
 
+  // 基础配置：缓存键、地图默认中心、列表批次与录音动画。
   const STORAGE_PLAYER = 'voice_checkin_web_player_v2'
   const STORAGE_DEVICE_CODE = 'voice_checkin_web_device_code_v1'
   const STORAGE_MANUAL_LOGOUT = 'voice_checkin_web_manual_logout_v1'
@@ -10,6 +11,7 @@
   const PAGE_SIZE = 20
   const WAVE_BARS = [4, 8, 13, 9, 20, 33, 17, 10, 6, 11, 16, 14, 7, 12, 23, 34, 19, 15, 3, 5]
 
+  // 排序菜单的文案、字段与升降序方向。
   const TASK_SORTS = [
     { value: 'default', label: '默认排序', shortLabel: '默认排序' },
     { value: 'distance_asc', label: '距离 近→远', shortLabel: '由近到远', field: 'distance', direction: 1 },
@@ -26,6 +28,7 @@
     { value: 'checkins_desc', label: '本人成功次数 多→少', shortLabel: '次数最多', field: 'my_checkin_count', direction: -1 }
   ]
 
+  // 生成地图与任务列表各自使用的参与状态、完成情况筛选项。
   function createTaskFilters() {
     return [
       {
@@ -47,6 +50,7 @@
     ]
   }
 
+  // 共享状态：账号、位置、筛选、角标，以及当前页离开与清理回调。
   const state = {
     player: loadStoredPlayer(),
     position: null,
@@ -78,6 +82,7 @@
     beforeLeave: null
   }
 
+  // 持久地图对象、请求代次、短提示计时器与当前路由。
   let homeMap = null
   let homeMarkers = null
   let homeUserDot = null
@@ -85,6 +90,7 @@
   let toastTimer = null
   let currentRouteHash = window.location.hash || '#/map'
 
+  // 转义动态文本，防止插入页面的用户名和任务内容被解释为标签。
   function esc(value) {
     return String(value ?? '')
       .replace(/&/g, '&amp;')
@@ -94,6 +100,7 @@
       .replace(/'/g, '&#39;')
   }
 
+  // 显示短提示并管理自动关闭计时器。
   function showToast(text, ms = 2000) {
     const el = document.getElementById('toast-box')
     el.textContent = text
@@ -102,6 +109,7 @@
     toastTimer = setTimeout(() => { el.hidden = true }, ms)
   }
 
+  // 滚动并聚焦错误字段，输入后清除高亮。
   function focusFormError(root, target) {
     const field = typeof target === 'string' ? root.querySelector(target) : target
     if (!field || !field.isConnected) return
@@ -117,6 +125,7 @@
     field.focus({ preventScroll: true })
   }
 
+  // 在当前操作区域保留或清除错误信息。
   function setInlineError(root, selector, message) {
     const box = root.querySelector(selector)
     if (!root.isConnected || !box) return
@@ -124,10 +133,12 @@
     box.hidden = !message
   }
 
+  // 生成密码显隐的眼睛图标。
   function passwordVisibilityIcon() {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m3 3 18 18"/></svg>'
   }
 
+  // 绑定密码显隐按钮和原生校验焦点，切换模式时恢复隐藏状态。
   function bindPasswordToggles(root) {
     root.querySelectorAll('[data-password-toggle]').forEach(button => {
       const input = root.querySelector('#' + button.dataset.passwordToggle)
@@ -151,6 +162,7 @@
     })
   }
 
+  // 添加搜索清空按钮，复用输入监听或调用指定回调。
   function bindSearchClear(root, selector, onClear) {
     const input = root.querySelector(selector)
     if (!input) return
@@ -174,6 +186,7 @@
     update()
   }
 
+  // 读取并检查本机玩家会话缓存。
   function loadStoredPlayer() {
     try {
       const raw = localStorage.getItem(STORAGE_PLAYER)
@@ -184,6 +197,7 @@
     return null
   }
 
+  // 读取或生成浏览器设备标识，供设备登录接口查找关联账号。
   function getBrowserDeviceCode() {
     try {
       const saved = localStorage.getItem(STORAGE_DEVICE_CODE)
@@ -213,6 +227,7 @@
   }
 
   let deviceLoginPromise = null
+  // 合并设备登录请求，已有会话或主动退出时保持当前选择。
   async function ensureDeviceLogin() {
     if (state.player) return state.player
     try {
@@ -236,6 +251,7 @@
     return deviceLoginPromise
   }
 
+  // 同步会话、浏览器缓存与顶部入口，身份变化时清理消息角标。
   function saveStoredPlayer(player) {
     if (state.player?.token !== player?.token) state.unreadNotifications = 0
     state.player = player
@@ -248,15 +264,18 @@
     renderTopAccountSlot()
   }
 
+  // 生成头像或缺省头像片段，支持调用方指定尺寸样式。
   function avatarHtml(url, cls = 'publisher-avatar') {
     if (url) return `<img class="${cls}" src="${esc(url)}" alt="头像" loading="lazy">`
     return `<span class="${cls} publisher-placeholder">BIT</span>`
   }
 
-  // WGS-84 转换 GCJ-02，与高德瓦片及小程序坐标保持一致
+  // 坐标与定位：转换浏览器坐标并计算距离与打卡范围。
+  // 判断坐标是否位于本模块采用的中国区域边界之外。
   function outOfChina(lat, lon) {
     return lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271
   }
+  // 计算 GCJ-02 转换的纬度偏移分量。
   function transformLat(x, y) {
     let r = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x))
     r += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0
@@ -264,6 +283,7 @@
     r += (160.0 * Math.sin(y / 12.0 * Math.PI) + 320 * Math.sin(y * Math.PI / 30.0)) * 2.0 / 3.0
     return r
   }
+  // 计算 GCJ-02 转换的经度偏移分量。
   function transformLon(x, y) {
     let r = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x))
     r += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0
@@ -271,6 +291,7 @@
     r += (150.0 * Math.sin(x / 12.0 * Math.PI) + 300.0 * Math.sin(x / 30.0 * Math.PI)) * 2.0 / 3.0
     return r
   }
+  // 将浏览器 WGS-84 坐标转换为 GCJ-02，区域外保留原坐标。
   function wgs84ToGcj02(lat, lon) {
     if (outOfChina(lat, lon)) return { latitude: lat, longitude: lon }
     const a = 6378245.0
@@ -286,11 +307,13 @@
     return { latitude: lat + dLat, longitude: lon + dLon }
   }
 
+  // 检查经纬度是否为有效范围内的有限数值。
   function isCoordinate(p) {
     return !!p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)
       && Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180
   }
 
+  // 用 Haversine 公式计算两点球面距离，单位为米。
   function distanceMeters(from, to) {
     const rad = d => d * Math.PI / 180
     const dLat = rad(to.latitude - from.latitude)
@@ -299,11 +322,13 @@
     return 2 * EARTH_RADIUS * Math.asin(Math.sqrt(Math.min(1, Math.max(0, hav))))
   }
 
+  // 将距离格式化为米或千米。
   function formatDistance(m) {
     if (!Number.isFinite(m)) return ''
     return m < 1000 ? Math.round(m) + ' 米' : (m / 1000).toFixed(2) + ' 公里'
   }
 
+  // 根据距离、定位精度和任务半径生成范围判定结果。
   function assessLocation(position, target) {
     if (!isCoordinate(position)) return { status: 'unknown', withinRadius: false }
     const distance = distanceMeters(position, target)
@@ -320,6 +345,7 @@
     }
   }
 
+  // 请求设备位置并转换坐标，更新共享位置和定位状态。
   function locateDevice(timeout = 10000) {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
@@ -352,6 +378,7 @@
     })
   }
 
+  // 按设备时区展示服务端时间。
   function formatTime(value) {
     if (!value) return ''
     const date = new Date(value)
@@ -360,15 +387,18 @@
       + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
   }
 
+  // 依据咒语长度计算单次录音上限。
   function recordingLimitSeconds(spell) {
     const length = Array.from(String(spell || '').trim()).length
     return Math.min(20, Math.max(5, length))
   }
 
+  // 将录音秒数转换为分秒文字。
   function formatClock(seconds) {
     return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
   }
 
+  // 统一任务状态、距离、权限提示和标签等展示字段。
   function taskView(task) {
     let status = ({ active: 'open', closed: 'completed' })[task.status] || task.status
     if (status === 'open' && task.deadline && Date.parse(task.deadline) <= Date.now()) status = 'expired'
@@ -426,6 +456,7 @@
     }
   }
 
+  // 整理打卡记录的昵称、头像、时间和次数。
   function recordView(record) {
     const created = new Date(record.created_at)
     const fallbackTitle = record.place_name || ('打卡记录' + created.getFullYear())
@@ -438,6 +469,7 @@
     }
   }
 
+  // 补齐任务展示字段并按当前位置排序。
   function sortTasksByDistance(rawTasks) {
     const list = rawTasks.map(taskView)
     if (isCoordinate(state.position)) {
@@ -446,15 +478,18 @@
     return list
   }
 
+  // 判断任务是否同时满足参与状态和完成情况筛选。
   function matchesTaskFilters(task, filters) {
     const values = [task.participationStatus, task.myCompleted ? 'checked' : 'unchecked']
     return filters.every(group => group.options.some(opt => opt.checked && values.includes(opt.value)))
   }
 
+  // 判断状态筛选是否限制了结果范围。
   function hasTaskFilters(filters) {
     return filters.some(group => group.options.some(opt => !opt.checked))
   }
 
+  // 组合类型、关键字、状态筛选与用户选择的排序。
   function queryTasks(rawTasks, { mode = 'public', keyword = '', filters = createTaskFilters(), sort = 'default' } = {}) {
     const search = keyword.trim().toLowerCase()
     const playerId = state.player && state.player.id
@@ -486,6 +521,7 @@
     })
   }
 
+  // 统一 API 请求、协议头、会话和错误解析，并处理有效页面的重新登录。
   async function apiRequest(path, { method = 'GET', data, formData, auth = 'optional' } = {}) {
     const requestStage = document.getElementById('page-stage')
     if (auth === 'required' && !state.player) {
@@ -537,12 +573,14 @@
     return payload
   }
 
+  // 关闭并清空共用弹窗节点。
   function closeModal() {
     const backdrop = document.getElementById('modal-backdrop')
     backdrop.hidden = true
     backdrop.innerHTML = ''
   }
 
+  // 显示确认弹窗，以 Promise 返回确认或取消结果。
   function showModalDialog({ title, content, showCancel = true, confirmText = '确定', danger = false }) {
     return new Promise(resolve => {
       const backdrop = document.getElementById('modal-backdrop')
@@ -565,6 +603,7 @@
     })
   }
 
+  // 在支持的浏览器中将登录凭据交给密码管理器保存。
   function storeBrowserCredential(id, password, name) {
     try {
       if (!id || !password) return
@@ -575,6 +614,7 @@
     } catch (_) {}
   }
 
+  // 管理账号登录、ID 登录和注册表单，成功后更新会话及浏览器凭据。
   function openLoginModal(hint = '') {
     return new Promise(resolve => {
       const backdrop = document.getElementById('modal-backdrop')
@@ -737,11 +777,13 @@
     })
   }
 
+  // 生成用户名颜色和管理员标签的展示片段。
   function playerNameHtml(player, showAdmin = true) {
     const color = player.is_admin && /^#[0-9a-f]{6}$/i.test(player.name_color || '') ? player.name_color : ''
     return `<span${color ? ` style="color:${color}"` : ''}>${esc(player.nickname)}</span>${showAdmin && player.is_admin ? '<span class="badge admin-badge">管理员</span>' : ''}`
   }
 
+  // 绘制顶部登录或头像入口，以及电脑端资料与统计悬浮卡。
   function renderTopAccountSlot() {
     const slot = document.getElementById('nav-account-slot')
     if (!slot) return
@@ -778,6 +820,7 @@
     updateNotificationBadge()
   }
 
+  // 更新标题、返回按钮及主导航选中项。
   function updateHeaderAndTabs({ title = 'BIT 声控打卡', activeTab = '', showBack = false } = {}) {
     document.getElementById('nav-title').textContent = title
     const backBtn = document.getElementById('nav-back-btn')
@@ -794,6 +837,7 @@
     })
   }
 
+  // 同步任务邀请和好友申请角标。
   function updateTabBadges() {
     document.querySelectorAll('[data-badge="pending"]').forEach(el => {
       if (state.pendingCount > 0) {
@@ -809,6 +853,7 @@
     })
   }
 
+  // 同步顶部未读通知数量和无障碍提示。
   function updateNotificationBadge() {
     const button = document.getElementById('top-notifications')
     if (!button) return
@@ -818,6 +863,7 @@
     button.setAttribute('aria-label', state.unreadNotifications ? `消息通知，${state.unreadNotifications} 条未读` : '消息通知')
   }
 
+  // 读取未读数，忽略其他账号留下的旧响应。
   async function refreshNotificationCount() {
     const token = state.player?.token
     if (!token) return
@@ -829,6 +875,7 @@
     } catch (_) {}
   }
 
+  // 并行刷新任务、好友和资料统计，避免旧账号响应覆盖当前状态。
   async function refreshCounts() {
     refreshNotificationCount()
     if (!state.player) {
@@ -854,6 +901,7 @@
     } catch (_) {}
   }
 
+  // 按中心、缩放和交互参数创建高德地图。
   function createMap(host, latitude, longitude, zoom, interactive = true) {
     return new window.AMap.Map(host, {
       center: [longitude, latitude], zoom, zooms: [3, 20],
@@ -863,6 +911,7 @@
     })
   }
 
+  // 生成沿用 Logo 图形的任务标记，区分选中与结束状态。
   function mapPinContent(selected = false, ended = false) {
     const classes = ['wx-map-pin', selected ? 'selected' : '', ended ? 'ended' : ''].filter(Boolean).join(' ')
     return `<div class="${classes}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 36" aria-hidden="true" focusable="false">
@@ -871,6 +920,7 @@
       </svg></div>`
   }
 
+  // 创建高德标记并合并拖动等调用方配置。
   function addMapMarker(map, latitude, longitude, selected = true, options = {}) {
     const width = selected ? 32 : 26
     const height = selected ? 42 : 34
@@ -881,6 +931,7 @@
     })
   }
 
+  // 初始化或重建首页地图，清理旧标记并绑定当前实例操作。
   function ensureHomeMap(refresh = false) {
     if (refresh) {
       if (homeMap) homeMap.destroy()
@@ -905,6 +956,7 @@
     return homeMap
   }
 
+  // 将共享位置同步到首页地图的当前位置标记。
   function syncHomeUserDot() {
     if (!homeMap || !isCoordinate(state.position) || !window.AMap) return
     const position = [state.position.longitude, state.position.latitude]
@@ -918,7 +970,8 @@
     }
   }
 
-  // ==================== 1. 地图首页（1:1 复刻 pages/index） ====================
+  // ==================== 地图首页：标记、任务预览与附近任务 ====================
+  // 绘制任务标记、预览和附近列表，绑定筛选及进入任务操作。
   function renderMapPage() {
     const ms = state.map
     const allTasks = sortTasksByDistance(ms.rawTasks)
@@ -1069,6 +1122,7 @@
     }
   }
 
+  // 读取首页任务，以请求代次和可见性排除迟到结果。
   async function loadMapData() {
     const request = ++homeRequestId
     const current = () => request === homeRequestId && !document.getElementById('page-map').hidden
@@ -1090,6 +1144,7 @@
     }
   }
 
+  // 重新定位并居中，地图实例变化后忽略旧居中操作。
   async function triggerMapLocate() {
     const map = homeMap
     try {
@@ -1103,13 +1158,15 @@
     }
   }
 
-  // ==================== 2. 任务总览（1:1 复刻 pages/tasks） ====================
+  // ==================== 任务总览：搜索、筛选、排序与分批展示 ====================
+  // 展示任务分类、搜索、筛选和排序，处理分批展示及响应乱序。
   async function renderTasksPage(stage) {
     const ts = state.tasks
     let taskRequestId = 0
     let loading = false
     let error = ''
 
+    // 按当前条件重绘列表，并重新绑定本轮节点的操作。
     const draw = () => {
       if (!stage.isConnected) return
       const filtered = queryTasks(ts.rawTasks, {
@@ -1272,6 +1329,7 @@
       const searchEl = stage.querySelector('#t-search')
       let composing = false
       let searchUpdateTimer = null
+      // 中文组词完成后再更新搜索，重绘时恢复输入焦点和选区。
       const updateSearch = () => {
         if (ts.keyword === searchEl.value) return
         ts.keyword = searchEl.value
@@ -1368,6 +1426,7 @@
       })
     }
 
+    // 最新请求拥有数据和加载状态，避免旧分类覆盖新分类。
     const fetchTasks = async () => {
       if (!stage.isConnected) return
       const request = ++taskRequestId
@@ -1397,7 +1456,8 @@
     if (!state.position) locateDevice().then(() => draw()).catch(() => draw())
   }
 
-  // ==================== 3. 任务详情与声控打卡（1:1 复刻 pages/task） ====================
+  // ==================== 任务详情：定位、录音打卡、管理与记录 ====================
+  // 管理任务详情、定位折叠、录音核验、记录和任务管理操作。
   async function renderTaskDetailPage(stage, taskId) {
     let detailMap = null
     let mediaRecorder = null
@@ -1428,6 +1488,7 @@
     let elapsedText = ''
     let managing = false
 
+    // 离页时释放计时器、录音和地图，并丢弃未提交片段。
     const cleanup = () => {
       clearInterval(recordTimer)
       recordTimer = null
@@ -1446,6 +1507,7 @@
     }
     state.cleanup = cleanup
 
+    // 根据任务、位置和录音阶段重绘详情及当前可用操作。
     const draw = () => {
       if (!stage.isConnected) return
       if (detailMap) {
@@ -1473,6 +1535,7 @@
 
       const task = taskView(resultData.task)
       const maxSeconds = recordingLimitSeconds(task.spell)
+      // 前端身份用于展示管理入口，实际权限由服务端再次校验。
       const canManage = !!(state.player && state.player.id === task.creator_id)
       const canAdminDelete = !!(state.player && state.player.is_admin)
       const canEdit = typeof task.can_edit === 'boolean'
@@ -1788,6 +1851,7 @@
         }
       }
 
+      // 记录切换与追加通过请求代次隔离，防止不同范围的结果混入。
       stage.querySelectorAll('[data-rscope]').forEach(btn => {
         btn.onclick = async () => {
           recordScope = btn.dataset.rscope
@@ -1822,6 +1886,7 @@
         }
       }
 
+      // 刷新位置后携带录音版本和提交标识上传，失败保留片段供重传。
       const submitBlob = async sub => {
         phase = 'submitting'
         statusText = '正在核对位置与语音咒语'
@@ -1878,6 +1943,7 @@
         }
       }
 
+      // 录音按钮驱动准备、录制与提交，离页后返回的媒体流立即释放。
       const micBtn = stage.querySelector('#record-mic')
       if (micBtn) {
         micBtn.onclick = async () => {
@@ -1934,6 +2000,7 @@
 
           mediaRecorder = mime ? new window.MediaRecorder(mediaStream, { mimeType: mime }) : new window.MediaRecorder(mediaStream)
           mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data) }
+          // 停止后释放音轨，区分主动取消和可提交的录音。
           mediaRecorder.onstop = () => {
             if (!stage.isConnected) return
             clearInterval(recordTimer)
@@ -1983,6 +2050,7 @@
       }
     }
 
+    // 刷新详情、记录与发布者可见的接收名单，并废弃旧读取结果。
     const loadAll = async () => {
       if (!stage.isConnected) return
       const request = ++detailRequestId
@@ -2020,7 +2088,8 @@
     await loadAll()
   }
 
-  // ==================== 4. 发布与编辑任务（1:1 复刻 pages/create + 选点/选好友弹窗） ====================
+  // ==================== 发布与编辑任务：地点、好友与表单 ====================
+  // 提供地图选点、校区附近搜索及最近命名地点补全，返回所选地点。
   function openPlacePickerModal(initialPlace) {
     return new Promise(resolve => {
       const backdrop = document.getElementById('modal-backdrop')
@@ -2068,6 +2137,7 @@
         resolve(val)
       }
 
+      // 移动选点时清空旧名称和地址，避免文字与新坐标错配。
       const updatePin = (newLat, newLon, pan = false) => {
         setInlineError(backdrop, '#pm-error', '')
         lat = newLat
@@ -2096,6 +2166,7 @@
         } catch (err) { if (!closed) setInlineError(backdrop, '#pm-error', err.message) }
       }
 
+      // 优先搜索良乡校区周边，按结果扩大范围，忽略清空或关闭后的查询。
       const runSearch = async () => {
         const request = ++searchRequestId
         const q = backdrop.querySelector('#pm-q').value.trim()
@@ -2144,6 +2215,7 @@
       backdrop.querySelector('#pm-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); runSearch() } }
 
       backdrop.querySelector('#pm-cancel').onclick = () => finish(null)
+      // 名称留空时补全最近命名地点，保持用户选定的坐标。
       backdrop.querySelector('#pm-ok').onclick = async () => {
         setInlineError(backdrop, '#pm-error', '')
         const button = backdrop.querySelector('#pm-ok')
@@ -2195,6 +2267,7 @@
     })
   }
 
+  // 搜索并选择接收好友，原地更新勾选状态以保留滚动位置。
   function openRecipientsModal(friends, currentSelected) {
     return new Promise(resolve => {
       const backdrop = document.getElementById('modal-backdrop')
@@ -2202,6 +2275,7 @@
       const selectedIds = new Set(currentSelected.map(r => r.id))
       let kw = ''
 
+      // 搜索决定可见列表，已选集合独立保存以保留筛选范围外的选择。
       const render = () => {
         const list = kw ? sortedFriends.filter(f => f.nickname.toLowerCase().includes(kw.toLowerCase())) : sortedFriends
         const allChecked = list.length > 0 && list.every(f => selectedIds.has(f.id))
@@ -2259,6 +2333,7 @@
         }
         bindSearchClear(backdrop, '#rc-search', () => { kw = ''; render() })
         const allBtn = backdrop.querySelector('#rc-all')
+        // 勾选与全选直接更新节点，避免重建弹窗使列表滚回顶部。
         const updateSelection = () => {
           backdrop.querySelector('#rc-selected-count').textContent = `已选 ${selectedIds.size} 人`
           backdrop.querySelector('#rc-confirm').textContent = `确定 · ${selectedIds.size} 人`
@@ -2293,6 +2368,7 @@
     })
   }
 
+  // 共用发布与编辑表单，处理校验、未保存退出确认及提交跳转。
   async function renderCreatePage(stage, editId = null) {
     if (!state.player) {
       if (!await openLoginModal('发布任务前请先登录玩家账号')) {
@@ -2373,6 +2449,7 @@
       }
     }
 
+    // 记录初始表单快照，区分默认或已有内容与用户后续修改。
     const formValues = () => JSON.stringify({
       title: data.title.trim(), place: data.place, spell: data.spell.trim(),
       visibility: data.visibility, recipients: data.recipients.map(item => item.id).sort((a, b) => a - b),
@@ -2385,6 +2462,7 @@
     let submitted = false
     const hasUnsavedChanges = () => !submitted && formValues() !== initialValues
     if (!stage.isConnected) return
+    // 页内返回与浏览器关闭分别提示未保存内容，提交成功后放行。
     state.beforeLeave = () => !hasUnsavedChanges() || window.confirm(
       `${data.editing ? '退出任务编辑' : '退出发布任务'}？已填写的内容将丢失。`
     )
@@ -2419,6 +2497,7 @@
       button.setAttribute('aria-disabled', String(data.publishing || !!hint))
     }
 
+    // 重绘表单并绑定地点、好友、人数、半径与截止时间交互。
     const draw = () => {
       if (!stage.isConnected) return
       if (previewMap) { previewMap.destroy(); previewMap = null }
@@ -2595,6 +2674,7 @@
       const dlTime = stage.querySelector('#c-dl-time')
       if (dlTime) dlTime.onchange = e => { data.deadlineTime = e.target.value; updateSubmitState() }
 
+      // 校验必填项和数值范围，定位错误字段后提交创建或编辑接口。
       stage.querySelector('#c-submit').onclick = async () => {
         if (data.publishing) return
         const hint = getSubmitHint()
@@ -2677,7 +2757,8 @@
     draw()
   }
 
-  // ==================== 5. 个人主页、编辑资料、设置（1:1 复刻 pages/profile & profile-edit & settings） ====================
+  // ==================== 个人资料：主页、编辑与设置入口 ====================
+  // 展示个人资料、任务统计、最近记录和常用入口。
   async function renderProfilePage(stage) {
     if (!state.player) {
       stage.innerHTML = `
@@ -2774,6 +2855,7 @@
     }
   }
 
+  // 解码并居中裁剪头像，完成后释放临时图片 URL。
   function cropAvatarFile(file) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file)
@@ -2793,6 +2875,7 @@
     })
   }
 
+  // 编辑头像、用户名和签名，为管理员提供色板与页内选色。
   async function renderProfileEditPage(stage) {
     stage.innerHTML = '<div class="page profile-edit-page"><div class="loading">正在读取个人资料</div></div>'
     try {
@@ -2867,6 +2950,7 @@
           showToast('头像已更新')
         } catch (err) { showErr(err.message) }
       }
+      // 预设色板、触摸色盘、色相和颜色值共享同一预览状态。
       const colorInput = stage.querySelector('#pe-name-color')
       if (colorInput) {
         const plane = stage.querySelector('#pe-color-plane')
@@ -2953,6 +3037,7 @@
       stage.querySelector('#pe-signature').oninput = e => {
         stage.querySelector('#pe-signature-count').textContent = `${Array.from(e.target.value).length} / 50`
       }
+      // 保存用户名、签名与管理员颜色，并同步本机展示缓存。
       stage.querySelector('#pe-save').onclick = async () => {
         const nickname = stage.querySelector('#pe-nick').value.trim()
         const signature = stage.querySelector('#pe-signature').value.trim()
@@ -2974,6 +3059,7 @@
     }
   }
 
+  // 展示账号、权限、帮助、隐私及管理入口，处理切换账号和退出。
   function renderSettingsPage(stage) {
     stage.innerHTML = `
       <div class="page settings-page">
@@ -3019,7 +3105,8 @@
     }
   }
 
-  // ==================== 6. 好友与历史记录（1:1 复刻 pages/friends & friend-profile） ====================
+  // ==================== 设置子页、通知与管理员功能 ====================
+  // 校验密码修改并保存新会话，成功后返回设置。
   async function renderPasswordPage(stage) {
     if (!state.player && !await openLoginModal('修改密码前请先登录')) { if (stage.isConnected) navigate('#/settings'); return }
     if (!stage.isConnected) return
@@ -3062,6 +3149,7 @@
     }
   }
 
+  // 检查位置和麦克风权限，显示检测结果并释放测试音轨。
   function renderPermissionsPage(stage) {
     stage.innerHTML = `
       <div class="page settings-page">
@@ -3119,6 +3207,7 @@
     }
   }
 
+  // 分页查看消息、标记已读和打开关联入口，维护未读角标。
   async function renderNotificationsPage(stage) {
     if (!state.player) {
       stage.innerHTML = '<div class="page"><div class="section empty"><div class="title">登录后查看消息通知</div><button class="button-primary" id="notifications-login">登录</button></div></div>'
@@ -3133,6 +3222,7 @@
     let busy = false
     let error = ''
     state.cleanup = () => { active = false }
+    // 同时校验页面与登录令牌，避免通知响应串入其他账号。
     const current = () => active && stage.isConnected && state.player?.token === token
     const labels = { welcome: '欢迎消息', announcement: '系统公告', friend_request: '好友申请', friend_accepted: '好友申请通过', task_invitation: '任务邀请', task_response: '任务回复', task_checkin: '任务打卡', public_task_checkin: '任务打卡' }
     const colors = { welcome: 'info', announcement: 'admin-badge', friend_request: 'pending', friend_accepted: 'pending', task_invitation: 'pending', task_response: 'pending', task_checkin: 'pending', public_task_checkin: 'public-task' }
@@ -3168,6 +3258,7 @@
       stage.querySelectorAll('[data-read-notification]').forEach(button => { button.onclick = () => markRead(Number(button.dataset.readNotification)) })
       stage.querySelectorAll('[data-open-notification]').forEach(button => { button.onclick = () => markRead(Number(button.dataset.openNotification), true) })
     }
+    // 标记单条或当前批次已读，并按消息类型打开关联页面。
     const markRead = async (id, open = false) => {
       if (busy || loading) return
       if (!id && !state.unreadNotifications) { showToast('暂无未读消息'); return }
@@ -3197,6 +3288,7 @@
       }
       finally { busy = false; render() }
     }
+    // 刷新首批或追加旧消息，同时维护游标与未读数。
     const load = async (before = null, notifyResult = false) => {
       if (loading || busy) return
       loading = true
@@ -3221,6 +3313,7 @@
     await load()
   }
 
+  // 为管理员提供公告发布表单并校验提交内容。
   function renderAnnouncementPage(stage) {
     if (!state.player?.is_admin) {
       stage.innerHTML = '<div class="page"><div class="section">需要管理员身份</div></div>'
@@ -3253,6 +3346,7 @@
     }
   }
 
+  // 分页查看反馈和删除记录，阻止旧标签响应覆盖当前列表。
   function renderAdminPage(stage) {
     if (!state.player || !state.player.is_admin) {
       stage.innerHTML = '<div class="page settings-page"><div class="section"><div class="title">需要管理员身份</div><div class="meta">请使用管理员账号登录后查看。</div></div></div>'
@@ -3329,6 +3423,7 @@
     load()
   }
 
+  // 展示使用帮助或隐私说明的分节内容。
   function renderSettingsTextPage(stage, section) {
     const help = [
       ['账号与资料', '通过创建账号入口注册，再使用用户名或账号 ID 配合密码登录。用户名严格区分大小写，账号 ID 可在个人主页查看。更换设备时使用同一账号登录，即可查看自己的任务和记录。可在个人资料中修改用户名、头像和个性签名，修改用户名后请使用新用户名登录。'],
@@ -3349,6 +3444,7 @@
     stage.innerHTML = `<div class="page settings-page settings-copy">${(section === 'privacy' ? privacy : help).map(([title, content]) => `<div class="section"><div class="title">${title}</div><p>${content}</p></div>`).join('')}</div>`
   }
 
+  // 校验并提交反馈，失败保留输入和错误，成功清空内容。
   function renderFeedbackPage(stage) {
     stage.innerHTML = `
       <div class="page settings-page"><form id="feedback-form" class="section">
@@ -3381,6 +3477,8 @@
     }
   }
 
+  // ==================== 好友分组与个人历史记录 ====================
+  // 用本地拼音库生成排序键，中英文按字母分组，其他字符归入井号组。
   function sortPeopleByName(people) {
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'
     return people.map(person => {
@@ -3392,12 +3490,14 @@
       || a.nickname.localeCompare(b.nickname, 'zh-CN') || a.id - b.id)
   }
 
+  // 生成首字母分组标题和定位锚点。
   function friendLetterHeading(people, index) {
     const letter = people[index].nameInitial
     if (index && people[index - 1].nameInitial === letter) return ''
     return `<div class="friend-letter-heading" id="friend-letter-${letter === '#' ? 'other' : letter}">${letter}</div>`
   }
 
+  // 按列表实际存在的分组生成字母导航。
   function friendLetterNav(people) {
     const letters = [...new Set(people.map(person => person.nameInitial))]
     if (!letters.length) return ''
@@ -3406,6 +3506,7 @@
     ).join('')}</nav>`
   }
 
+  // 展示好友、玩家搜索与申请，处理中文输入、关系操作和分组导航。
   async function renderFriendsPage(stage, subview = 'friends') {
     let friendKeyword = ''
     let searchKeyword = ''
@@ -3674,6 +3775,7 @@
     await load()
   }
 
+  // 展示本人或他人的资料、任务及记录，处理分页和好友操作。
   async function renderPersonRecordsPage(stage, { self = false, friendId = null, view = 'profile' } = {}) {
     stage.innerHTML = `<div class="page friend-profile-page"><div class="loading">${view === 'profile' ? '正在读取个人主页' : '正在加载详情'}</div></div>`
     let cursor = null
@@ -3845,7 +3947,8 @@
     }
   }
 
-  // ==================== 7. 打卡排行（1:1 复刻 pages/rankings） ====================
+  // ==================== 打卡排行：统计指标与分页榜单 ====================
+  // 展示本人排名和分页榜单，支持切换指标及进入用户资料。
   async function renderRankingsPage(stage, page = 1) {
     const metric = state.rankingsMetric
     const metricText = metric === 'checkins' ? '累计打卡次数' : '完成任务数'
@@ -3918,12 +4021,14 @@
     }
   }
 
-  // ==================== 路由与生命周期 ====================
+  // ==================== 页面路由、资源清理与事件绑定 ====================
+  // 切换哈希路由，目标与当前地址相同时主动刷新页面。
   function navigate(hash) {
     if (window.location.hash === hash) route()
     else window.location.hash = hash
   }
 
+  // 处理离开确认和资源清理，为本次访问创建独立容器后分发渲染。
   function route() {
     if (state.beforeLeave && !state.beforeLeave()) {
       window.history.replaceState(null, '', currentRouteHash)
@@ -3939,6 +4044,7 @@
     const head = parts[0] || 'map'
 
     const mapPage = document.getElementById('page-map')
+    // 替换本次访问的容器，旧请求持有的脱离文档节点无法重画当前页面。
     const previousStage = document.getElementById('page-stage')
     const stage = previousStage.cloneNode(false)
     previousStage.replaceWith(stage)
@@ -4014,6 +4120,7 @@
     }
   }
 
+  // 限制页面缩放，保留交互地图手势并放行选色区域连续点击。
   function preventNonMapZoom() {
     const inZoomableMap = target => !!(target && target.closest && target.closest('#home-map, #pm-map'))
     document.addEventListener('gesturestart', e => {
@@ -4039,6 +4146,7 @@
     }, { passive: false })
   }
 
+  // 绑定导航、地图与浏览器事件，启动账号、通知和页面初始化。
   function init() {
     preventNonMapZoom()
     renderTopAccountSlot()

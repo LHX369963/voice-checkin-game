@@ -1,5 +1,5 @@
 # AI-created: company=Google; model=Gemini 4 Carbon; agent=Antigravity; date=2026-11-30
-"""网页端与个人提审版共用数据库适配入口：提供网页账号登录、多格式录音转码及个人模式数据隔离。"""
+"""网页与个人模式适配入口：提供账号与设备登录、录音转码、通知、管理功能及个人模式隔离。"""
 
 import json
 import hashlib

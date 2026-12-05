@@ -1,5 +1,5 @@
 // AI-created: company=OpenAI; model=unknown; agent=Codex; date=2026-10-14
-// 发布和编辑共用一个页面；路由 id 表示编辑现有任务，未传入时创建公开任务。
+// 发布和编辑共用一个页面；路由 id 表示编辑现有任务，未传入时创建新任务并默认公开。
 const api = require('../../utils/api')
 const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')

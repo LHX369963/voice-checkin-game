@@ -1,4 +1,4 @@
-/* Shared native mini-program presentation. Page styles contain layout only. */
+/* Shared mini-program controls and colors; page styles add local layout and presentation. */
 page, .page {
   --brand: #096448;
   --brand-soft: #e7f3ea;

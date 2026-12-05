@@ -9,7 +9,7 @@ let recorderSession
 function getRecorder() {
   if (!recorderManager) {
     recorderManager = wx.getRecorderManager()
-    // RecorderManager 无 off 接口，跨页面复用一组监听并按录音归属分发。
+    // 跨页面复用同一组 RecorderManager 监听，按当前录音归属分发事件。
     ;['Start', 'Stop', 'Error', 'InterruptionBegin', 'Pause'].forEach(event => {
       recorderManager['on' + event](result => {
         const session = recorderSession

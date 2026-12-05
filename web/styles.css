@@ -1,5 +1,5 @@
 /* AI-created: company=Google; model=Gemini 4 Carbon; agent=Antigravity; date=2026-11-30 */
-/* 沿用原微信小程序 app.wxss 与各页面 wxss 样式体系，并补充平板与桌面端自适应容器 */
+/* 网页公共样式、各功能页面及手机、平板和电脑端适配。 */
 :root, .page {
   --brand: #096448;
   --brand-soft: #e7f3ea;
@@ -38,7 +38,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 button { border: 0; cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
-/* 顶部原色导航栏与底部原生风格 TabBar */
+/* 顶部导航、账号入口与底部标签栏 */
 .top-nav {
   position: sticky;
   top: 0;
@@ -195,7 +195,7 @@ button:disabled { cursor: not-allowed; }
 }
 .desktop-tab .tab-badge { position: static; background: #fff3d6; color: var(--warning); }
 
-/* 原 app.wxss 核心样式 */
+/* 通用布局、按钮、表单和状态标签 */
 .main-container {
   padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
 }
@@ -320,7 +320,7 @@ button:disabled { cursor: not-allowed; }
 .chevron { flex-shrink: 0; color: var(--muted); font-size: 20px; line-height: 1; }
 .pin-icon { width: 19px; height: 19px; flex-shrink: 0; object-fit: contain; }
 
-/* 地图首页 pages/index/index.wxss */
+/* 地图首页：工具栏、地图、附近任务与预览 */
 .map-toolbar { padding: 0 var(--gutter); }
 .map-container { position: relative; height: 48vh; height: 48dvh; min-height: 260px; background: var(--brand-soft); z-index: 1; }
 .world-map { display: block; width: 100%; height: 100%; min-height: 260px; z-index: 1; }
@@ -359,7 +359,7 @@ button:disabled { cursor: not-allowed; }
 .nearby-aside { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; flex-shrink: 0; gap: 8px; }
 .nearby-aside .distance { white-space: nowrap; font-size: 14px; }
 
-/* 任务列表页 pages/tasks/index.wxss */
+/* 任务总览：搜索、筛选、排序菜单与任务卡片 */
 .task-tabs { margin-bottom: 10px; }
 .task-search-label { flex-shrink: 0; padding-right: 8px; border-right: 1px solid var(--line); line-height: 20px; }
 .pending-count { flex-shrink: 0; margin-left: 3px; padding: 0 5px; color: var(--warning); background: #fff3d6; font-size: 11px; border-radius: 8px; }
@@ -397,7 +397,7 @@ button:disabled { cursor: not-allowed; }
 .task-card .task-progress { max-width: 46%; text-align: right; overflow-wrap: anywhere; }
 .card-footer { display: flex; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; margin-top: 7px; font-size: 12px; }
 
-/* 任务详情与语音打卡 pages/task/index.wxss */
+/* 任务详情：定位、录音、管理和打卡记录 */
 .task-heading { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .task-heading .page-title { flex: 0 0 100%; min-width: 0; font-size: 20px; white-space: normal; overflow-wrap: anywhere; }
 .published-time { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; font-size: 12px; }
@@ -461,7 +461,7 @@ button:disabled { cursor: not-allowed; }
 .record-name { min-width: 0; overflow-wrap: anywhere; }
 .cancel-recording { display: block; width: 100%; text-align: center; }
 
-/* 发布与编辑任务 pages/create/index.wxss */
+/* 发布与编辑任务表单 */
 .create-page { padding-bottom: 118px; }
 .field-error { margin-top: 6px; color: var(--danger); font-size: 13px; }
 .chosen-place .meta { margin-top: 4px; }
@@ -488,7 +488,7 @@ button:disabled { cursor: not-allowed; }
 .submit-bar-inner { max-width: 688px; margin: 0 auto; }
 .submit-bar button { width: 100%; }
 
-/* 原生风格开关 Switch */
+/* 表单布尔选项开关 */
 .wx-switch { position: relative; display: inline-block; width: 50px; height: 30px; flex-shrink: 0; }
 .wx-switch input { opacity: 0; width: 0; height: 0; }
 .wx-switch-track { position: absolute; inset: 0; border-radius: 30px; background: #d6ddd6; transition: background 0.2s; cursor: pointer; }
@@ -640,7 +640,7 @@ button:disabled { cursor: not-allowed; }
 .picker-modal-map { width: 100%; height: 290px; border-radius: var(--control-radius); overflow: hidden; border: 1px solid var(--line); margin: 10px 0; }
 .wx-toast { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 1500; padding: 12px 20px; border-radius: 10px; background: rgba(23, 43, 36, 0.88); color: #fff; font-size: 14px; text-align: center; white-space: pre-line; pointer-events: none; }
 
-/* 平板与桌面端多端响应式布局（保持原视觉风格不变，扩展宽屏空间） */
+/* 平板与桌面端布局：导航切换、地图分栏与内容宽度 */
 @media (min-width: 768px) {
   .desktop-tabs { display: flex; }
   .tabbar { display: none; }
