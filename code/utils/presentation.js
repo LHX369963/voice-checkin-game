@@ -1,47 +1,60 @@
 // AI-created: company=OpenAI; model=gpt-6.1-sol; agent=Codex; date=2026-11-12
-const { SERVICE_URL } = require('./api')
-function avatarUrl(path) { return path ? SERVICE_URL + path : '' }
+const PRESET_SPELLS = Object.freeze([
+  '今日打卡完成',
+  '按时到达地点',
+  '坚持运动打卡',
+  '早起学习打卡',
+  '目标地点打卡',
+  '散步打卡成功'
+])
+
 function taskView(task) {
   let status = ({ active: 'open', closed: 'completed' })[task.status] || task.status
   if (status === 'open' && task.deadline && Date.parse(task.deadline) <= Date.now()) status = 'expired'
   const closedAt = task.closed_at || (status === 'expired' ? task.deadline : null)
-  const count = task.participant_count === undefined ? task.success_count : task.participant_count
-  const limit = task.participant_limit === undefined ? task.max_success_count : task.participant_limit
   const myCount = task.my_checkin_count === undefined ? (task.my_checkin_at ? 1 : 0) : task.my_checkin_count
-  const canChallenge = status === 'open' && (typeof task.can_checkin === 'boolean' ? task.can_checkin
-    : (task.visibility !== 'directed' || task.assignment_state === 'accepted')
-      && (myCount > 0 ? !!task.allow_repeat : count < limit))
+  const canChallenge = status === 'open' && (typeof task.can_checkin === 'boolean'
+    ? task.can_checkin
+    : (myCount > 0 ? !!task.allow_repeat : true))
   let participationText = ''
   if (status === 'open') {
-    if (myCount > 0) participationText = canChallenge ? '你可以再次打卡' : '你已完成这项任务'
-    else if (count >= limit) participationText = '首次打卡名额已满'
-    else participationText = canChallenge ? '到达地点后可以打卡' : '当前无法打卡，请刷新任务'
+    if (myCount > 0) participationText = canChallenge ? '可再次语音打卡' : '已完成该地点打卡'
+    else participationText = canChallenge ? '到达地点后可语音打卡' : task.is_full ? '参与名额已满' : '当前不可打卡，请刷新'
   }
-  const created = new Date(task.created_at)
-  const defaultTitle = '打卡任务' + created.getFullYear() + [created.getMonth() + 1, created.getDate(),
-    created.getHours(), created.getMinutes(), created.getSeconds()].map(value => String(value).padStart(2, '0')).join('')
-  const isTaskOngoing = canChallenge
-  return { ...task, title: task.title || defaultTitle, status, closed_at: closedAt, success_count: count, max_success_count: limit, my_checkin_count: myCount,
-    is_full: count >= limit,
-    timeText: formatTime(task.created_at), completedTimeText: closedAt ? formatTime(closedAt) : '',
-    creatorAvatarSrc: avatarUrl(task.creator_avatar_url),
-    participationStatus: isTaskOngoing ? 'open' : 'ended',
-    statusText: isTaskOngoing ? '进行中' : '已结束',
-    statusClass: isTaskOngoing ? 'active' : '',
-    completionText: myCount > 0 ? '已打卡' : '未打卡', completionClass: myCount > 0 ? 'info' : 'unchecked',
-    assignmentText: '',
-    progressText: count + ' / ' + limit + ' 人已打卡',
+  const title = task.place_name || task.title || '个人打卡点'
+  return {
+    ...task,
+    title,
+    status,
+    closed_at: closedAt,
+    my_checkin_count: myCount,
+    timeText: formatTime(task.created_at),
+    completedTimeText: closedAt ? formatTime(closedAt) : '',
+    participationStatus: canChallenge ? 'open' : 'ended',
+    statusText: canChallenge ? '进行中' : '已结束',
+    statusClass: canChallenge ? 'active' : '',
+    completionText: myCount > 0 ? '已打卡' : '未打卡',
+    completionClass: myCount > 0 ? 'info' : 'unchecked',
     deadlineText: task.deadline ? formatTime(task.deadline) : '不限时间',
-    myCompleted: myCount > 0, myCompletedAt: task.my_checkin_at ? formatTime(task.my_checkin_at) : '',
-    participationText, canChallenge }
+    myCompleted: myCount > 0,
+    myCompletedAt: task.my_checkin_at ? formatTime(task.my_checkin_at) : '',
+    participationText,
+    canChallenge
+  }
 }
+
 function recordView(record) {
-  return { ...record, ordinal: record.ordinal || 1, timeText: formatTime(record.created_at),
-    avatarSrc: avatarUrl(record.avatar_url) }
+  return {
+    ...record,
+    title: record.place_name || record.title || '个人打卡点',
+    ordinal: record.ordinal || 1,
+    timeText: formatTime(record.created_at)
+  }
 }
+
 function formatTime(value) {
-  // 服务器保存带时区的 ISO 时间，Date 转为当前设备本地时间后展示。
   const date = new Date(value)
   return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
 }
-module.exports = { avatarUrl, taskView, recordView, formatTime }
+
+module.exports = { PRESET_SPELLS, taskView, recordView, formatTime }

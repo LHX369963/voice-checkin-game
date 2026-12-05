@@ -4,7 +4,7 @@ const theme = require('../../utils/theme')
 const presentation = require('../../utils/presentation')
 
 Page({
-  data: { loading: false, loadingMore: false, avatarSrc: '', error: '', player: null, records: [], hasMore: false },
+  data: { loading: false, loadingMore: false, error: '', player: null, records: [], hasMore: false },
   onLoad() { this._visible = true; this._destroyed = false; this._load = 0; this._cursor = null },
   onShow() { theme.applyTheme(this); this._visible = true; return this.loadProfile() },
   onHide() { this._visible = false; this._load += 1 },
@@ -24,7 +24,6 @@ Page({
       this._cursor = player.next_cursor || null
       this.setData({
         player,
-        avatarSrc: presentation.avatarUrl(player.avatar_url),
         records: (player.records || []).map(presentation.recordView),
         hasMore: !!player.next_cursor
       })
@@ -54,12 +53,7 @@ Page({
       if (this._visible && request === this._load) this.setData({ loadingMore: false })
     }
   },
-  openProfilePage(url) {
-    if (!this._destroyed) wx.navigateTo({ url })
-  },
-  openProfileEditor() { return this.openProfilePage('/pages/profile-edit/index') },
   openTasksTab() { wx.switchTab({ url: '/pages/tasks/index' }) },
-  openRankings() { return this.openProfilePage('/pages/rankings/index') },
-  openSettings() { return this.openProfilePage('/pages/settings/index') },
-  openTask(event) { return this.openProfilePage('/pages/task/index?id=' + event.currentTarget.dataset.id) }
+  openSettings() { if (!this._destroyed) wx.navigateTo({ url: '/pages/settings/index' }) },
+  openTask(event) { if (!this._destroyed) wx.navigateTo({ url: '/pages/task/index?id=' + event.currentTarget.dataset.id }) }
 })

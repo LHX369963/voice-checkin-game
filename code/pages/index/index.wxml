@@ -1,14 +1,14 @@
 <!-- index.wxml -->
 <view class="page map-page">
   <view class="home-toolbar map-toolbar">
-    <view class="home-toolbar-title">任务地图</view>
-    <button class="toolbar-button button-primary" size="mini" type="primary" bindtap="createTask">＋ 发布</button>
+    <view class="home-toolbar-title">打卡地图</view>
+    <button class="toolbar-button button-primary" size="mini" type="primary" bindtap="createTask">＋ 新建</button>
   </view>
   <view class="map-container">
     <map wx:if="{{hasCenter}}" id="game-map" class="world-map" latitude="{{latitude}}" longitude="{{longitude}}" scale="16" markers="{{markers}}" show-location="{{hasLocation}}" bindmarkertap="selectTask" bindcallouttap="selectTask" />
-    <view wx:else class="map-placeholder"><image class="pin-icon" src="/assets/tabbar/map.png" mode="aspectFit" aria-hidden="true" /><view>{{locating ? '正在获取位置' : (locationError ? '未能获取当前位置' : '定位后查看附近任务')}}</view></view>
+    <view wx:else class="map-placeholder"><image class="pin-icon" src="/assets/tabbar/map.png" mode="aspectFit" aria-hidden="true" /><view>{{locating ? '正在获取位置' : (locationError ? '未能获取当前位置' : '定位后查看打卡点')}}</view></view>
     <view class="map-filter">
-      <button class="map-tool-button" size="mini" bindtap="toggleFilters" aria-label="地图与附近任务筛选" aria-expanded="{{filtersOpen}}">
+      <button class="map-tool-button" size="mini" bindtap="toggleFilters" aria-label="打卡点筛选" aria-expanded="{{filtersOpen}}">
         <view class="filter-icon" aria-hidden="true" />
       </button>
       <view class="map-filter-options" wx:if="{{filtersOpen}}">
@@ -26,7 +26,7 @@
       </view>
     </view>
     <view class="map-controls">
-      <button class="map-tool-button" size="mini" bindtap="loadTasks" loading="{{loading}}" disabled="{{loading}}" aria-label="{{loading ? '正在刷新地图任务' : '刷新地图任务'}}"><view wx:if="{{!loading}}" class="refresh-icon" aria-hidden="true" /></button>
+      <button class="map-tool-button" size="mini" bindtap="loadTasks" loading="{{loading}}" disabled="{{loading}}" aria-label="{{loading ? '正在刷新' : '刷新打卡点'}}"><view wx:if="{{!loading}}" class="refresh-icon" aria-hidden="true" /></button>
       <button class="map-tool-button" size="mini" bindtap="locate" loading="{{locating}}" disabled="{{locating}}" aria-label="{{locating ? '正在定位' : '回到当前位置'}}"><view wx:if="{{!locating}}" class="locate-target" aria-hidden="true"><view class="locate-crosshair locate-crosshair-horizontal" /><view class="locate-crosshair locate-crosshair-vertical" /><view class="locate-ring"><view class="locate-dot" /></view></view></button>
     </view>
   </view>
@@ -40,28 +40,27 @@
       </view>
     </view>
     <view class="error" wx:if="{{error}}" aria-role="alert">
-      <view class="error-title">未能加载任务</view>
+      <view class="error-title">未能加载打卡点</view>
       <view class="error-detail">{{error}}</view>
       <view class="error-actions">
-        <button class="button-soft" size="mini" bindtap="loadTasks" disabled="{{loading}}">重新加载任务</button>
+        <button class="button-soft" size="mini" bindtap="loadTasks" disabled="{{loading}}">重新加载</button>
       </view>
     </view>
     <button class="sheet-toggle" wx:if="{{tasks.length}}" bindtap="toggleNearby" bindtouchstart="onSheetTouchStart" bindtouchend="onSheetTouchEnd" aria-expanded="{{nearbyExpanded}}">
       <view class="sheet-handle" aria-hidden="true" />
-      <view class="sheet-heading"><text>附近任务</text><text class="meta">{{nearbyExpanded ? '收起' : '展开 ' + tasks.length + ' 项'}}</text><text class="sheet-chevron {{nearbyExpanded ? 'sheet-chevron-up' : ''}}" aria-hidden="true" /></view>
+      <view class="sheet-heading"><text>打卡点</text><text class="meta">{{nearbyExpanded ? '收起' : '展开 ' + tasks.length + ' 项'}}</text><text class="sheet-chevron {{nearbyExpanded ? 'sheet-chevron-up' : ''}}" aria-hidden="true" /></view>
     </button>
     <view class="nearby-list" wx:if="{{selected}}">
-      <button class="card nearby-card {{nearbyExpanded && item.id === selected.id ? 'nearby-selected' : ''}}" wx:for="{{nearbyExpanded ? tasks : [selected]}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask" aria-label="{{item.title + '，' + item.place_name + '，' + item.statusText + '，' + item.completionText + (item.distanceText ? '，' + item.distanceText : '')}}">
+      <button class="card nearby-card {{nearbyExpanded && item.id === selected.id ? 'nearby-selected' : ''}}" wx:for="{{nearbyExpanded ? tasks : [selected]}}" wx:key="id" data-id="{{item.id}}" bindtap="openTask">
         <view class="nearby-content">
           <view class="title nearby-title">{{item.title}}</view>
-          <view class="meta nearby-place">{{item.place_name}}</view>
-          <view class="meta participation-note" wx:if="{{item.participationText && (!item.canChallenge || item.myCompleted)}}">{{item.participationText}}</view>
-          <view class="publisher"><image wx:if="{{item.creatorAvatarSrc}}" class="publisher-avatar" src="{{item.creatorAvatarSrc}}" mode="aspectFill" aria-label="发布者头像" /><view wx:else class="publisher-avatar publisher-placeholder">BIT</view><view class="publisher-name meta">{{item.creator_name}} 发布</view></view>
+          <view class="meta nearby-place">创建者编号 {{item.creator_id}} · 口令：{{item.spell}} · 半径 {{item.radius}} 米</view>
+          <view class="meta participation-note" wx:if="{{item.participationText}}">{{item.participationText}}</view>
         </view>
         <view class="nearby-aside"><text class="badge {{item.statusClass}}">{{item.statusText}}</text><text class="badge {{item.completionClass}}">{{item.completionText}}</text><text class="distance" wx:if="{{item.distanceText}}">{{item.distanceText}}</text></view>
       </button>
     </view>
-    <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在加载任务</view>
-    <view class="empty" wx:elif="{{!error && !locationError && !tasks.length}}"><view class="title">{{totalTaskCount ? '当前筛选下没有附近任务' : '暂无附近任务'}}</view><button class="button-primary" type="primary" bindtap="createTask">发布任务</button></view>
+    <view class="loading" wx:if="{{loading}}"><icon type="waiting" size="18" color="#55665d" />正在读取打卡点</view>
+    <view class="empty" wx:elif="{{!error && !locationError && !tasks.length}}"><view class="title">{{totalTaskCount ? '当前筛选下没有打卡点' : '暂无打卡点'}}</view><button class="button-primary" type="primary" bindtap="createTask">新建打卡点</button></view>
   </view>
 </view>
