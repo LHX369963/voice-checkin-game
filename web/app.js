@@ -3714,31 +3714,41 @@
 
   // 校验并提交反馈，失败保留输入和错误，成功清空内容。
   function renderFeedbackPage(stage) {
+    const maxLength = 1000
     stage.innerHTML = `
       <div class="page settings-page"><form id="feedback-form" class="section">
-        <div class="section-heading"><label for="feedback-content" class="title">问题描述</label><span class="meta" id="feedback-count">0 / 1000</span></div>
-        <textarea id="feedback-content" class="input" rows="6" maxlength="1000" placeholder="请描述遇到的问题、操作步骤和出现的提示" required></textarea>
+        <div class="section-heading"><label for="feedback-content" class="title">问题描述</label><span class="meta" id="feedback-count">0 / ${maxLength}</span></div>
+        <textarea id="feedback-content" class="input" rows="6" aria-describedby="feedback-count feedback-error" placeholder="请描述遇到的问题、操作步骤和出现的提示" required></textarea>
         <div class="meta">反馈会关联当前账号，供项目开发团队查看和排查问题。</div>
         <div id="feedback-error" class="field-error" role="alert" hidden></div>
         <button type="submit" class="button-primary settings-submit" id="feedback-submit">提交反馈</button>
       </form></div>`
-    stage.querySelector('#feedback-content').oninput = event => {
-      stage.querySelector('#feedback-count').textContent = `${Array.from(event.target.value).length} / 1000`
+    const field = stage.querySelector('#feedback-content')
+    const counter = stage.querySelector('#feedback-count')
+    const updateLength = () => {
+      const length = Array.from(field.value.trim()).length
+      const message = length > maxLength ? `问题描述最多 ${maxLength} 个字符，请删减后提交` : ''
+      counter.textContent = `${length} / ${maxLength}`
+      field.setCustomValidity(message)
+      setInlineError(stage, '#feedback-error', message)
     }
+    field.oninput = updateLength
+    field.oncompositionend = updateLength
     stage.querySelector('#feedback-form').onsubmit = async event => {
       event.preventDefault()
-      const content = stage.querySelector('#feedback-content').value.trim()
+      const content = field.value.trim()
       const error = stage.querySelector('#feedback-error')
       const button = stage.querySelector('#feedback-submit')
       if (button.disabled) return
-      error.hidden = true
+      updateLength()
+      if (!field.reportValidity()) return
       if (!content) { error.textContent = '请填写问题描述'; error.hidden = false; focusFormError(stage, '#feedback-content'); return }
       button.disabled = true
       try {
         await apiRequest('/feedback', { method: 'POST', data: { content }, auth: 'required' })
         if (!stage.isConnected) return
-        stage.querySelector('#feedback-content').value = ''
-        stage.querySelector('#feedback-count').textContent = '0 / 1000'
+        field.value = ''
+        updateLength()
         showToast('反馈成功')
         refreshNotificationCount()
       } catch (err) { if (!stage.isConnected) return; error.textContent = err.message; error.hidden = false; focusFormError(stage, '#feedback-error') }
