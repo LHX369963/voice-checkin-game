@@ -12,6 +12,18 @@
   const WAVE_BARS = [4, 8, 13, 9, 20, 33, 17, 10, 6, 11, 16, 14, 7, 12, 23, 34, 19, 15, 3, 5]
 
   // 排序菜单的文案、字段与升降序方向。
+  // 通知分类的文字与配色由预览和完整消息页共用。
+  const NOTIFICATION_TYPES = {
+    welcome: { label: '欢迎消息', color: 'info' },
+    announcement: { label: '系统公告', color: 'admin-badge' },
+    friend_request: { label: '好友申请', color: 'pending' },
+    friend_accepted: { label: '好友申请通过', color: 'pending' },
+    task_invitation: { label: '任务邀请', color: 'pending' },
+    task_response: { label: '任务回复', color: 'pending' },
+    task_checkin: { label: '任务打卡', color: 'pending' },
+    public_task_checkin: { label: '任务打卡', color: 'public-task' }
+  }
+
   const TASK_SORTS = [
     { value: 'default', label: '默认排序', shortLabel: '默认排序' },
     { value: 'distance_asc', label: '距离 近→远', shortLabel: '由近到远', field: 'distance', direction: 1 },
@@ -783,7 +795,13 @@
     return `<span${color ? ` style="color:${color}"` : ''}>${esc(player.nickname)}</span>${showAdmin && player.is_admin ? '<span class="badge admin-badge">管理员</span>' : ''}`
   }
 
-  // 绘制顶部登录或头像入口，以及电脑端资料与统计悬浮卡。
+  // 统一通知分类标签，已读消息沿用消息页的中性配色。
+  function notificationBadgeHtml(item) {
+    const { label = '消息通知', color = '' } = NOTIFICATION_TYPES[item.kind] || {}
+    return `<span class="badge ${item.read_at ? '' : color}">${esc(label)}</span>`
+  }
+
+  // 绘制顶部账号和通知入口，为电脑端提供个人信息与最近消息悬浮卡。
   function renderTopAccountSlot() {
     const slot = document.getElementById('nav-account-slot')
     if (!slot) return
@@ -793,10 +811,19 @@
       return
     }
     slot.innerHTML = `
+      <div class="nav-notification-wrap" id="top-notification-wrap">
       <button type="button" class="nav-user-chip nav-notifications" id="top-notifications" aria-label="消息通知">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
         <span class="tab-badge" data-badge="notifications" hidden></span>
       </button>
+        <div class="nav-notification-popover" role="region" aria-label="最近消息通知">
+          <div class="nav-profile-card nav-notification-card">
+            <div class="nav-notification-heading"><strong>消息通知</strong><span class="meta" id="top-notification-unread"></span></div>
+            <div class="nav-notification-preview" id="top-notification-preview" aria-live="polite"><div class="loading">正在读取消息</div></div>
+            <button type="button" class="nav-notification-all" id="top-notification-all">查看全部消息</button>
+          </div>
+        </div>
+      </div>
       <div class="nav-profile">
         <button type="button" class="nav-user-chip nav-avatar-button" id="top-user-chip" aria-label="查看个人主页">
           ${avatarHtml(state.player.avatar_url || '', 'publisher-avatar nav-avatar')}
@@ -816,8 +843,62 @@
       </div>
     `
     slot.querySelector('#top-user-chip').onclick = () => navigate('#/profile')
-    slot.querySelector('#top-notifications').onclick = () => navigate('#/notifications')
+    bindNotificationPreview(slot)
     updateNotificationBadge()
+  }
+
+  // 电脑端悬停或键盘进入通知区域时读取最近消息；预览保留原有已读状态。
+  function bindNotificationPreview(slot) {
+    const wrapper = slot.querySelector('#top-notification-wrap')
+    const preview = slot.querySelector('#top-notification-preview')
+    const unread = slot.querySelector('#top-notification-unread')
+    const token = state.player.token
+    let loading = false
+    const current = () => wrapper.isConnected && state.player?.token === token
+      && document.getElementById('top-notification-preview') === preview
+    const load = async () => {
+      if (loading || !current()) return
+      loading = true
+      preview.setAttribute('aria-busy', 'true')
+      preview.innerHTML = '<div class="loading">正在读取消息</div>'
+      try {
+        const result = await apiRequest('/notifications')
+        if (!current()) return
+        state.unreadNotifications = result.unread_count
+        updateNotificationBadge()
+        unread.textContent = result.unread_count ? `${result.unread_count} 条未读` : '全部已读'
+        const items = (result.items || []).slice(0, 5)
+        preview.innerHTML = items.length ? items.map(item => `
+          <article class="nav-notification-item">
+            <div class="nav-notification-item-heading">${notificationBadgeHtml(item)}<span class="nav-notification-title">${esc(item.title)}</span>${item.read_at ? '' : '<span class="nav-notification-dot" role="img" aria-label="未读"></span>'}</div>
+            <div class="meta nav-notification-summary">${esc(item.content)}</div>
+            <div class="meta nav-notification-time">${esc(formatTime(item.created_at))}</div>
+          </article>`).join('') : '<div class="nav-notification-empty meta">暂无消息</div>'
+      } catch (err) {
+        if (!current()) return
+        unread.textContent = ''
+        preview.innerHTML = `<div class="nav-notification-error" role="alert">${esc(err.message)}</div><button type="button" class="nav-notification-retry" id="top-notification-retry">重新加载</button>`
+        preview.querySelector('#top-notification-retry').onclick = load
+      } finally {
+        loading = false
+        if (current()) preview.setAttribute('aria-busy', 'false')
+      }
+    }
+    const desktop = () => window.matchMedia && window.matchMedia('(min-width: 768px) and (hover: hover) and (pointer: fine)').matches
+    wrapper.onpointerenter = event => {
+      if (event.pointerType !== 'touch' && desktop()) { wrapper.classList.remove('is-dismissed'); load() }
+    }
+    wrapper.onfocusin = event => {
+      if (!wrapper.contains(event.relatedTarget) && desktop()) { wrapper.classList.remove('is-dismissed'); load() }
+    }
+    // 打开消息页时主动收起卡片并释放按钮焦点，防止 focus-within 继续显示预览。
+    const openAll = () => {
+      wrapper.classList.add('is-dismissed')
+      if (wrapper.contains(document.activeElement)) document.activeElement.blur()
+      navigate('#/notifications')
+    }
+    slot.querySelector('#top-notification-all').onclick = openAll
+    slot.querySelector('#top-notifications').onclick = openAll
   }
 
   // 更新标题、返回按钮、外部入口可见性及主导航选中项。
@@ -3225,8 +3306,6 @@
     state.cleanup = () => { active = false }
     // 同时校验页面与登录令牌，避免通知响应串入其他账号。
     const current = () => active && stage.isConnected && state.player?.token === token
-    const labels = { welcome: '欢迎消息', announcement: '系统公告', friend_request: '好友申请', friend_accepted: '好友申请通过', task_invitation: '任务邀请', task_response: '任务回复', task_checkin: '任务打卡', public_task_checkin: '任务打卡' }
-    const colors = { welcome: 'info', announcement: 'admin-badge', friend_request: 'pending', friend_accepted: 'pending', task_invitation: 'pending', task_response: 'pending', task_checkin: 'pending', public_task_checkin: 'public-task' }
     const render = () => {
       if (!active || !stage.isConnected) return
       if (state.player?.token !== token) {
@@ -3242,7 +3321,7 @@
         ${error ? `<div class="error" role="alert">${esc(error)}</div>` : ''}
         <div class="notification-list" aria-busy="${loading}">
           ${items.map(item => `<article class="section notification-card ${item.read_at ? '' : 'notification-unread'}">
-            <div class="section-heading"><span class="badge ${item.read_at ? '' : (colors[item.kind] || '')}">${esc(labels[item.kind] || '消息通知')}</span><span class="meta">${esc(formatTime(item.created_at))}</span></div>
+            <div class="section-heading">${notificationBadgeHtml(item)}<span class="meta">${esc(formatTime(item.created_at))}</span></div>
             <div class="title">${esc(item.title)}</div><div class="notification-content">${esc(item.content)}</div>
             <div class="notification-actions">
               ${!item.read_at ? `<button type="button" class="button-link" data-size="mini" data-read-notification="${item.id}" ${busy || loading ? 'disabled' : ''}>标为已读</button>` : '<span class="meta">已读</span>'}
