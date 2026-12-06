@@ -34,8 +34,8 @@ def complete(db, task, player, transcript, reason, timestamp, request_id=None):
                                              ordinal, task['version'], request_id)).lastrowid
     if task['creator_id'] != player['id']:
         kind = 'public_task_checkin' if task['visibility'] == 'public' else 'task_checkin'
-        notify(db, task['creator_id'], kind, '你的任务有新打卡',
-               f'{player["nickname"]} 打卡了你的任务「{task["title"]}」（第 {ordinal} 次）。',
+        notify(db, task['creator_id'], kind, '您的任务有新打卡',
+               f'{player["nickname"]} 打卡了您的任务「{task["title"]}」（第 {ordinal} 次）。',
                timestamp, actor_id=player['id'], task_id=task['id'])
     close_if_finished(db, task['id'], timestamp)
     return {'id': record_id, 'task_id': task['id'], 'player_id': player['id'], 'nickname': player['nickname'],

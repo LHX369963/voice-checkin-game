@@ -9,6 +9,7 @@ import re
 import subprocess
 from pathlib import Path
 from uuid import uuid4
+from typing import Annotated, Literal
 
 from fastapi import Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -66,6 +67,16 @@ class AnnouncementInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     title: str = Field(min_length=1, max_length=100)
     content: str = Field(min_length=1, max_length=2000)
+    audience: Literal['all', 'selected'] = 'all'
+    recipient_ids: list[Annotated[int, Field(gt=0, le=9007199254740991, strict=True)]] = Field(default_factory=list)
+
+    @model_validator(mode='after')
+    def valid_audience(self):
+        if self.audience == 'selected' and not self.recipient_ids:
+            raise ValueError('请填写接收用户 ID')
+        if self.audience == 'all' and self.recipient_ids:
+            raise ValueError('发送给所有用户时无需指定用户 ID')
+        return self
 
 
 class FeedbackInput(BaseModel):
@@ -144,6 +155,57 @@ def migrate_web_passwords(db):
         if not PASSWORD_PATTERN.fullmatch(account['secret']):
             db.execute('UPDATE web_accounts SET secret = ? WHERE username = ?',
                        (hash_password(account['secret']), account['username']))
+
+
+ADMIN_DELETED_NOTICE_TITLE = '您发布的任务已被管理员删除'
+FEEDBACK_RECEIVED_NOTICE_TITLE = '管理员已收到您的意见反馈'
+
+
+def admin_task_deleted_text(task_title):
+    """任务删除通知使用标题快照，不展示已失效的任务编号。"""
+    return f'您发布的任务「{task_title}」已被管理员删除，相关打卡记录已清除。如有疑问，可通过「问题反馈」联系项目开发团队。'
+
+
+def feedback_received_text(content):
+    """反馈回执说明已送达开发团队，并保留用户提交的反馈原文。"""
+    return f'您的意见反馈已成功送达项目开发团队，我们将查看并处理。感谢您的建议！\n\n反馈内容：{content}'
+
+
+def migrate_web_notification_copy(db):
+    """更新自动生成的旧通知文案，保留用户反馈原文、已读状态和消息时间。"""
+    deleted = db.execute("""SELECT n.id, n.content,
+        (SELECT d.task_title FROM admin_task_deletions d
+         WHERE d.task_id = n.task_id AND d.admin_id = n.actor_id ORDER BY d.id DESC LIMIT 1) AS task_title
+        FROM notifications n WHERE n.kind = 'admin_task_deleted'
+        AND (n.title = '你发布的任务已被管理员删除' OR n.content LIKE '你发布的任务%')""").fetchall()
+    for item in deleted:
+        title = item['task_title']
+        if title is None:
+            match = re.search(r'任务“(.*?)”（任务 ID：\d+）', item['content'], re.S)
+            title = match.group(1) if match else '原任务'
+        db.execute('UPDATE notifications SET title = ?, content = ? WHERE id = ?',
+                   (ADMIN_DELETED_NOTICE_TITLE, admin_task_deleted_text(title), item['id']))
+    receipts = db.execute("""SELECT id, content FROM notifications WHERE kind = 'feedback_received'
+        AND (title = '管理员已收到你的意见反馈' OR content LIKE '你的意见反馈%')""").fetchall()
+    for item in receipts:
+        _, separator, original = item['content'].partition('反馈内容：')
+        content = feedback_received_text(original) if separator else '您的意见反馈已成功送达项目开发团队，我们将查看并处理。感谢您的建议！'
+        db.execute('UPDATE notifications SET title = ?, content = ? WHERE id = ?',
+                   (FEEDBACK_RECEIVED_NOTICE_TITLE, content, item['id']))
+    # 按通知类型替换固定称呼片段，避免改动反馈、公告和姓名等用户填写的内容。
+    replacements = [
+        ('friend_request', ' 申请添加你为好友。', ' 申请添加您为好友。'),
+        ('friend_accepted', ' 接受了你的好友申请。', ' 接受了您的好友申请。'),
+        ('task_invitation', ' 向你发送了任务「', ' 向您发送了任务「'),
+        ('welcome', '你的校园冒险已开启', '您的校园冒险已开启'),
+        ('welcome', '第一站，你说了算', '第一站，您说了算'),
+        ('task_checkin', ' 打卡了你的任务「', ' 打卡了您的任务「'),
+        ('public_task_checkin', ' 打卡了你的任务「', ' 打卡了您的任务「'),
+    ]
+    db.execute("UPDATE notifications SET title = '您的任务有新打卡' WHERE kind IN ('task_checkin','public_task_checkin') AND title = '你的任务有新打卡'")
+    for kind, old, new in replacements:
+        db.execute('UPDATE notifications SET content = replace(content, ?, ?) WHERE kind = ? AND instr(content, ?) > 0',
+                   (old, new, kind, old))
 
 
 def normalize_browser_audio(raw: bytes) -> bytes:
@@ -227,6 +289,7 @@ def create_app():
             db.execute(ADMIN_TASK_DELETIONS_SQL)
             migrate_web_appearance(db)
             migrate_web_passwords(db)
+            migrate_web_notification_copy(db)
             db.execute("""DELETE FROM notifications WHERE kind = 'announcement'
                 AND julianday(created_at) < (
                     SELECT MIN(julianday(registered.created_at)) FROM (
@@ -452,6 +515,14 @@ def create_app():
                 'INSERT INTO admin_task_deletions(admin_id, task_id, task_title, creator_id, deleted_at) VALUES (?, ?, ?, ?, ?)',
                 (player['id'], task['id'], task['title'], task['creator_id'], timestamp),
             )
+            # 管理员删除他人任务后通知发布者，消息、删除记录和任务删除一起提交。
+            if task['creator_id'] != player['id']:
+                db.execute(
+                    'INSERT INTO notifications(recipient_id, kind, title, content, created_at, actor_id, task_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    (task['creator_id'], 'admin_task_deleted', ADMIN_DELETED_NOTICE_TITLE,
+                     admin_task_deleted_text(task['title']),
+                     timestamp, player['id'], task['id']),
+                )
         return {'deleted': True}
 
     route_overrides = {
@@ -649,11 +720,24 @@ def create_app():
         timestamp = game.now()
         with game.database() as db:
             db.execute('BEGIN IMMEDIATE')
+            # 先校验完整接收集合，任何 ID 无效时整条消息都不写入。
+            recipients = sorted(set(body.recipient_ids))
+            if body.audience == 'selected':
+                missing = [pid for pid in recipients if db.execute('SELECT 1 FROM players WHERE id = ?', (pid,)).fetchone() is None]
+                if missing:
+                    raise HTTPException(422, '以下用户 ID 不存在：' + '、'.join(map(str, missing)))
             announcement_id = db.execute('INSERT INTO announcements(title, content, created_at) VALUES (?, ?, ?)',
                                          (body.title, body.content, timestamp)).lastrowid
-            db.execute("""INSERT INTO notifications(recipient_id, kind, title, content, created_at, announcement_id)
-                SELECT id, 'announcement', ?, ?, ?, ? FROM players""", (body.title, body.content, timestamp, announcement_id))
-        return {'id': announcement_id}
+            if body.audience == 'all':
+                cursor = db.execute("""INSERT INTO notifications(recipient_id, kind, title, content, created_at, announcement_id)
+                    SELECT id, 'announcement', ?, ?, ?, ? FROM players""", (body.title, body.content, timestamp, announcement_id))
+                recipient_count = cursor.rowcount
+            else:
+                db.executemany("""INSERT INTO notifications(recipient_id, kind, title, content, created_at, announcement_id)
+                    VALUES (?, 'announcement', ?, ?, ?, ?)""",
+                    [(pid, body.title, body.content, timestamp, announcement_id) for pid in recipients])
+                recipient_count = len(recipients)
+        return {'id': announcement_id, 'recipient_count': recipient_count}
 
     @game.app.get('/api/admin/records')
     def admin_records(
@@ -686,9 +770,16 @@ def create_app():
 
     @game.app.post('/api/feedback', status_code=201)
     def submit_feedback(body: FeedbackInput, player=Depends(game.current_player)):
+        timestamp = game.now()
         with game.database() as db:
             feedback_id = db.execute('INSERT INTO feedback(player_id, content, created_at) VALUES (?, ?, ?)',
-                                     (player['id'], body.content, game.now())).lastrowid
+                                     (player['id'], body.content, timestamp)).lastrowid
+            # 回执表示反馈已送达项目开发团队，不表示管理员已经阅读或完成处理。
+            db.execute(
+                'INSERT INTO notifications(recipient_id, kind, title, content, created_at) VALUES (?, ?, ?, ?, ?)',
+                (player['id'], 'feedback_received', FEEDBACK_RECEIVED_NOTICE_TITLE,
+                 feedback_received_text(body.content), timestamp),
+            )
         return {'id': feedback_id}
 
     @game.app.middleware('http')

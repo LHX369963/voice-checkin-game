@@ -59,11 +59,11 @@ def migrate_notifications(db):
         INSERT INTO notifications(recipient_id, kind, title, content, created_at)
         VALUES (NEW.id, 'welcome', '欢迎加入声控打卡', '叮咚！欢迎加入 BIT 声控打卡 🎉
 
-你的校园冒险已开启！去附近找个任务，到达目的地，念出打卡咒语，用声音留下“我来过”的印记 🎤
+您的校园冒险已开启！去附近找个任务，到达目的地，念出打卡咒语，用声音留下“我来过”的印记 🎤
 
 想当任务发起人？发布一个任务，邀请好友来挑战。也可以接下好友的邀请，看看谁才是行动派！
 
-准备好了吗？第一站，你说了算 ✨',
+准备好了吗？第一站，您说了算 ✨',
             strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now'));
         END""")
 

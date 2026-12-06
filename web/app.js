@@ -15,7 +15,9 @@
   // 通知分类的文字与配色由预览和完整消息页共用。
   const NOTIFICATION_TYPES = {
     welcome: { label: '欢迎消息', color: 'info' },
-    announcement: { label: '系统公告', color: 'admin-badge' },
+    announcement: { label: '系统消息', color: 'admin-badge' },
+    admin_task_deleted: { label: '系统消息', color: 'admin-badge' },
+    feedback_received: { label: '系统消息', color: 'admin-badge' },
     friend_request: { label: '好友申请', color: 'pending' },
     friend_accepted: { label: '好友申请通过', color: 'pending' },
     task_invitation: { label: '任务邀请', color: 'pending' },
@@ -425,8 +427,8 @@
     let participationText = ''
     if (status === 'open') {
       if (task.visibility === 'directed' && task.assignment_state !== 'accepted') {
-        participationText = ({ pending: '等待你接受任务', rejected: '你已拒绝这项任务', cancelled: '邀请已取消' })[task.assignment_state] || '好友定向任务'
-      } else if (myCount > 0) participationText = canChallenge ? '你可以再次打卡' : '你已完成这项任务'
+        participationText = ({ pending: '等待您接受任务', rejected: '您已拒绝这项任务', cancelled: '邀请已取消' })[task.assignment_state] || '好友定向任务'
+      } else if (myCount > 0) participationText = canChallenge ? '您可以再次打卡' : '您已完成这项任务'
       else if (count >= limit) participationText = '首次打卡名额已满'
       else participationText = canChallenge ? '' : '当前无法打卡，请刷新任务'
     }
@@ -795,10 +797,10 @@
     return `<span${color ? ` style="color:${color}"` : ''}>${esc(player.nickname)}</span>${showAdmin && player.is_admin ? '<span class="badge admin-badge">管理员</span>' : ''}`
   }
 
-  // 统一通知分类标签，已读消息沿用消息页的中性配色。
+  // 分类标签保留各自配色，已读与未读通过状态文字和绿点区分。
   function notificationBadgeHtml(item) {
     const { label = '消息通知', color = '' } = NOTIFICATION_TYPES[item.kind] || {}
-    return `<span class="badge ${item.read_at ? '' : color}">${esc(label)}</span>`
+    return `<span class="badge ${color}">${esc(label)}</span>`
   }
 
   // 绘制顶部账号和通知入口，为电脑端提供个人信息与最近消息悬浮卡。
@@ -1663,7 +1665,7 @@
           ${task.assignment_state === 'pending' && task.status === 'open' ? `
             <div class="section invitation">
               <div class="section-heading">
-                <div class="title">好友邀请你挑战</div>
+                <div class="title">好友邀请您挑战</div>
                 <span class="badge pending">待接受</span>
               </div>
               <div class="decision-actions">
@@ -1724,7 +1726,7 @@
             <div class="task-detail-side">
               ${!task.canChallenge && state.player ? `
                 <div class="section result-section">
-                  <div class="title ${task.myCompleted ? 'success' : ''}">${esc(task.myCompleted ? '你已打卡成功' : task.participationText || task.statusText)}</div>
+                  <div class="title ${task.myCompleted ? 'success' : ''}">${esc(task.myCompleted ? '您已打卡成功' : task.participationText || task.statusText)}</div>
                   ${task.myCompleted ? `<div class="meta">累计 ${task.my_checkin_count} 次 · ${esc(task.myCompletedAt)}</div>` : ''}
                   ${task.status !== 'open' ? '<div class="hint">打卡记录已保留</div>' : ''}
                   ${elapsedText ? `<div class="meta">本次验证用时 ${esc(elapsedText)}</div>` : ''}
@@ -3183,7 +3185,7 @@
       }
     }
     stage.querySelector('#s-about').onclick = () => {
-      showModalDialog({ title: '关于声控打卡', content: 'BIT 声控打卡 V2.0 · 多端网页版\n支持手机、平板与电脑浏览器访问。', showCancel: false })
+      showModalDialog({ title: '关于声控打卡', content: 'BIT 声控打卡 V2.0 · 多端网页版\n支持手机、平板与电脑浏览器访问。\n开发与维护：BIT声控打卡项目开发团队。', showCancel: false })
     }
   }
 
@@ -3321,14 +3323,14 @@
         ${error ? `<div class="error" role="alert">${esc(error)}</div>` : ''}
         <div class="notification-list" aria-busy="${loading}">
           ${items.map(item => `<article class="section notification-card ${item.read_at ? '' : 'notification-unread'}">
-            <div class="section-heading">${notificationBadgeHtml(item)}<span class="meta">${esc(formatTime(item.created_at))}</span></div>
+            <div class="section-heading">${notificationBadgeHtml(item)}<div class="notification-time-status"><span class="meta">${esc(formatTime(item.created_at))}</span>${item.read_at ? '' : '<span class="notification-unread-dot" role="img" aria-label="未读消息"></span>'}</div></div>
             <div class="title">${esc(item.title)}</div><div class="notification-content">${esc(item.content)}</div>
             <div class="notification-actions">
               ${!item.read_at ? `<button type="button" class="button-link" data-size="mini" data-read-notification="${item.id}" ${busy || loading ? 'disabled' : ''}>标为已读</button>` : '<span class="meta">已读</span>'}
               ${item.kind === 'friend_request' || item.kind === 'friend_accepted' || (item.task_id && item.task_exists) ? `<button type="button" class="button-soft" data-size="mini" data-open-notification="${item.id}" ${busy || loading ? 'disabled' : ''}>${item.kind === 'friend_request' ? '查看申请' : item.kind === 'friend_accepted' ? '查看好友' : '查看任务'}</button>` : item.task_id ? '<span class="meta">任务已删除或无法查看</span>' : ''}
             </div></article>`).join('')}
         </div>
-        ${loading ? '<div class="loading" role="status">正在加载消息</div>' : !items.length && !error ? '<div class="section empty"><div class="title">暂无消息</div><div class="meta">好友和任务的新动态将在这里通知你</div></div>' : ''}
+        ${loading ? '<div class="loading" role="status">正在加载消息</div>' : !items.length && !error ? '<div class="section empty"><div class="title">暂无消息</div><div class="meta">好友和任务的新动态将在这里通知您</div></div>' : ''}
         ${nextBefore ? `<button type="button" class="button-soft load-more" id="notifications-more" ${loading || busy ? 'disabled' : ''}>加载更多</button>` : ''}
       </div>`
       stage.querySelector('#notifications-refresh').onclick = () => load(null, true)
@@ -3393,36 +3395,73 @@
     await load()
   }
 
-  // 为管理员提供公告发布表单并校验提交内容。
+  // 管理员可向当前所有用户或指定的一个、多个用户 ID 发布系统消息。
   function renderAnnouncementPage(stage) {
     if (!state.player?.is_admin) {
       stage.innerHTML = '<div class="page"><div class="section">需要管理员身份</div></div>'
       return
     }
+    let audience = 'all'
     stage.innerHTML = `<div class="page settings-page"><form class="section" id="announcement-form">
-      <div class="title">发布系统公告</div><div class="meta">公告将发送给当前所有用户。</div>
-      <div class="field"><label class="field-label" for="announcement-title">公告标题</label><input class="input" id="announcement-title" maxlength="100" required></div>
-      <div class="field"><label class="field-label" for="announcement-content">公告内容</label><textarea class="input" rows="6" id="announcement-content" maxlength="2000" required></textarea></div>
+      <div class="title">发布系统消息</div>
+      <div class="field">
+        <div class="field-label">接收范围</div>
+        <div class="tabs" role="group" aria-label="接收范围">
+          <button type="button" class="tab selected" data-message-audience="all" aria-pressed="true">所有用户</button>
+          <button type="button" class="tab" data-message-audience="selected" aria-pressed="false">指定用户 ID</button>
+        </div>
+        <div class="meta" id="announcement-audience-hint">发送给当前所有用户。</div>
+      </div>
+      <div class="field" id="announcement-recipients-field" hidden><label class="field-label" for="announcement-recipients">接收用户 ID</label><input class="input" id="announcement-recipients" placeholder="例如：1, 3, 5"><div class="meta">多个 ID 可用逗号、空格或顿号分隔。</div></div>
+      <div class="field"><label class="field-label" for="announcement-title">消息标题</label><input class="input" id="announcement-title" maxlength="100" required></div>
+      <div class="field"><label class="field-label" for="announcement-content">消息内容</label><textarea class="input" rows="6" id="announcement-content" maxlength="2000" required></textarea></div>
       <div class="error" id="announcement-error" role="alert" hidden></div>
-      <button type="submit" class="button-primary settings-submit">发布公告</button>
+      <button type="submit" class="button-primary settings-submit">发布系统消息</button>
     </form></div>`
     const token = state.player.token
+    // 切换范围保留未提交的 ID 输入，提交时按当前范围决定接收集合。
+    const setAudience = value => {
+      audience = value
+      stage.querySelectorAll('[data-message-audience]').forEach(button => {
+        const selected = button.dataset.messageAudience === value
+        button.classList.toggle('selected', selected)
+        button.setAttribute('aria-pressed', String(selected))
+      })
+      stage.querySelector('#announcement-recipients-field').hidden = value !== 'selected'
+      stage.querySelector('#announcement-recipients').required = value === 'selected'
+      stage.querySelector('#announcement-audience-hint').textContent = value === 'all' ? '发送给当前所有用户。' : '发送给下方指定的用户。'
+      setInlineError(stage, '#announcement-error', '')
+    }
+    stage.querySelectorAll('[data-message-audience]').forEach(button => { button.onclick = () => setAudience(button.dataset.messageAudience) })
     stage.querySelector('#announcement-form').onsubmit = async event => {
       event.preventDefault()
+      const button = stage.querySelector('[type="submit"]')
+      if (button.disabled) return
       const title = stage.querySelector('#announcement-title').value.trim()
       const content = stage.querySelector('#announcement-content').value.trim()
-      if (!title || !content) { setInlineError(stage, '#announcement-error', '请填写公告标题和内容'); return }
-      const button = stage.querySelector('[type="submit"]')
+      if (!title || !content) { setInlineError(stage, '#announcement-error', '请填写消息标题和内容'); focusFormError(stage, !title ? '#announcement-title' : '#announcement-content'); return }
+      let recipientIds = []
+      if (audience === 'selected') {
+        const values = stage.querySelector('#announcement-recipients').value.trim().split(/[\s,，、;；]+/).filter(Boolean)
+        if (!values.length || values.some(value => !/^[0-9]+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) <= 0)) {
+          setInlineError(stage, '#announcement-error', '请填写有效的正整数用户 ID，多个 ID 用逗号或空格分隔。')
+          focusFormError(stage, '#announcement-recipients')
+          return
+        }
+        recipientIds = [...new Set(values.map(Number))]
+      }
       button.disabled = true
       setInlineError(stage, '#announcement-error', '')
       try {
-        await apiRequest('/admin/announcements', { method: 'POST', data: { title, content }, auth: 'required' })
+        const result = await apiRequest('/admin/announcements', { method: 'POST', data: { title, content, audience, recipient_ids: recipientIds }, auth: 'required' })
         if (!stage.isConnected || state.player?.token !== token) return
         stage.querySelector('#announcement-form').reset()
-        showToast('公告已发布')
+        setAudience('all')
+        showToast(`系统消息已发送给 ${result.recipient_count} 位用户`)
         refreshNotificationCount()
-      } catch (err) { if (stage.isConnected) setInlineError(stage, '#announcement-error', err.message) }
-      finally { button.disabled = false }
+      } catch (err) {
+        if (stage.isConnected) { setInlineError(stage, '#announcement-error', err.message); focusFormError(stage, '#announcement-error') }
+      } finally { button.disabled = false }
     }
   }
 
@@ -3439,7 +3478,7 @@
     state.cleanup = () => { active = false }
     stage.innerHTML = `
       <div class="page settings-page admin-page">
-        <div class="section-heading"><div class="title">管理功能</div><button type="button" class="button-primary" data-size="mini" id="admin-announcement">发布公告</button></div>
+        <div class="section-heading"><div class="title">管理功能</div><button type="button" class="button-primary" data-size="mini" id="admin-announcement">发布系统消息</button></div>
         <div class="tabs admin-record-tabs" role="group" aria-label="管理记录类型">
           <button type="button" class="tab selected" data-admin-kind="feedback" aria-pressed="true">意见反馈</button>
           <button type="button" class="tab" data-admin-kind="deletions" aria-pressed="false">删除记录</button>
@@ -3518,7 +3557,7 @@
       ['位置与任务记录', '位置用于显示当前位置、计算距离和校验打卡范围。发布的任务包含所选地点与坐标，按公开或好友定向规则展示；打卡记录和统计保存在服务器。'],
       ['麦克风与录音', '开始语音打卡时使用麦克风。录音上传至服务器进行转写与咒语核对，原始录音不会作为历史记录长期保存；成功记录会保存转写结果和打卡信息。检查权限中的麦克风检测不会录音或上传音频。'],
       ['地图服务', '地图展示、地点搜索与地点名称查询使用高德地图服务，相关地图范围、搜索内容和选点坐标会发送给高德。'],
-      ['问题反馈', '反馈内容、提交账号与提交时间保存在现有服务器数据库，供小组排查问题。请勿在反馈中填写密码等敏感信息。'],
+      ['问题反馈', '反馈内容、提交账号与提交时间保存在现有服务器数据库，供项目开发团队排查问题。请勿在反馈中填写密码等敏感信息。'],
       ['权限管理', '位置和麦克风权限由浏览器及设备系统管理，可随时在站点设置中关闭。关闭后，对应的定位或录音功能可能无法使用。']
     ]
     stage.innerHTML = `<div class="page settings-page settings-copy">${(section === 'privacy' ? privacy : help).map(([title, content]) => `<div class="section"><div class="title">${title}</div><p>${content}</p></div>`).join('')}</div>`
@@ -3530,7 +3569,7 @@
       <div class="page settings-page"><form id="feedback-form" class="section">
         <div class="section-heading"><label for="feedback-content" class="title">问题描述</label><span class="meta" id="feedback-count">0 / 1000</span></div>
         <textarea id="feedback-content" class="input" rows="6" maxlength="1000" placeholder="请描述遇到的问题、操作步骤和出现的提示" required></textarea>
-        <div class="meta">反馈会关联当前账号，供小组查看和排查问题。</div>
+        <div class="meta">反馈会关联当前账号，供项目开发团队查看和排查问题。</div>
         <div id="feedback-error" class="field-error" role="alert" hidden></div>
         <button type="submit" class="button-primary settings-submit" id="feedback-submit">提交反馈</button>
       </form></div>`
@@ -3552,6 +3591,7 @@
         stage.querySelector('#feedback-content').value = ''
         stage.querySelector('#feedback-count').textContent = '0 / 1000'
         showToast('反馈成功')
+        refreshNotificationCount()
       } catch (err) { if (!stage.isConnected) return; error.textContent = err.message; error.hidden = false; focusFormError(stage, '#feedback-error') }
       finally { button.disabled = false }
     }
@@ -4074,7 +4114,7 @@
           ` : `
             <div class="empty">
               <div class="title">还没有人上榜</div>
-              <div class="meta">成功打卡后留下你的名次</div>
+              <div class="meta">成功打卡后留下您的名次</div>
               <button type="button" class="button-primary" id="rk-tasks">查看任务</button>
             </div>
           `}
@@ -4160,7 +4200,7 @@
       renderProfileEditPage(stage)
     } else if (head === 'settings') {
       const section = parts[1]
-      const titles = { password: '修改密码', permissions: '检查权限', help: '使用帮助', feedback: '问题反馈', privacy: '隐私说明', admin: '管理功能', announcements: '发布公告' }
+      const titles = { password: '修改密码', permissions: '检查权限', help: '使用帮助', feedback: '问题反馈', privacy: '隐私说明', admin: '管理功能', announcements: '发布系统消息' }
       updateHeaderAndTabs({ title: titles[section] || '设置', activeTab: 'profile', showBack: true })
       if (section === 'password') renderPasswordPage(stage)
       else if (section === 'permissions') renderPermissionsPage(stage)

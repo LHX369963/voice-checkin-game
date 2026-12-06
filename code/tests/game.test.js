@@ -13,10 +13,10 @@ test('参与提示区分邀请、满额、本人完成和重复打卡', t => {
   const cases = [
     [{}, true, '到达地点后可以打卡'],
     [{ participant_count: 1 }, false, '首次打卡名额已满'],
-    [{ participant_count: 1, my_checkin_count: 1 }, false, '你已完成这项任务'],
-    [{ participant_count: 1, my_checkin_count: 1, allow_repeat: true }, true, '你可以再次打卡'],
-    [{ visibility: 'directed', assignment_state: 'pending' }, false, '等待你接受任务'],
-    [{ visibility: 'directed', assignment_state: 'rejected' }, false, '你已拒绝这项任务'],
+    [{ participant_count: 1, my_checkin_count: 1 }, false, '您已完成这项任务'],
+    [{ participant_count: 1, my_checkin_count: 1, allow_repeat: true }, true, '您可以再次打卡'],
+    [{ visibility: 'directed', assignment_state: 'pending' }, false, '等待您接受任务'],
+    [{ visibility: 'directed', assignment_state: 'rejected' }, false, '您已拒绝这项任务'],
     [{ visibility: 'directed', assignment_state: 'accepted' }, true, '到达地点后可以打卡'],
     [{ status: 'closed', allow_repeat: true, my_checkin_count: 1 }, false, '']
   ]

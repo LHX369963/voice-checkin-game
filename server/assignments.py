@@ -28,7 +28,7 @@ def replace_pending(db, task_id, recipients, timestamp):
     name = db.execute('SELECT nickname FROM players WHERE id = ?', (task['creator_id'],)).fetchone()[0]
     for receiver in recipients:
         if receiver not in previous:
-            notify(db, receiver, 'task_invitation', '收到好友任务', f'{name} 向你发送了任务「{task["title"]}」。',
+            notify(db, receiver, 'task_invitation', '收到好友任务', f'{name} 向您发送了任务「{task["title"]}」。',
                    timestamp, actor_id=task['creator_id'], task_id=task_id)
 
 

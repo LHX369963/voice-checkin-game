@@ -21,5 +21,5 @@
     </view>
     <view class="list-footer" wx:if="{{totalCount > limit}}">前 {{limit}} 名</view>
   </view>
-  <view class="empty" wx:if="{{!loading && !error && !players.length}}"><icon type="info" size="32" color="#55665d" /><view class="title">还没有人上榜</view><view class="meta">成功打卡后留下你的名次</view><button class="button-primary" type="primary" bindtap="openTasks">查看任务</button></view>
+  <view class="empty" wx:if="{{!loading && !error && !players.length}}"><icon type="info" size="32" color="#55665d" /><view class="title">还没有人上榜</view><view class="meta">成功打卡后留下您的名次</view><button class="button-primary" type="primary" bindtap="openTasks">查看任务</button></view>
 </view>

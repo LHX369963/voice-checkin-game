@@ -9,7 +9,7 @@
       <view class="meta published-time"><text>发布于 {{task.timeText}}</text></view>
       <view class="participation-note" wx:if="{{task.participationText}}" aria-role="status">{{task.participationText}}</view>
     </view>
-    <view class="section invitation" wx:if="{{task.assignment_state === 'pending' && task.status === 'open'}}"><view class="section-heading"><view class="title">好友邀请你挑战</view><text class="badge pending">待接受</text></view><view class="decision-actions"><button data-decision="rejected" bindtap="decideAssignment" disabled="{{managing}}">拒绝</button><button class="button-primary" type="primary" data-decision="accepted" bindtap="decideAssignment" disabled="{{managing}}">接受任务</button></view>
+    <view class="section invitation" wx:if="{{task.assignment_state === 'pending' && task.status === 'open'}}"><view class="section-heading"><view class="title">好友邀请您挑战</view><text class="badge pending">待接受</text></view><view class="decision-actions"><button data-decision="rejected" bindtap="decideAssignment" disabled="{{managing}}">拒绝</button><button class="button-primary" type="primary" data-decision="accepted" bindtap="decideAssignment" disabled="{{managing}}">接受任务</button></view>
       <view class="error" wx:if="{{error && errorArea === 'invitation'}}" aria-role="alert">
         <view class="error-title">未能处理好友邀请</view>
         <view class="error-detail">{{error}}</view>
@@ -17,7 +17,7 @@
     </view>
     <view class="section result-section" wx:if="{{!task.canChallenge}}">
       <icon wx:if="{{task.myCompleted}}" type="success" size="32" color="#096448" />
-      <view class="title {{task.myCompleted ? 'success' : ''}}">{{task.myCompleted ? '你已打卡成功' : task.participationText || task.statusText}}</view>
+      <view class="title {{task.myCompleted ? 'success' : ''}}">{{task.myCompleted ? '您已打卡成功' : task.participationText || task.statusText}}</view>
       <view class="meta" wx:if="{{task.myCompleted}}">累计 {{task.my_checkin_count}} 次 · {{completedAt}}</view>
       <view class="hint" wx:if="{{task.status !== 'open'}}">打卡记录已保留</view>
       <view class="meta" wx:if="{{elapsedText}}">本次验证用时 {{elapsedText}}</view>
@@ -113,7 +113,7 @@
     </view>
     <view class="section pending-upload" wx:if="{{pendingUpload && (phase !== 'submitting' || !task.canChallenge)}}">
       <view class="title">{{pendingState === 'ready' ? '可重传原录音' : pendingState === 'expired' ? '原录音已失效' : '上次打卡结果待确认'}}</view>
-      <view class="meta recovery-hint">{{pendingState === 'ready' ? '暂未查到成功记录，可以提交原录音。' : pendingState === 'expired' ? '暂未查到成功记录。你可以再查一次，或结束这次查询后重新录音。' : '查询会先检查本次打卡是否成功。'}}</view>
+      <view class="meta recovery-hint">{{pendingState === 'ready' ? '暂未查到成功记录，可以提交原录音。' : pendingState === 'expired' ? '暂未查到成功记录。您可以再查一次，或结束这次查询后重新录音。' : '查询会先检查本次打卡是否成功。'}}</view>
       <view wx:if="{{error && errorArea === 'recovery'}}" class="error" aria-role="alert">
         <view class="error-title">未能确认打卡结果</view><view class="error-detail">{{error}}</view>
       </view>

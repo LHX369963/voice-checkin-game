@@ -31,7 +31,7 @@ Page({
       this.setData({ players: result.players.slice(0, DISPLAY_LIMIT).map(view), myRank: result.my_rank ? view(result.my_rank) : null,
         playerId: player.id, totalCount: result.total_count, limit: DISPLAY_LIMIT })
     } catch (error) {
-      if (this._visible && request === this._load) this.setData({ error: error.statusCode === 404 ? '排行服务尚未更新，你可以先去查看任务。' : api.errorText(error),
+      if (this._visible && request === this._load) this.setData({ error: error.statusCode === 404 ? '排行服务尚未更新，您可以先去查看任务。' : api.errorText(error),
         rankingsUnavailable: error.statusCode === 404 || error.code === 'UPGRADE_REQUIRED',
         ...(error.statusCode === 401 ? { players: [], myRank: null, playerId: null, totalCount: 0 } : {}) })
     } finally {

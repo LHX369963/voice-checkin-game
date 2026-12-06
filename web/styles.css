@@ -163,6 +163,8 @@ button:disabled { cursor: not-allowed; }
 .notification-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .notification-card { overflow-wrap: anywhere; }
 .notification-unread { border-left: 3px solid var(--brand); }
+.notification-time-status { display: inline-flex; align-items: center; gap: 10px; }
+.notification-unread-dot { width: 12px; height: 12px; flex-shrink: 0; border-radius: 50%; background: var(--brand); }
 .notification-content { margin: 8px 0 12px; white-space: pre-wrap; }
 .notification-card .section-heading { flex-wrap: wrap; gap: 8px; }
 .notification-card .badge.admin-badge { margin-left: 0; }

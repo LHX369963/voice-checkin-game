@@ -54,7 +54,7 @@ def require_checkin(task, version):
     if task['version'] != version:
         raise HTTPException(409, '任务已更新，请刷新后再打卡')
     if task['my_checkin_count'] and not task['allow_repeat']:
-        raise HTTPException(409, '你已完成这项任务，每名玩家可成功一次')
+        raise HTTPException(409, '您已完成这项任务，每名玩家可成功一次')
     if not task['can_checkin']:
         raise HTTPException(409, '任务已结束、名额已满或当前玩家尚无打卡资格')
 

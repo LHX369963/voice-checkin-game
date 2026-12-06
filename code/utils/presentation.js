@@ -14,8 +14,8 @@ function taskView(task) {
   let participationText = ''
   if (status === 'open') {
     if (task.visibility === 'directed' && task.assignment_state !== 'accepted') {
-      participationText = ({ pending: '等待你接受任务', rejected: '你已拒绝这项任务', cancelled: '邀请已取消' })[task.assignment_state] || '好友定向任务'
-    } else if (myCount > 0) participationText = canChallenge ? '你可以再次打卡' : '你已完成这项任务'
+      participationText = ({ pending: '等待您接受任务', rejected: '您已拒绝这项任务', cancelled: '邀请已取消' })[task.assignment_state] || '好友定向任务'
+    } else if (myCount > 0) participationText = canChallenge ? '您可以再次打卡' : '您已完成这项任务'
     else if (count >= limit) participationText = '首次打卡名额已满'
     else participationText = canChallenge ? '到达地点后可以打卡' : '当前无法打卡，请刷新任务'
   }
