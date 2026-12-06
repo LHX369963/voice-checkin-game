@@ -206,6 +206,15 @@ def migrate_web_notification_copy(db):
     for kind, old, new in replacements:
         db.execute('UPDATE notifications SET content = replace(content, ?, ?) WHERE kind = ? AND instr(content, ?) > 0',
                    (old, new, kind, old))
+    # 根据通知类型补充任务范围，保留原有消息时间、已读状态与任务标题。
+    for kind, task_type in [('public_task_checkin', '公开任务'), ('task_checkin', '好友定向任务')]:
+        db.execute("UPDATE notifications SET title = ? WHERE kind = ? AND title = '您的任务有新打卡'",
+                   (f'您的{task_type}有新打卡', kind))
+        notices = db.execute('SELECT id, content FROM notifications WHERE kind = ?', (kind,)).fetchall()
+        for notice in notices:
+            content = notice['content'].replace(' 打卡了您的任务「', f' 打卡了您的{task_type}「', 1)
+            if content != notice['content']:
+                db.execute('UPDATE notifications SET content = ? WHERE id = ?', (content, notice['id']))
 
 
 def normalize_browser_audio(raw: bytes) -> bytes:

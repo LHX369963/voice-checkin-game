@@ -832,7 +832,10 @@
         </button>
         <div class="nav-profile-popover" role="tooltip" aria-label="个人信息">
           <div class="nav-profile-card">
-            <div class="nav-profile-name">${playerNameHtml(state.player)}</div>
+            <div class="nav-profile-heading">
+              ${avatarHtml(state.player.avatar_url || '', 'friend-avatar')}
+              <div class="nav-profile-name">${playerNameHtml(state.player)}</div>
+            </div>
             <div class="meta">ID：${esc(state.player.id)}</div>
             ${state.player.signature ? `<div class="meta nav-profile-signature">${esc(state.player.signature)}</div>` : ''}
             <div class="nav-profile-counts">
