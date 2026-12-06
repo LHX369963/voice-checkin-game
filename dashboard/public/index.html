@@ -47,8 +47,9 @@
     <nav class="nav" aria-label="看板导航"><div class="nav-label">WORKSPACE</div>
       <a class="active" href="#overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>项目概览</a>
       <a href="#status"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>服务状态</a>
-      <a href="#tasks"><svg viewBox="0 0 24 24"><path d="m4 6 2 2 4-4M13 6h7M4 14l2 2 4-4M13 14h7M13 20h7"/></svg>任务与里程碑</a>
+      <a href="#activity"><svg viewBox="0 0 24 24"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>开发活动</a>
       <a href="#updates"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4zM8 8h8M8 12h5"/></svg>进度更新</a>
+      <a href="#tasks"><svg viewBox="0 0 24 24"><path d="m4 6 2 2 4-4M13 6h7M4 14l2 2 4-4M13 14h7M13 20h7"/></svg>任务与里程碑</a>
     </nav>
     <div class="side-footer">项目空间<span>课程设计 · 开发进度</span></div>
   </aside>
@@ -77,7 +78,7 @@
         </div>
         <div class="svc-list" id="service-list"></div>
       </section>
-      <div class="grid">
+      <div class="grid" id="activity">
         <section class="panel"><div class="panel-head"><div><h2>开发活动</h2><div class="panel-sub">默认分支的提交趋势</div></div><span class="tag">最近 7 天</span></div><div class="chart" id="chart" aria-label="最近七天的每日提交数"></div><div class="chart-footer"><span class="legend"></span>代码提交<span style="margin-left:auto" id="branch-label">—</span></div></section>
         <section class="panel ai-panel"><div class="panel-head"><h2>AI 项目摘要</h2><span class="badge gray" id="ai-status">等待摘要</span></div><span class="ai-label">✧ 项目进展一览</span><p id="ai-summary" style="white-space:pre-wrap">正在加载项目摘要。</p><div class="ai-placeholder" id="ai-note">根据项目活动与团队进度自动汇总。</div></section>
       </div>
