@@ -2636,7 +2636,7 @@
             ` : `
               <div class="setting-row">
                 <div>首次打卡人数上限</div>
-                <div class="number-field"><input id="c-limit" type="number" min="1" value="${esc(data.maxSuccessCount)}"><span>人</span></div>
+                <div class="number-field"><input id="c-limit" type="number" inputmode="numeric" min="1" step="1" value="${esc(data.maxSuccessCount)}"><span>人</span></div>
               </div>
               ${data.fieldErrors.maxSuccessCount ? `<div class="field-error">${esc(data.fieldErrors.maxSuccessCount)}</div>` : ''}
             `}
@@ -2651,7 +2651,7 @@
             <div>
               <div class="setting-row">
                 <div>打卡半径</div>
-                <div class="number-field"><input id="c-radius" type="number" min="1" value="${esc(data.radius)}"><span>米</span></div>
+                <div class="number-field"><input id="c-radius" type="number" inputmode="numeric" min="1" step="1" value="${esc(data.radius)}"><span>米</span></div>
               </div>
               <input id="c-slider" class="slider-input" type="range" min="1" max="100" step="1" value="${data.radiusSlider}">
               <div class="slider-labels meta"><span>1 米</span><span>100 米</span></div>
@@ -2777,8 +2777,9 @@
         const spell = data.spell.trim()
         if (!data.place) { data.fieldErrors.place = '请选择任务地点'; draw(); focusFormError(stage, '#c-choose-place'); return }
         if (!spell || !/[A-Za-z0-9\u4e00-\u9fff]/.test(spell)) { data.fieldErrors.spell = '咒语需要包含可朗读的文字'; draw(); focusFormError(stage, '#c-spell'); return }
-        const radiusNum = Number.parseInt(data.radius, 10)
-        if (!Number.isSafeInteger(radiusNum) || radiusNum < 1) { data.error = '打卡半径须为正整数'; draw(); focusFormError(stage, '#c-radius'); return }
+        // 对完整输入校验正整数，避免小数或指数写法被截断后提交。
+        const radiusNum = Number(data.radius)
+        if (!/^\d+$/.test(data.radius.trim()) || !Number.isSafeInteger(radiusNum) || radiusNum < 1) { data.error = '打卡半径须为正整数'; draw(); focusFormError(stage, '#c-radius'); return }
 
         let limitNum = 1
         let recipientIds = []
@@ -2787,8 +2788,8 @@
           if (!recipientIds.length) { data.fieldErrors.recipients = '请至少选择一位接收好友'; draw(); focusFormError(stage, '#c-choose-friends'); return }
           limitNum = recipientIds.length
         } else {
-          limitNum = Number.parseInt(data.maxSuccessCount, 10)
-          if (!Number.isSafeInteger(limitNum) || limitNum < 1) { data.fieldErrors.maxSuccessCount = '首次打卡人数上限须为正整数'; draw(); focusFormError(stage, '#c-limit'); return }
+          limitNum = Number(data.maxSuccessCount)
+          if (!/^\d+$/.test(data.maxSuccessCount.trim()) || !Number.isSafeInteger(limitNum) || limitNum < 1) { data.fieldErrors.maxSuccessCount = '首次打卡人数上限须为正整数'; draw(); focusFormError(stage, '#c-limit'); return }
         }
 
         let deadline = null
