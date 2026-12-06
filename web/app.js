@@ -3667,19 +3667,21 @@
                 <div class="search-field" style="margin-bottom:12px">
                   <input id="f-filter" maxlength="20" value="${esc(friendKeyword)}" placeholder="搜索好友昵称">
                 </div>
-                <div class="friend-index-layout">
-                <div class="section friend-index-content">
+                <div class="section">
                   <div class="section-heading"><span class="meta">好友 · ${friends.length} 人</span></div>
-                  ${!friends.length ? '<div class="hint">还没有好友</div>' : (!visibleFriends.length ? '<div class="hint">未找到匹配的好友</div>' : visibleFriends.map((item, index) => `
-                    ${friendLetterHeading(visibleFriends, index)}
-                    <div class="friend-row" style="cursor:pointer" data-fid="${item.id}">
-                      ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
-                      <div class="friend-name">${esc(item.nickname)}</div>
-                      <span class="chevron">›</span>
+                  <div class="friend-index-layout">
+                    <div class="friend-index-content">
+                      ${!friends.length ? '<div class="hint">还没有好友</div>' : (!visibleFriends.length ? '<div class="hint">未找到匹配的好友</div>' : visibleFriends.map((item, index) => `
+                        ${friendLetterHeading(visibleFriends, index)}
+                        <div class="friend-row" style="cursor:pointer" data-fid="${item.id}">
+                          ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
+                          <div class="friend-name">${esc(item.nickname)}</div>
+                          <span class="chevron">›</span>
+                        </div>
+                      `).join(''))}
                     </div>
-                  `).join(''))}
-                </div>
-                ${friendLetterNav(visibleFriends)}
+                    ${friendLetterNav(visibleFriends)}
+                  </div>
                 </div>
               ` : ''}
 
@@ -3691,23 +3693,25 @@
                   <button type="button" class="button-primary" data-size="mini" id="f-do-search">搜索</button>
                 </div>
                 ${searched ? `
-                  <div class="friend-index-layout">
-                  <div class="section friend-index-content">
-                    ${!sortedSearchResults.length ? '<div class="hint">未找到玩家</div>' : sortedSearchResults.map((item, index) => `
-                      ${friendLetterHeading(sortedSearchResults, index)}
-                      <div class="friend-row">
-                        ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
-                        <div class="friend-name">
-                          ${esc(item.nickname)}
-                          ${item.relationship === 'friends' || item.relationship === 'outgoing' ? `<div class="meta">${item.relationship === 'friends' ? '已是好友' : '已申请'}</div>` : ''}
-                        </div>
-                        ${item.relationship === 'none' ? `<button type="button" class="button-soft" data-size="mini" data-add-id="${item.id}">添加</button>` : ''}
-                        ${item.relationship === 'incoming' ? '<button type="button" class="button-soft" data-size="mini" id="f-goto-in">处理申请</button>' : ''}
+                  <div class="section">
+                    <div class="friend-index-layout">
+                      <div class="friend-index-content">
+                        ${!sortedSearchResults.length ? '<div class="hint">未找到玩家</div>' : sortedSearchResults.map((item, index) => `
+                          ${friendLetterHeading(sortedSearchResults, index)}
+                          <div class="friend-row">
+                            ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
+                            <div class="friend-name">
+                              ${esc(item.nickname)}
+                              ${item.relationship === 'friends' || item.relationship === 'outgoing' ? `<div class="meta">${item.relationship === 'friends' ? '已是好友' : '已申请'}</div>` : ''}
+                            </div>
+                            ${item.relationship === 'none' ? `<button type="button" class="button-soft" data-size="mini" data-add-id="${item.id}">添加</button>` : ''}
+                            ${item.relationship === 'incoming' ? '<button type="button" class="button-soft" data-size="mini" id="f-goto-in">处理申请</button>' : ''}
+                          </div>
+                        `).join('')}
+                        ${hasMore ? '<div class="hint">匹配较多，请补充昵称</div>' : ''}
                       </div>
-                    `).join('')}
-                    ${hasMore ? '<div class="hint">匹配较多，请补充昵称</div>' : ''}
-                  </div>
-                  ${friendLetterNav(sortedSearchResults)}
+                      ${friendLetterNav(sortedSearchResults)}
+                    </div>
                   </div>
                 ` : ''}
               ` : ''}

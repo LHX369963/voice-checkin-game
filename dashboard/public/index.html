@@ -58,10 +58,10 @@
       <div class="heading"><div><div class="eyebrow">PROJECT OVERVIEW</div><h1 id="project-title">项目开发看板</h1><p id="project-description">查看开发活动、任务进度与团队更新。</p></div><div class="actions"><button class="button" id="refresh"><svg viewBox="0 0 24 24"><path d="M20 7a8 8 0 1 0 1 7M20 3v5h-5"/></svg>刷新数据</button></div></div>
       <div class="notice" id="notice" role="status" hidden></div>
       <div class="stats">
-        <article class="stat"><div class="stat-top">待办任务<span class="stat-icon">☷</span></div><div class="stat-value" id="stat-open">—</div><div class="stat-note" id="note-tasks">任务状态来自 GitHub Issues</div></article>
-        <article class="stat"><div class="stat-top">已合并 PR<span class="stat-icon">⑂</span></div><div class="stat-value" id="stat-pulls">—</div><div class="stat-note">已合并的代码变更</div></article>
-        <article class="stat"><div class="stat-top">近 7 天提交<span class="stat-icon">↗</span></div><div class="stat-value" id="stat-commits">—</div><div class="stat-note">默认分支最近的开发活动</div></article>
-        <article class="stat"><div class="stat-top">进度更新<span class="stat-icon">▤</span></div><div class="stat-value" id="stat-updates">—</div><div class="stat-note">团队主动发布的项目进展</div></article>
+        <article class="stat"><div class="stat-top">累计代码提交<span class="stat-icon">↗</span></div><div class="stat-value" id="stat-total-commits">—</div><div class="stat-note" id="note-total-commits">默认分支持续迭代</div></article>
+        <article class="stat"><div class="stat-top">项目代码规模<span class="stat-icon">&lt;/&gt;</span></div><div class="stat-value" id="stat-code-size">—</div><div class="stat-note" id="note-code-size">核心源码与多语言构成</div></article>
+        <article class="stat"><div class="stat-top">任务完成率<span class="stat-icon">✓</span></div><div class="stat-value" id="stat-completion">—</div><div class="stat-note" id="note-completion">团队协作与阶段目标</div></article>
+        <article class="stat"><div class="stat-top">累计服务监测<span class="stat-icon">◉</span></div><div class="stat-value" id="stat-checks">—</div><div class="stat-note" id="note-checks">线上服务可用性实测</div></article>
       </div>
       <section class="panel status-panel" id="status">
         <div class="panel-head"><div><h2>线上服务可用性监测</h2><div class="panel-sub">基于 Cloudflare Workers 定时实测的运行状态与可靠性指标</div></div><span class="tag" id="status-window">近 90 天</span></div>
@@ -89,7 +89,7 @@
         <section class="panel"><div class="panel-head"><h2>任务列表</h2><span class="tag" id="task-count">—</span></div><div id="tasks-list"></div></section>
         <section class="panel"><div class="panel-head"><h2>项目里程碑</h2><span class="tag">目标进度</span></div><div id="milestones"></div></section>
       </div>
-      <footer class="footer"><span>Progress · 用进展连接每一次开发</span><span>仓库活动定时同步 · 项目源码由私有仓库管理</span></footer>
+      <footer class="footer"><span>Progress · 用进展连接每一次开发</span><span>仓库活动定时同步 · 源码已开源</span></footer>
     </main>
   </div>
   <div class="status-tooltip" id="status-tooltip" hidden></div>
@@ -142,6 +142,10 @@
       $('rel-mttr-note').textContent = summary.recoveredCount > 0 ? `已恢复 ${summary.recoveredCount} 次故障` : '监测期间无故障恢复记录';
       $('rel-latency').textContent = summary.avgLatencyMs ? `${summary.avgLatencyMs} ms` : '—';
       $('rel-checks-note').textContent = `累计 ${summary.totalChecks || 0} 次检测 · 正常 ${summary.okChecks || 0} 次`;
+      const onlineCount = (data.services || []).filter(service => service.status === 'operational').length;
+      const totalSvc = (data.services || []).length;
+      $('stat-checks').textContent = Number(summary.totalChecks || 0).toLocaleString('en-US');
+      $('note-checks').textContent = `稳态可用度 ${formatPercent(summary.ass ?? 1)} · ${onlineCount}/${totalSvc} 服务在线`;
 
       $('service-list').replaceChildren(...(data.services || []).map(service => {
         const card = text('article', '', 'svc-card');
@@ -191,13 +195,20 @@
       $('ai-summary').textContent=summary?.text || (summary?.status==='error'?'摘要暂时生成失败，项目数据已同步。':'摘要将在定时同步后生成。');
       $('ai-note').textContent=summary?.generatedAt?'生成于 '+timestamp(summary.generatedAt)+' · AI 摘要供参考，以任务与团队进度为准。':'根据项目活动与团队进度自动汇总。';
       const open=data.tasks.filter(task=>task.state==='open').length;
-      $('stat-open').textContent=open;
-      $('note-tasks').textContent=`已完成 ${data.tasks.length-open} 项，共 ${data.tasks.length} 项`;
-      $('stat-pulls').textContent=data.pullRequests.filter(pull=>pull.state==='merged').length;
-      $('stat-updates').textContent=data.updates.length;
+      const done=data.tasks.length-open;
+      const completion=data.tasks.length?Math.round((done/data.tasks.length)*100):100;
+      const stats=data.stats||{};
       const dates=Array.from({length:7},(_,index)=>{const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()-6+index);return date;});
       const counts=dates.map(date=>data.commits.filter(commit=>{const day=new Date(commit.date);day.setHours(0,0,0,0);return +day===+date;}).length);
-      $('stat-commits').textContent=counts.reduce((sum,count)=>sum+count,0);
+      const commits7d=counts.reduce((sum,count)=>sum+count,0);
+      $('stat-total-commits').textContent=Number(stats.totalCommits||data.commits.length).toLocaleString('en-US');
+      $('note-total-commits').textContent=`近 7 天新增 ${commits7d} 次 · ${data.repository.branch} 分支`;
+      const codeBytes=Number(stats.codeBytes||0);
+      $('stat-code-size').textContent=codeBytes>=1024*1024?`${(codeBytes/(1024*1024)).toFixed(2)} MB`:codeBytes>0?`${Math.round(codeBytes/1024)} KB`:'—';
+      const langSummary=(stats.topLanguages||[]).map(item=>`${item.name} ${item.percent}%`).join(' · ');
+      $('note-code-size').textContent=langSummary?`${langSummary} · ${stats.languageCount||0} 种语言`:'核心源码统计同步中';
+      $('stat-completion').textContent=`${completion}%`;
+      $('note-completion').textContent=`已完成 ${done}/${data.tasks.length} 项${stats.contributorCount?` · ${stats.contributorCount} 位协作成员`:''}`;
       const maximum=Math.max(1,...counts);
       $('chart').replaceChildren(...dates.map((date,index)=>{const column=text('div','', 'chart-column');const space=text('div','', 'bar-space');const bar=text('div','', 'bar');bar.style.height=(counts[index]/maximum*100)+'%';space.append(bar);column.append(text('span',String(counts[index]),'chart-count'),space,text('span',dayFormat.format(date),'chart-label'));return column;}));
       $('commit-count').textContent=`最近 ${data.commits.length} 条`;

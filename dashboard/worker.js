@@ -56,8 +56,19 @@ export default {
         const row = await env.DB.prepare("SELECT payload, synced_at FROM dashboard_snapshot WHERE repository = ?")
           .bind(env.REPOSITORY).first();
         if (!row) return json({ error: "项目数据正在准备，请稍后刷新。" }, 503);
+        let payload = JSON.parse(row.payload);
+        let syncedAt = row.synced_at;
+        if (!payload.stats && env.GITHUB_APP_CONFIG) {
+          await syncRepository(env);
+          const fresh = await env.DB.prepare("SELECT payload, synced_at FROM dashboard_snapshot WHERE repository = ?")
+            .bind(env.REPOSITORY).first();
+          if (fresh) {
+            payload = JSON.parse(fresh.payload);
+            syncedAt = fresh.synced_at;
+          }
+        }
         // Publish the explicitly selected fields; raw GitHub responses stay outside storage.
-        return json({ ...JSON.parse(row.payload), syncedAt: row.synced_at }, 200, { "Cache-Control": "public, max-age=60" });
+        return json({ ...payload, syncedAt }, 200, { "Cache-Control": "public, max-age=60" });
       } catch {
         return json({ error: "项目数据暂时加载失败，请稍后刷新。" }, 503);
       }
@@ -102,37 +113,68 @@ async function listAll(path, token) {
   }
 }
 
+async function countTotalCommits(base, token) {
+  const response = await fetch(`https://api.github.com${base}/commits?per_page=1`, {
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "User-Agent": "voice-checkin-progress" },
+  });
+  if (!response.ok) return 0;
+  const link = response.headers.get("link") || "";
+  const match = link.match(/[?&]page=(\d+)>;\s*rel="last"/);
+  if (match) return Number(match[1]);
+  const items = await response.json();
+  return Array.isArray(items) ? items.length : 0;
+}
+
 export async function collectSnapshot(repository, token) {
   const base = `/repos/${repository}`;
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 7);
   since.setUTCHours(0, 0, 0, 0);
-  const [repo, commits, issues, pulls, milestones] = await Promise.all([
+  const [repo, commits, issues, pulls, milestones, languages, contributors, totalCommits] = await Promise.all([
     github(base, token),
     listAll(`${base}/commits?since=${encodeURIComponent(since.toISOString())}`, token),
     listAll(`${base}/issues?state=all`, token),
     listAll(`${base}/pulls?state=all`, token),
     listAll(`${base}/milestones?state=all`, token),
+    github(`${base}/languages`, token).catch(() => ({})),
+    github(`${base}/contributors?per_page=100`, token).catch(() => []),
+    countTotalCommits(base, token).catch(() => 0),
   ]);
-  return publicSnapshot(repository, { repo, commits, issues, pulls, milestones });
+  return publicSnapshot(repository, { repo, commits, issues, pulls, milestones, languages, contributors, totalCommits });
 }
 
-export function publicSnapshot(repository, { repo, commits, issues, pulls, milestones }) {
+export function publicSnapshot(repository, { repo, commits, issues, pulls, milestones, languages = {}, contributors = [], totalCommits = 0 }) {
   const repoUrl = `https://github.com/${repository}`;
   const progress = issues.filter(issue => !issue.pull_request && issue.labels.some(label => label.name === "progress")
     && ["OWNER", "COLLABORATOR", "MEMBER"].includes(issue.author_association));
   const progressIds = new Set(progress.map(issue => issue.number));
   const tasks = issues.filter(issue => !issue.pull_request && !progressIds.has(issue.number));
+  const codeBytes = Object.values(languages || {}).reduce((sum, n) => sum + Number(n || 0), 0);
+  const topLanguages = Object.entries(languages || {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([name, bytes]) => ({ name, percent: codeBytes ? Math.round((Number(bytes) / codeBytes) * 100) : 0 }));
   return {
     repository: { name: repository.split("/")[1], fullName: repository, description: repo.description || "", url: repoUrl, branch: repo.default_branch },
+    stats: {
+      totalCommits: totalCommits || commits.length,
+      contributorCount: Array.isArray(contributors) ? contributors.length : 0,
+      codeBytes,
+      languageCount: Object.keys(languages || {}).length,
+      topLanguages,
+    },
     commits: commits.map(commit => ({ sha: commit.sha.slice(0, 7), title: commit.commit.message.split("\n")[0], date: commit.commit.committer.date,
       author: commit.author?.login || "项目成员", url: `${repoUrl}/commit/${commit.sha}` })),
     tasks: tasks.map(issue => ({ number: issue.number, title: issue.title, state: issue.state, date: issue.updated_at,
       url: `${repoUrl}/issues/${issue.number}`, labels: issue.labels.map(label => label.name) })),
     pullRequests: pulls.map(pull => ({ number: pull.number, title: pull.title, state: pull.merged_at ? "merged" : pull.state,
       url: `${repoUrl}/pull/${pull.number}`, date: pull.updated_at })),
-    milestones: milestones.map(milestone => ({ title: milestone.title, open: milestone.open_issues, closed: milestone.closed_issues,
-      state: milestone.state, url: `${repoUrl}/milestone/${milestone.number}` })),
+    milestones: milestones.map(milestone => {
+      const milestoneIssues = issues.filter(issue => !issue.pull_request && issue.milestone?.number === milestone.number);
+      const open = milestoneIssues.length ? milestoneIssues.filter(issue => issue.state === "open").length : milestone.open_issues;
+      const closed = milestoneIssues.length ? milestoneIssues.filter(issue => issue.state === "closed").length : milestone.closed_issues;
+      return { title: milestone.title, open, closed, state: milestone.state, url: `${repoUrl}/milestone/${milestone.number}` };
+    }),
     updates: progress.map(issue => ({ number: issue.number, title: issue.title, text: issue.body || "", author: issue.user.login,
       date: issue.updated_at, url: `${repoUrl}/issues/${issue.number}` })),
   };
