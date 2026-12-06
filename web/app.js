@@ -3637,6 +3637,24 @@
     let playerSearchComposing = false
     let playerSearchRequest = 0
 
+    // 滚动时按顶部可见分组同步字母导航，重绘和离页时清理旧状态。
+    let updateLetterIndex = () => {}
+    let letterFrame = null
+    const scheduleLetterIndex = () => {
+      if (letterFrame !== null) return
+      letterFrame = requestAnimationFrame(() => {
+        letterFrame = null
+        updateLetterIndex()
+      })
+    }
+    window.addEventListener('scroll', scheduleLetterIndex, { passive: true })
+    window.addEventListener('resize', scheduleLetterIndex)
+    state.cleanup = () => {
+      window.removeEventListener('scroll', scheduleLetterIndex)
+      window.removeEventListener('resize', scheduleLetterIndex)
+      if (letterFrame !== null) cancelAnimationFrame(letterFrame)
+    }
+
     const load = async () => {
       if (!stage.isConnected) return
       stage.innerHTML = '<div class="page friends-page"><div class="loading">正在加载好友</div></div>'
@@ -3667,21 +3685,18 @@
                 <div class="search-field" style="margin-bottom:12px">
                   <input id="f-filter" maxlength="20" value="${esc(friendKeyword)}" placeholder="搜索好友昵称">
                 </div>
-                <div class="section">
+                <div class="friend-index-layout">
+                <div class="section friend-index-content">
                   <div class="section-heading"><span class="meta">好友 · ${friends.length} 人</span></div>
-                  <div class="friend-index-layout">
-                    <div class="friend-index-content">
-                      ${!friends.length ? '<div class="hint">还没有好友</div>' : (!visibleFriends.length ? '<div class="hint">未找到匹配的好友</div>' : visibleFriends.map((item, index) => `
-                        ${friendLetterHeading(visibleFriends, index)}
-                        <div class="friend-row" style="cursor:pointer" data-fid="${item.id}">
-                          ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
-                          <div class="friend-name">${esc(item.nickname)}</div>
-                          <span class="chevron">›</span>
-                        </div>
-                      `).join(''))}
+                  ${!friends.length ? '<div class="hint">还没有好友</div>' : (!visibleFriends.length ? '<div class="hint">未找到匹配的好友</div>' : visibleFriends.map((item, index) => `
+                    ${friendLetterHeading(visibleFriends, index)}
+                    <div class="friend-row" style="cursor:pointer" data-fid="${item.id}">
+                      ${avatarHtml(item.avatar_url || '', 'friend-avatar')}
+                      <div class="friend-name">${esc(item.nickname)}</div>
                     </div>
-                    ${friendLetterNav(visibleFriends)}
-                  </div>
+                  `).join(''))}
+                </div>
+                ${friendLetterNav(visibleFriends)}
                 </div>
               ` : ''}
 
@@ -3693,9 +3708,8 @@
                   <button type="button" class="button-primary" data-size="mini" id="f-do-search">搜索</button>
                 </div>
                 ${searched ? `
-                  <div class="section">
-                    <div class="friend-index-layout">
-                      <div class="friend-index-content">
+                  <div class="friend-index-layout">
+                      <div class="section friend-index-content">
                         ${!sortedSearchResults.length ? '<div class="hint">未找到玩家</div>' : sortedSearchResults.map((item, index) => `
                           ${friendLetterHeading(sortedSearchResults, index)}
                           <div class="friend-row">
@@ -3712,7 +3726,6 @@
                       </div>
                       ${friendLetterNav(sortedSearchResults)}
                     </div>
-                  </div>
                 ` : ''}
               ` : ''}
 
@@ -3749,7 +3762,24 @@
             </div>
           `
 
-          stage.querySelectorAll('[data-letter-index]').forEach(button => {
+          const letterHeadings = [...stage.querySelectorAll('.friend-letter-heading')]
+          const letterButtons = [...stage.querySelectorAll('[data-letter-index]')]
+          updateLetterIndex = () => {
+            if (!stage.isConnected || !letterHeadings.length) return
+            const top = parseFloat(getComputedStyle(letterHeadings[0]).scrollMarginTop) || 0
+            let current = letterHeadings[0]
+            for (const heading of letterHeadings) {
+              if (heading.getBoundingClientRect().top > top + 1) break
+              current = heading
+            }
+            for (const button of letterButtons) {
+              const selected = current.id === 'friend-letter-' + (button.dataset.letterIndex === '#' ? 'other' : button.dataset.letterIndex)
+              if (selected) button.setAttribute('aria-current', 'location')
+              else button.removeAttribute('aria-current')
+            }
+          }
+          updateLetterIndex()
+          letterButtons.forEach(button => {
             button.onclick = () => {
               const letter = button.dataset.letterIndex
               stage.querySelector('#friend-letter-' + (letter === '#' ? 'other' : letter)).scrollIntoView({ behavior: 'smooth', block: 'start' })
