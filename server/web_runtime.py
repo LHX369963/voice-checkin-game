@@ -7,6 +7,8 @@ import hmac
 import os
 import re
 import subprocess
+import threading
+import time
 from pathlib import Path
 from uuid import uuid4
 from typing import Annotated, Literal
@@ -639,8 +641,42 @@ def create_app():
             player = db.execute('SELECT id, nickname, token FROM players WHERE id = ?', (body.player_id,)).fetchone()
         return {**dict(player), 'username': account['username'], 'created': False, 'identity_mode': 'web', **player_appearance(player['id'], account['name_color'])}
 
+    register_rate_limit = int(os.environ.get('REGISTER_RATE_LIMIT', '5'))
+    register_rate_window = int(os.environ.get('REGISTER_RATE_WINDOW_SECONDS', '60'))
+    register_attempts: dict[str, list[float]] = {}
+    register_lock = threading.Lock()
+
+    def client_ip(request: Request) -> str:
+        real_ip = (request.headers.get('x-real-ip') or '').strip()
+        if real_ip:
+            return real_ip
+        forwarded = (request.headers.get('x-forwarded-for') or '').strip()
+        if forwarded:
+            return forwarded.split(',')[-1].strip()
+        return request.client.host if request.client else 'unknown'
+
+    def enforce_register_rate_limit(request: Request):
+        if register_rate_limit <= 0 or register_rate_window <= 0:
+            return
+        ip = client_ip(request)
+        now = time.monotonic()
+        cutoff = now - register_rate_window
+        with register_lock:
+            recent = [t for t in register_attempts.get(ip, []) if t > cutoff]
+            if len(recent) >= register_rate_limit:
+                retry_after = max(1, int(recent[0] + register_rate_window - now) + 1)
+                register_attempts[ip] = recent
+                raise HTTPException(
+                    status_code=429,
+                    detail='注册过于频繁，请 1 分钟后再试',
+                    headers={'Retry-After': str(retry_after)},
+                )
+            recent.append(now)
+            register_attempts[ip] = recent
+
     @game.app.post('/api/web/register', status_code=201)
-    def web_register(body: WebRegisterInput):
+    def web_register(body: WebRegisterInput, request: Request):
+        enforce_register_rate_limit(request)
         raw_name = body.username.strip()
         if not USERNAME_PATTERN.fullmatch(raw_name):
             raise HTTPException(status_code=422, detail='用户名需为 2 至 20 位中文、字母、数字、下划线或连字符')

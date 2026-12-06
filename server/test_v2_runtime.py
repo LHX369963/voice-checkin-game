@@ -175,6 +175,32 @@ else:
                 self.assertEqual(client.recv(1), b'')
         controller.ensure_port_available(port)
 
+    def test_register_rate_limit_blocks_sixth_request_per_ip_per_minute(self):
+        code = '''from fastapi.testclient import TestClient
+from web_runtime import create_app
+
+client = TestClient(create_app())
+for i in range(5):
+    res = client.post('/api/web/register', json={'username': f'rl_user_{i}', 'password': 'test-password', 'confirm_password': 'test-password'}, headers={'X-Forwarded-For': '36.110.14.169'})
+    assert res.status_code == 201, res.text
+
+blocked = client.post('/api/web/register', json={'username': 'rl_user_5', 'password': 'test-password', 'confirm_password': 'test-password'}, headers={'X-Forwarded-For': '36.110.14.169'})
+assert blocked.status_code == 429, blocked.text
+assert int(blocked.headers.get('Retry-After', '0')) >= 1
+
+spoofed = client.post('/api/web/register', json={'username': 'rl_user_spoof', 'password': 'test-password', 'confirm_password': 'test-password'}, headers={'X-Forwarded-For': '198.51.100.1, 36.110.14.169'})
+assert spoofed.status_code == 429, spoofed.text
+
+other_ip = client.post('/api/web/register', json={'username': 'rl_user_other', 'password': 'test-password', 'confirm_password': 'test-password'}, headers={'X-Forwarded-For': '36.110.14.187'})
+assert other_ip.status_code == 201, other_ip.text
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = {**os.environ, **self.settings(root)}
+            result = subprocess.run([sys.executable, '-B', '-c', code], cwd=Path(__file__).parent, env=env,
+                                    capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

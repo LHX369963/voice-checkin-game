@@ -512,7 +512,7 @@ button:disabled { cursor: not-allowed; }
 .cancel-recording { display: block; width: 100%; text-align: center; }
 
 /* 发布与编辑任务表单 */
-.create-page { padding-bottom: 118px; }
+.create-page { padding-bottom: 36px; }
 .field-error { margin-top: 6px; color: var(--danger); font-size: 13px; }
 .chosen-place .meta { margin-top: 4px; }
 .place-preview { height: 156px; margin-top: 10px; cursor: pointer; z-index: 1; }
@@ -534,8 +534,8 @@ button:disabled { cursor: not-allowed; }
 .slider-labels { display: flex; justify-content: space-between; height: 28px; }
 .deadline-pickers { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .deadline-pickers input { flex: 1; min-width: 130px; min-height: 44px; padding: 8px 10px; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--control-radius); text-align: center; }
-.submit-bar { position: fixed; z-index: 820; right: 0; bottom: calc(56px + env(safe-area-inset-bottom, 0px)); left: 0; padding: 10px var(--gutter); border-top: 1px solid var(--line); background: var(--surface); }
-.submit-bar-inner { max-width: 688px; margin: 0 auto; }
+.submit-bar { margin-top: 14px; }
+.submit-bar-inner { width: 100%; }
 .submit-bar button { width: 100%; }
 
 /* 表单布尔选项开关 */
@@ -700,10 +700,14 @@ button:disabled { cursor: not-allowed; }
 
 /* 平板与桌面端布局：导航切换、地图分栏与内容宽度 */
 @media (min-width: 768px) {
-  .desktop-tabs { display: flex; }
+  .top-nav-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .desktop-tabs { display: flex; justify-self: center; }
+  .nav-account-slot { justify-self: end; }
   .tabbar { display: none; }
   .main-container { padding-bottom: 24px; }
-  .submit-bar { bottom: 0; }
 
   .page { max-width: 840px; padding: 16px 24px 36px; }
   .page.map-page { max-width: 1120px; padding: 16px 24px 24px; }
