@@ -35,6 +35,7 @@ from speech_client import verify_audio as verify_speech_audio
 from records import player_records
 from rankings import RANK_LIMIT, ranking_rows
 from storage import migrate
+from content_moderation import check_content
 import task_policy
 import task_management
 import assignments
@@ -111,8 +112,10 @@ async def business_error(request, error):
 
 @app.exception_handler(RequestValidationError)
 async def invalid_input(request, error):
+    """保留结构化校验信息，用户提示去除校验框架附加的技术前缀。"""
     return JSONResponse(status_code=422, content={'code': 'INVALID_INPUT', 'detail': [
-        {key: item[key] for key in ('loc', 'msg', 'type')} for item in error.errors()]})
+        {'loc': item['loc'], 'msg': item['msg'].removeprefix('Value error, '), 'type': item['type']}
+        for item in error.errors()]})
 
 
 @app.exception_handler(sqlite3.Error)
@@ -340,6 +343,12 @@ class Nickname(BaseModel):
     nickname: str = Field(default="", max_length=20)
     signature: str = Field(default="", max_length=50)
 
+    @field_validator('nickname', 'signature')
+    @classmethod
+    def moderate_profile_text(cls, value, info):
+        check_content(value, {'nickname': '昵称', 'signature': '个性签名'}[info.field_name])
+        return value
+
 
 class LoginInput(BaseModel):
     """登录客户端提交微信临时 code，真实 OpenID 由服务端交换。"""
@@ -363,6 +372,13 @@ class TaskInput(BaseModel):
     allow_repeat: bool = Field(default=False, strict=True)
     recipient_ids: list[Annotated[int, Field(gt=0, le=9007199254740991, strict=True)]] = Field(default_factory=list)
     deadline: datetime | None = None
+
+    @field_validator('title', 'place_name', 'address', 'spell')
+    @classmethod
+    def moderate_task_text(cls, value, info):
+        labels = {'title': '任务标题', 'place_name': '地点名称', 'address': '详细地址', 'spell': '打卡咒语'}
+        check_content(value, labels[info.field_name])
+        return value
 
     @model_validator(mode='after')
     def legacy_limit(self):

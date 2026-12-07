@@ -22,7 +22,8 @@ class ServiceIntegrationTests(unittest.TestCase):
         self.decode = Mock(return_value=np.zeros(16000, dtype=np.float32))
         for substitute in (patch.object(game, 'DATABASE', database),
                            patch.object(game, 'exchange_wechat_code', return_value='local-integration-player'),
-                           patch.object(game, 'check_spell'), patch.object(speech, 'check_audio_tools'),
+                           patch.object(game, 'check_spell'), patch.object(game, 'check_content'),
+                           patch.object(speech, 'check_audio_tools'),
                            patch.object(speech, 'load_models'), patch.object(speech, 'stt', self.transcriber),
                            patch.object(speech, 'decode_audio', self.decode), patch.object(speech, 'judge_model', None),
                            patch.object(speech, 'judge_tokenizer', None)):

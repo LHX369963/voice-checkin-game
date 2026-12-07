@@ -29,6 +29,10 @@ class GameTests(unittest.TestCase):
         self.moderation_patch = patch.object(game, "check_spell")
         self.moderation = self.moderation_patch.start()
         self.addCleanup(self.moderation_patch.stop)
+        # 业务回归隔离词库变化，实际内容拦截由 ContentModerationTests 验证。
+        local_moderation = patch.object(game, "check_content")
+        local_moderation.start()
+        self.addCleanup(local_moderation.stop)
         self.client = TestClient(game.app).__enter__()
         self.alice = self.client.post("/api/login", json={"code": "alice"}).json()
         self.bob = self.client.post("/api/login", json={"code": "bob"}).json()

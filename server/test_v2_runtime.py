@@ -202,5 +202,76 @@ assert other_ip.status_code == 201, other_ip.text
             self.assertEqual(result.returncode, 0, result.stderr)
 
 
+class ContentModerationTests(unittest.TestCase):
+    """真实保存接口使用隔离内存数据库，验证所有文本入口和反馈例外。"""
+    def test_public_text_boundaries_and_feedback_exemption(self):
+        code = r"""
+import os
+import sqlite3
+os.environ['GAME_DATABASE'] = 'file:moderation-test?mode=memory&cache=shared'
+os.environ.pop('WEB_GAME_DATABASE', None)
+from content_moderation import check_content
+from fastapi.testclient import TestClient
+from web_runtime import create_app
+# 按当前来源验证命中词条、单字边界和各保存入口。
+blocked_texts = ['色情直播', '傻逼', '博彩开户', '出售冰毒', '代开发票', '出售手枪', '暴力推翻政府', '广告代理', '测试', '盘古']
+political_texts = ['打倒共产党', '推翻中国政府', '支持台湾独立', '支持香港独立', '法轮大法好', '法輪大法好', '九评共产党', '三退保平安']
+for value in blocked_texts + political_texts + ['傻 逼', '傻。逼', '傻\u200b逼', 'ＦＵＣＫ', 'FuCk', '日', '妈', '爸', '操']:
+    try:
+        check_content(value, '测试字段')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('未拦截变体：' + value)
+for value in ['北京理工大学良乡校区', '图书馆', '操场跑步', 'Java学习', 'David', '网络招聘活动', '禁毒宣传', '李明', '个人信息保护', '今日打卡完成', '妈妈生日快乐', '爸爸加油']:
+    check_content(value, '测试字段')
+anchor = sqlite3.connect(os.environ['GAME_DATABASE'], uri=True)
+with TestClient(create_app()) as client:
+    import game
+    register = {'username': '校园同学', 'password': 'fuck1234', 'confirm_password': 'fuck1234'}
+    for value in blocked_texts + political_texts:
+        bad = client.post('/api/web/register', json={**register, 'username': value})
+        assert bad.status_code == 422 and '用户名包含不适宜内容' in bad.text, bad.text
+    player = client.post('/api/web/register', json=register)
+    assert player.status_code == 201, player.text
+    token = player.json()['token']
+    headers = {'Authorization': 'Bearer ' + token, 'X-Client-Protocol': '2'}
+    def rejected(response, label):
+        assert response.status_code == 422 and label + '包含不适宜内容' in response.text, response.text
+        assert all(not item['msg'].startswith('Value error') for item in response.json()['detail']), response.text
+    for value in blocked_texts + political_texts:
+        rejected(client.patch('/api/web/profile', headers=headers, json={'username': value}), '用户名')
+        rejected(client.patch('/api/web/profile', headers=headers, json={'username': register['username'], 'signature': value}), '个性签名')
+        rejected(client.patch('/api/me', headers=headers, json={'nickname': value}), '昵称')
+        rejected(client.patch('/api/me', headers=headers, json={'nickname': '正常昵称', 'signature': value}), '个性签名')
+    body = {'title': '校园散步', 'place_name': '图书馆', 'address': '北京理工大学良乡校区', 'latitude': 39.73, 'longitude': 116.17, 'spell': '今日打卡完成'}
+    created = client.post('/api/tasks', headers=headers, json=body)
+    assert created.status_code == 201, created.text
+    task = created.json()
+    for field, label in [('title','任务标题'), ('place_name','地点名称'), ('address','详细地址'), ('spell','打卡咒语')]:
+        for value in blocked_texts + political_texts:
+            invalid = {**body, field: value}
+            rejected(client.post('/api/tasks', headers=headers, json=invalid), label)
+            rejected(client.patch('/api/tasks/' + str(task['id']), headers=headers, json={**invalid, 'version': task['version']}), label)
+            rejected(client.post('/api/tasks', headers=headers, json={**invalid, 'visibility': 'directed', 'recipient_ids': [player.json()['id']]}), label)
+    good_edit = client.patch('/api/tasks/' + str(task['id']), headers=headers, json={**body, 'title': '操场跑步', 'version': task['version']})
+    assert good_edit.status_code == 200, good_edit.text
+    for value in blocked_texts + political_texts:
+        rejected(client.post('/api/admin/announcements', headers=headers, json={'title': value, 'content': '正常内容'}), '消息标题')
+        rejected(client.post('/api/admin/announcements', headers=headers, json={'title': '正常标题', 'content': value}), '消息内容')
+    feedback = client.post('/api/feedback', headers=headers, json={'content': '举报以下内容：' + '、'.join(blocked_texts)})
+    assert feedback.status_code == 201, feedback.text
+    assert client.post('/api/web/login', json={'username': register['username'], 'password': register['password']}).status_code == 200
+    with game.database() as db:
+        assert db.execute('SELECT COUNT(*) FROM players').fetchone()[0] == 1
+        assert db.execute('SELECT COUNT(*) FROM tasks').fetchone()[0] == 1
+        assert db.execute('SELECT COUNT(*) FROM feedback').fetchone()[0] == 1
+anchor.close()
+"""
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=Path(__file__).parent,
+                                capture_output=True, text=True, encoding='utf-8', timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
 if __name__ == '__main__':
     unittest.main()

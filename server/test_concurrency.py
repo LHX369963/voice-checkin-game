@@ -20,7 +20,7 @@ class ConcurrentApiTests(unittest.TestCase):
         self.addCleanup(path.unlink)
         for substitute in (patch.object(game, "DATABASE", str(path)),
                            patch.object(game, "exchange_wechat_code", side_effect=lambda code: "test-" + code),
-                           patch.object(game, "check_spell")):
+                           patch.object(game, "check_spell"), patch.object(game, "check_content")):
             substitute.start()
             self.addCleanup(substitute.stop)
         self.client = TestClient(game.app).__enter__()

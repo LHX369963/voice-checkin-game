@@ -15,7 +15,9 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from content_moderation import check_content
 
 V1_ROOT = Path('/opt/voice-checkin-game')
 USERNAME_PATTERN = re.compile(r'^[A-Za-z0-9_\-\u4e00-\u9fff]{2,20}$')
@@ -72,6 +74,12 @@ class AnnouncementInput(BaseModel):
     audience: Literal['all', 'selected'] = 'all'
     recipient_ids: list[Annotated[int, Field(gt=0, le=9007199254740991, strict=True)]] = Field(default_factory=list)
 
+    @field_validator('title', 'content')
+    @classmethod
+    def moderate_announcement_text(cls, value, info):
+        check_content(value, '消息标题' if info.field_name == 'title' else '消息内容')
+        return value
+
     @model_validator(mode='after')
     def valid_audience(self):
         if self.audience == 'selected' and not self.recipient_ids:
@@ -110,6 +118,7 @@ class WebRegisterInput(WebLoginInput):
     def matching_passwords(self):
         if self.password != self.confirm_password:
             raise ValueError('两次输入的密码不一致')
+        check_content(self.username, '用户名')
         return self
 
 
@@ -118,6 +127,12 @@ class WebProfileInput(BaseModel):
     username: str = Field(min_length=2, max_length=20)
     signature: str = Field(default='', max_length=50)
     name_color: str | None = Field(default=None, pattern=r'^(?:|#[0-9a-fA-F]{6})$')
+
+    @field_validator('username', 'signature')
+    @classmethod
+    def moderate_profile_text(cls, value, info):
+        check_content(value, {'username': '用户名', 'signature': '个性签名'}[info.field_name])
+        return value
 
 
 ADMIN_IDS = frozenset(range(1, 6))
