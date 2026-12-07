@@ -18,6 +18,7 @@
     announcement: { label: '系统消息', color: 'admin-badge' },
     admin_task_deleted: { label: '系统消息', color: 'admin-badge' },
     feedback_received: { label: '系统消息', color: 'admin-badge' },
+    profile_review_rejected: { label: '系统消息', color: 'admin-badge' },
     friend_request: { label: '好友申请', color: 'pending' },
     friend_accepted: { label: '好友申请通过', color: 'pending' },
     task_invitation: { label: '任务邀请', color: 'pending' },
@@ -3469,6 +3470,149 @@
     }
   }
 
+  // 共享资料审查队列、按 ID 复查与只读历史，所有决定携带当前资料版本。
+  function renderProfileReviewsPage(stage) {
+    if (!state.player?.is_admin) {
+      stage.innerHTML = '<div class="page"><div class="section">需要管理员身份</div></div>'
+      return
+    }
+    const labels = { avatar: '头像', username: '用户名', signature: '个性签名' }
+    let view = 'pending'
+    let page = 1
+    let searchId = null
+    let adminId = null
+    let active = true
+    let requestId = 0
+    let busy = false
+    let items = []
+    let closeReason = null
+    state.cleanup = () => { active = false; if (closeReason) closeReason() }
+    stage.innerHTML = `
+      <div class="page review-page">
+        <div class="section-heading"><div class="title">用户资料审查</div><button type="button" class="button-link" data-size="mini" id="review-refresh">刷新</button></div>
+        <div class="meta review-intro">五位管理员共享审查进度，资料修改后重新待审。</div>
+        <div class="search-controls review-search"><div class="search-field"><input id="review-id" inputmode="numeric" placeholder="输入用户 ID，直接审查当前资料" aria-label="用户 ID"></div><button type="button" class="button-primary" data-size="mini" id="review-search">搜索</button></div>
+        <div class="review-stats" id="review-stats" aria-label="管理员累计审查数量"></div>
+        <div class="tabs admin-record-tabs"><button type="button" class="tab selected" data-review-view="pending">待审查</button><button type="button" class="tab" data-review-view="history">审查记录</button></div>
+        <div id="review-filter"></div><div id="review-list" aria-live="polite"></div>
+      </div>`
+    const list = stage.querySelector('#review-list')
+    const current = () => active && stage.isConnected
+    const profilePreview = item => `
+      <div class="review-profile">
+        <div class="review-avatar ${item.field === 'avatar' ? 'review-target' : ''}">${avatarHtml(item.avatar_url || '', 'friend-avatar')}</div>
+        <div class="review-profile-text"><div class="review-field ${item.field === 'username' ? 'review-target' : ''}"><span class="meta">用户名</span><strong>${esc(item.nickname)}</strong></div>
+        <div class="review-field ${item.field === 'signature' ? 'review-target' : ''}"><span class="meta">个性签名</span><span>${esc(item.signature || '未填写')}</span></div></div>
+      </div>`
+    const setBusy = value => {
+      busy = value
+      stage.querySelectorAll('button').forEach(button => { button.disabled = value || button.dataset.pageDisabled === 'true' })
+    }
+    const decide = async (item, decision, reason = '') => {
+      if (busy || !current()) return false
+      setBusy(true)
+      try {
+        await apiRequest(`/admin/profile-reviews/${item.id}`, { method: 'POST', auth: 'required', data: { version: item.version, decision, reason, source: view === 'search' ? 'search' : 'pending' } })
+        if (!current()) return true
+        showToast(decision === 'approved' ? '已通过审查' : '已处理并通知用户')
+        if (item.player_id === state.player.id) {
+          const player = await apiRequest('/me', { auth: 'required' })
+          if (current()) { saveStoredPlayer({ ...state.player, ...player }); renderTopAccountSlot() }
+        }
+        await load()
+        return true
+      } catch (err) {
+        if (current()) {
+          showToast(err.message)
+          if (err.statusCode === 409) { if (closeReason) closeReason(); await load() }
+        }
+        return false
+      } finally {
+        if (current()) setBusy(false)
+      }
+    }
+    const reject = item => {
+      if (busy || !current()) return
+      const backdrop = document.getElementById('modal-backdrop')
+      const presets = ['色情低俗', '辱骂或歧视攻击', '广告或恶意引流', '冒用他人身份', '涉政违规表达', '其他不适宜内容']
+      backdrop.innerHTML = `<div class="modal-dialog page" style="min-height:0"><div class="title">${esc(labels[item.field])}审查不通过</div><div class="meta">用户 ID：${item.player_id} · ${esc(item.nickname)}</div>
+        <label class="review-reason-label" for="review-reason-select">不通过原因</label>
+        <select id="review-reason-select" class="review-reason-select"><option value="">请选择原因</option>${presets.map(reason => `<option value="${esc(reason)}">${esc(reason)}</option>`).join('')}<option value="custom">自定义原因</option></select>
+        <textarea id="review-custom-reason" class="review-custom-reason" maxlength="200" placeholder="请填写具体原因，最多 200 字" hidden></textarea>
+        <div class="field-error" id="review-reason-error" hidden></div>
+        <div class="review-actions"><button type="button" class="button-soft" id="review-reason-cancel">取消</button><button type="button" class="button-danger" id="review-reason-confirm">确认不通过</button></div></div>`
+      backdrop.hidden = false
+      const select = backdrop.querySelector('#review-reason-select')
+      const custom = backdrop.querySelector('#review-custom-reason')
+      const error = backdrop.querySelector('#review-reason-error')
+      const close = () => { closeReason = null; closeModal() }
+      closeReason = close
+      select.onchange = () => { custom.hidden = select.value !== 'custom'; if (!custom.hidden) custom.focus(); error.hidden = true }
+      backdrop.querySelector('#review-reason-cancel').onclick = () => { if (!busy) close() }
+      backdrop.onclick = event => { if (event.target === backdrop && !busy) close() }
+      backdrop.querySelector('#review-reason-confirm').onclick = async event => {
+        if (busy) return
+        const reason = select.value === 'custom' ? custom.value.trim() : select.value
+        if (!reason) { error.textContent = '请选择或填写不通过原因'; error.hidden = false; return }
+        event.currentTarget.disabled = true
+        const ok = await decide(item, 'rejected', reason)
+        if (ok && current()) close()
+        else if (current()) { const confirm = backdrop.querySelector('#review-reason-confirm'); if (confirm) confirm.disabled = false }
+      }
+    }
+    const load = async () => {
+      if (!current()) return
+      const request = ++requestId
+      const query = new URLSearchParams({ view, page: String(page) })
+      if (view === 'search') query.set('player_id', searchId)
+      if (view === 'history' && adminId) query.set('admin_id', adminId)
+      list.innerHTML = '<div class="section loading">正在读取审查资料</div>'
+      try {
+        const result = await apiRequest(`/admin/profile-reviews?${query}`, { auth: 'required' })
+        if (!current() || request !== requestId) return
+        if (page > 1 && !result.items.length) { page--; return load() }
+        items = result.items
+        stage.querySelector('#review-stats').innerHTML = result.stats.map(admin => `<button type="button" class="review-stat ${adminId === admin.id && view === 'history' ? 'selected' : ''}" data-review-admin="${admin.id}" ${busy ? 'disabled' : ''}><span class="count-value">${admin.count}</span><span>${esc(admin.nickname)}</span><span class="meta">ID ${admin.id} · 查看记录</span></button>`).join('')
+        stage.querySelectorAll('[data-review-admin]').forEach(button => { button.onclick = () => { if (busy) return; view = 'history'; adminId = Number(button.dataset.reviewAdmin); page = 1; syncTabs(); load() } })
+        stage.querySelector('#review-filter').innerHTML = view === 'search' ? `<div class="meta review-filter">用户 ID ${searchId} 的当前资料，可重新审查。</div>` : adminId && view === 'history' ? `<button type="button" class="button-link review-filter" id="review-all-admins">管理员 ID ${adminId} 的记录 · 查看全部管理员</button>` : ''
+        const allAdmins = stage.querySelector('#review-all-admins')
+        if (allAdmins) allAdmins.onclick = () => { adminId = null; page = 1; load() }
+        list.innerHTML = `<div class="meta admin-record-total">${view === 'history' ? '审查记录' : view === 'search' ? '当前资料' : '待审查'} · ${result.total_count} 条</div>
+          ${items.length ? items.map(item => `<article class="section review-card">
+            <div class="review-card-heading"><span class="badge review-kind-${esc(item.field)}">${esc(labels[item.field])}</span><strong>用户 ID：${item.player_id}</strong>${view === 'search' ? `<span class="meta">${({ pending: '待审查', approved: '已通过', rejected: '已处理' })[item.status]}</span>` : ''}</div>
+            ${profilePreview(item)}
+            <div class="meta">${view === 'history' ? '审查时间' : '资料更新时间'}：${esc(formatTime(view === 'history' ? item.reviewed_at : item.updated_at))}</div>
+            ${view === 'history' ? `<div class="review-history-result"><span class="review-decision ${item.decision}">${item.decision === 'approved' ? '通过' : '不通过'}</span><span class="meta">${esc(item.admin_name || '管理员')} · ID ${item.admin_id}</span></div>${item.reason ? `<div class="review-history-reason">原因：${esc(item.reason)}</div>` : ''}` : item.auto_approved ? `<div class="meta review-filter">${({ avatar: '默认头像', username: '访客昵称', signature: '未填写个性签名' })[item.field]}，已自动通过</div>` : `<div class="review-actions"><button type="button" class="button-primary" data-review-pass="${item.id}" ${busy ? 'disabled' : ''}>通过</button><button type="button" class="button-danger" data-review-reject="${item.id}" ${busy ? 'disabled' : ''}>不通过</button></div>`}
+          </article>`).join('') : '<div class="section empty"><div class="title">暂无' + (view === 'history' ? '审查记录' : '待审查资料') + '</div></div>'}
+          <div class="ranking-pagination"><button type="button" class="button-link" id="review-prev" data-page-disabled="${page <= 1}" ${page <= 1 || busy ? 'disabled' : ''}>上一页</button><span class="meta">${page} / ${Math.max(1, Math.ceil(result.total_count / 10))}</span><button type="button" class="button-link" id="review-next" data-page-disabled="${page * 10 >= result.total_count}" ${page * 10 >= result.total_count || busy ? 'disabled' : ''}>下一页</button></div>`
+        list.querySelectorAll('[data-review-pass]').forEach(button => { button.onclick = () => decide(items.find(item => item.id === Number(button.dataset.reviewPass)), 'approved') })
+        list.querySelectorAll('[data-review-reject]').forEach(button => { button.onclick = () => reject(items.find(item => item.id === Number(button.dataset.reviewReject))) })
+        list.querySelector('#review-prev').onclick = () => { page--; load() }
+        list.querySelector('#review-next').onclick = () => { page++; load() }
+      } catch (err) {
+        if (!current() || request !== requestId) return
+        list.innerHTML = `<div class="section error"><div class="error-title">未能读取审查资料</div><div class="error-detail">${esc(err.message)}</div><button type="button" class="button-soft" id="review-retry">重新加载</button></div>`
+        list.querySelector('#review-retry').onclick = load
+      }
+    }
+    const syncTabs = () => stage.querySelectorAll('[data-review-view]').forEach(button => {
+      button.classList.toggle('selected', button.dataset.reviewView === view)
+      button.setAttribute('aria-pressed', String(button.dataset.reviewView === view))
+    })
+    stage.querySelectorAll('[data-review-view]').forEach(button => { button.onclick = () => { if (busy) return; view = button.dataset.reviewView; page = 1; adminId = null; stage.querySelector('#review-id').value = ''; syncTabs(); load() } })
+    const search = () => {
+      if (busy) return
+      const raw = stage.querySelector('#review-id').value.trim()
+      const id = Number(raw)
+      if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(id)) { showToast('请输入有效用户 ID'); return }
+      searchId = id; view = 'search'; adminId = null; page = 1; syncTabs(); load()
+    }
+    stage.querySelector('#review-search').onclick = search
+    stage.querySelector('#review-id').onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); search() } }
+    stage.querySelector('#review-refresh').onclick = load
+    load()
+  }
+
   // 分页查看反馈和删除记录，阻止旧标签响应覆盖当前列表。
   function renderAdminPage(stage) {
     if (!state.player || !state.player.is_admin) {
@@ -3482,7 +3626,7 @@
     state.cleanup = () => { active = false }
     stage.innerHTML = `
       <div class="page settings-page admin-page">
-        <div class="section-heading"><div class="title">管理功能</div><button type="button" class="button-primary" data-size="mini" id="admin-announcement">发布系统消息</button></div>
+        <div class="section-heading admin-management-heading"><div class="title">管理功能</div><div class="admin-management-actions"><button type="button" class="button-primary" data-size="mini" id="admin-profile-reviews">用户资料审查</button><button type="button" class="button-primary" data-size="mini" id="admin-announcement">发布系统消息</button></div></div>
         <div class="tabs admin-record-tabs" role="group" aria-label="管理记录类型">
           <button type="button" class="tab selected" data-admin-kind="feedback" aria-pressed="true">意见反馈</button>
           <button type="button" class="tab" data-admin-kind="deletions" aria-pressed="false">删除记录</button>
@@ -3490,6 +3634,7 @@
         <div id="admin-records" aria-live="polite"></div>
       </div>`
     stage.querySelector('#admin-announcement').onclick = () => navigate('#/settings/announcements')
+    stage.querySelector('#admin-profile-reviews').onclick = () => navigate('#/settings/reviews')
     const content = stage.querySelector('#admin-records')
     const load = async () => {
       if (!stage.isConnected) return
@@ -4238,12 +4383,13 @@
       renderProfileEditPage(stage)
     } else if (head === 'settings') {
       const section = parts[1]
-      const titles = { password: '修改密码', permissions: '检查权限', help: '使用帮助', feedback: '问题反馈', privacy: '隐私说明', admin: '管理功能', announcements: '发布系统消息' }
+      const titles = { password: '修改密码', permissions: '检查权限', help: '使用帮助', feedback: '问题反馈', privacy: '隐私说明', admin: '管理功能', announcements: '发布系统消息', reviews: '用户资料审查' }
       updateHeaderAndTabs({ title: titles[section] || '设置', activeTab: 'profile', showBack: true })
       if (section === 'password') renderPasswordPage(stage)
       else if (section === 'permissions') renderPermissionsPage(stage)
       else if (section === 'feedback') renderFeedbackPage(stage)
       else if (section === 'admin') renderAdminPage(stage)
+      else if (section === 'reviews') renderProfileReviewsPage(stage)
       else if (section === 'announcements') renderAnnouncementPage(stage)
       else if (section === 'help' || section === 'privacy') renderSettingsTextPage(stage, section)
       else renderSettingsPage(stage)

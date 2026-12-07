@@ -325,3 +325,125 @@ test('打卡页精简提示、使用两类记录，并统一参与类型和次�
   assert.doesNotMatch(markup, /data-scope="place"|同地点|我的历次/)
   assert.ok(markup.includes('<text class="badge info">第 {{item.ordinal}} 次</text>'))
 })
+
+
+// 使用轻量节点替身验证网页审查操作，资料存储与并发由服务端接口测试覆盖。
+function reviewPageHarness(responder) {
+  class Node {
+    constructor(tag = 'div', attrs = {}) {
+      this.tag = tag; this.attrs = attrs; this.children = []; this.dataset = {}
+      this.value = attrs.value || ''; this.hidden = 'hidden' in attrs; this.disabled = 'disabled' in attrs
+      this.isConnected = true
+      for (const [key, value] of Object.entries(attrs)) if (key.startsWith('data-')) this.dataset[key.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = value
+      this.classList = { toggle() {} }
+    }
+    set innerHTML(value) {
+      this.markup = value; this.children = []
+      for (const match of value.matchAll(/<([a-z][\w-]*)\b([^>]*)>/gi)) {
+        const attrs = {}
+        for (const attr of match[2].matchAll(/([\w-]+)(?:="([^"]*)")?/g)) attrs[attr[1]] = attr[2] || ''
+        this.children.push(new Node(match[1], attrs))
+      }
+    }
+    get innerHTML() { return this.markup || '' }
+    all() { return this.children.flatMap(child => [child, ...child.all()]) }
+    querySelectorAll(selector) {
+      return this.all().filter(node => selector === 'button' ? node.tag === 'button' : selector.startsWith('#') ? node.attrs.id === selector.slice(1) : selector.startsWith('[') ? selector.slice(1, -1) in node.attrs : false)
+    }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null }
+    setAttribute(name, value) { this.attrs[name] = value }
+    focus() {}
+  }
+  const stage = new Node(); const backdrop = new Node(); const calls = []; const messages = []
+  const state = { player: { id: 1, is_admin: true } }
+  const web = fs.readFileSync(path.join(root, '../web/app.js'), 'utf8')
+  const start = web.indexOf('  function renderProfileReviewsPage(stage) {')
+  const end = web.indexOf('  // 分页查看反馈和删除记录', start)
+  const escape = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  vm.runInNewContext(web.slice(start, end) + '\nrenderProfileReviewsPage(stage)', {
+    stage, state, URLSearchParams, document: { getElementById: () => backdrop },
+    esc: escape, avatarHtml: () => '<span>BIT</span>', formatTime: value => value,
+    apiRequest: async (url, options) => { calls.push({ url, options }); return responder(url, options, calls.length) },
+    showToast: value => messages.push(value), saveStoredPlayer() {}, renderTopAccountSlot() {},
+    closeModal: () => { backdrop.hidden = true; backdrop.innerHTML = '' }
+  })
+  return { stage, backdrop, state, calls, messages }
+}
+
+const reviewFixture = (history = false) => ({
+  items: [{ id: 101, player_id: 6, field: 'username', version: 7, status: 'pending', nickname: '<用户>', signature: '校园生活', updated_at: '2026-12-07', reviewed_at: '2026-12-07', decision: history ? 'approved' : undefined, admin_id: 1, admin_name: '管理员' }],
+  total_count: 1, page_size: 10, stats: [1, 2, 3, 4, 5].map(id => ({ id, nickname: '同学' + id, count: 0 }))
+})
+const settleReview = () => new Promise(resolve => setImmediate(resolve))
+
+test('网页资料审查：版本提交、重复点击、驳回原因和只读历史', async () => {
+  let release; let hold = true
+  const harness = reviewPageHarness((url, options) => {
+    if (options.method === 'POST') return hold ? new Promise(resolve => { release = resolve }) : { reviewed: true }
+    return reviewFixture(url.includes('view=history'))
+  })
+  const { stage, backdrop, calls } = harness
+  await settleReview()
+  assert.match(stage.querySelector('#review-list').innerHTML, /&lt;用户&gt;/)
+  const pass = stage.querySelector('[data-review-pass]')
+  const first = pass.onclick(); pass.onclick()
+  assert.equal(calls.filter(call => call.options.method === 'POST').length, 1)
+  const sent = calls.find(call => call.options.method === 'POST').options.data
+  assert.equal(sent.version, 7); assert.equal(sent.source, 'pending'); assert.equal(sent.decision, 'approved')
+  hold = false; release({ reviewed: true }); await first
+  stage.querySelector('[data-review-reject]').onclick()
+  const confirm = backdrop.querySelector('#review-reason-confirm')
+  await confirm.onclick({ currentTarget: confirm })
+  assert.equal(backdrop.querySelector('#review-reason-error').hidden, false)
+  assert.equal(calls.filter(call => call.options.method === 'POST').length, 1)
+  const select = backdrop.querySelector('#review-reason-select')
+  select.value = 'custom'; select.onchange()
+  assert.equal(backdrop.querySelector('#review-custom-reason').hidden, false)
+  backdrop.querySelector('#review-custom-reason').value = '冒用他人身份'
+  await confirm.onclick({ currentTarget: confirm })
+  assert.equal(calls.filter(call => call.options.method === 'POST').at(-1).options.data.reason, '冒用他人身份')
+  assert.equal(backdrop.hidden, true)
+  stage.querySelectorAll('[data-review-view]')[1].onclick(); await settleReview()
+  assert.equal(stage.querySelector('[data-review-pass]'), null)
+  assert.equal(stage.querySelector('[data-review-reject]'), null)
+  stage.querySelector('#review-id').value = '6'; stage.querySelector('#review-search').onclick(); await settleReview()
+  await stage.querySelector('[data-review-pass]').onclick()
+  assert.equal(calls.filter(call => call.options.method === 'POST').at(-1).options.data.source, 'search')
+})
+
+test('网页资料审查：标签切换后忽略旧请求，冲突关闭旧原因弹窗', async () => {
+  let releaseOld
+  const harness = reviewPageHarness((url, options, call) => {
+    if (call === 1) return new Promise(resolve => { releaseOld = resolve })
+    if (options.method === 'POST') { const error = new Error('资料已更新'); error.statusCode = 409; throw error }
+    return reviewFixture(url.includes('view=history'))
+  })
+  const { stage, backdrop } = harness
+  stage.querySelectorAll('[data-review-view]')[1].onclick(); await settleReview()
+  releaseOld(reviewFixture()); await settleReview()
+  assert.equal(stage.querySelector('[data-review-pass]'), null)
+  stage.querySelectorAll('[data-review-view]')[0].onclick(); await settleReview()
+  stage.querySelector('[data-review-reject]').onclick()
+  backdrop.querySelector('#review-reason-select').value = '色情低俗'
+  const confirm = backdrop.querySelector('#review-reason-confirm')
+  await confirm.onclick({ currentTarget: confirm })
+  assert.equal(backdrop.hidden, true)
+})
+
+
+test('网页资料审查：默认头像、访客昵称和空签名隐藏人工操作', async () => {
+  for (const [field, label] of [['avatar', '默认头像'], ['username', '访客昵称'], ['signature', '未填写个性签名']]) {
+    const harness = reviewPageHarness(() => {
+      const data = reviewFixture()
+      data.items[0] = { ...data.items[0], field, nickname: '访客6', signature: '', status: 'approved', auto_approved: true }
+      return data
+    })
+    await settleReview()
+    harness.stage.querySelector('#review-id').value = '6'
+    harness.stage.querySelector('#review-search').onclick()
+    await settleReview()
+    assert.ok(harness.stage.querySelector('#review-list').innerHTML.includes(label + '，已自动通过'))
+    assert.equal(harness.stage.querySelector('[data-review-pass]'), null)
+    assert.equal(harness.stage.querySelector('[data-review-reject]'), null)
+  }
+})

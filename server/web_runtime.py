@@ -2,6 +2,7 @@
 """网页与个人模式适配入口：提供账号与设备登录、录音转码、通知、管理功能及个人模式隔离。"""
 
 import json
+import base64
 import hashlib
 import hmac
 import os
@@ -13,7 +14,7 @@ from pathlib import Path
 from uuid import uuid4
 from typing import Annotated, Literal
 
-from fastapi import Depends, Header, HTTPException, Query, Request
+from fastapi import Depends, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -60,6 +61,85 @@ ADMIN_TASK_DELETIONS_SQL = """CREATE TABLE IF NOT EXISTS admin_task_deletions (
     creator_id INTEGER NOT NULL,
     deleted_at TEXT NOT NULL
 )"""
+
+
+# 人工审查按资料字段共享队列；版本递增用于阻止并发审核和过期资料覆盖。
+PROFILE_REVIEW_LABELS = {'avatar': '头像', 'username': '用户名', 'signature': '个性签名'}
+
+
+class ProfileReviewInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    version: int = Field(gt=0, le=9007199254740991, strict=True)
+    decision: Literal['approved', 'rejected']
+    reason: str = Field(default='', max_length=200)
+    source: Literal['pending', 'search'] = 'pending'
+
+    @model_validator(mode='after')
+    def rejection_reason(self):
+        if self.decision == 'rejected' and not self.reason:
+            raise ValueError('请选择或填写不通过原因')
+        return self
+
+
+def profile_review_is_automatic(item):
+    """默认头像、纯数字访客昵称及空签名无需人工审查。"""
+    return ((item['field'] == 'avatar' and not item['avatar_version'])
+            or (item['field'] == 'username' and re.fullmatch(r'访客[0-9]+', item['nickname']) is not None)
+            or (item['field'] == 'signature' and not item['signature'].strip()))
+
+
+def migrate_profile_reviews(db):
+    """资料变化与入队在同一数据库写入中完成，已有用户首次部署统一入队。"""
+    db.execute("""CREATE TABLE IF NOT EXISTS profile_reviews (
+        id INTEGER PRIMARY KEY, player_id INTEGER NOT NULL REFERENCES players(id),
+        field TEXT NOT NULL CHECK(field IN ('avatar','username','signature')),
+        version INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'pending',
+        updated_at TEXT NOT NULL, UNIQUE(player_id, field))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS profile_review_history (
+        id INTEGER PRIMARY KEY, review_id INTEGER NOT NULL, version INTEGER NOT NULL,
+        player_id INTEGER NOT NULL, field TEXT NOT NULL, decision TEXT NOT NULL,
+        reason TEXT NOT NULL, admin_id INTEGER NOT NULL, reviewed_at TEXT NOT NULL,
+        nickname TEXT NOT NULL, signature TEXT NOT NULL, avatar_image BLOB,
+        avatar_version INTEGER NOT NULL DEFAULT 0)""")
+    db.execute('CREATE INDEX IF NOT EXISTS profile_review_pending ON profile_reviews(status, updated_at DESC, id DESC)')
+    db.execute('CREATE INDEX IF NOT EXISTS profile_review_admin ON profile_review_history(admin_id, id DESC)')
+    timestamp = "strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')"
+    # 系统默认资料自动通过，真实内容发生变化时重新进入共享待审队列。
+    for field in PROFILE_REVIEW_LABELS:
+        def automatic_condition(row):
+            if field == 'avatar':
+                return f'NOT EXISTS (SELECT 1 FROM avatars a WHERE a.player_id={row}.id)'
+            if field == 'username':
+                return f"({row}.nickname GLOB '访客[0-9]*' AND substr({row}.nickname,3) NOT GLOB '*[^0-9]*')"
+            return f"trim({row}.signature)=''"
+        status = f"CASE WHEN {automatic_condition('NEW')} THEN 'approved' ELSE 'pending' END"
+        seed_status = f"CASE WHEN {automatic_condition('players')} THEN 'approved' ELSE 'pending' END"
+        db.execute(f'DROP TRIGGER IF EXISTS review_new_{field}')
+        enqueue = f"""INSERT INTO profile_reviews(player_id,field,status,updated_at)
+            VALUES (NEW.id, '{field}', {status}, {timestamp})
+            ON CONFLICT(player_id,field) DO UPDATE SET version=version+1, status=excluded.status, updated_at=excluded.updated_at;"""
+        db.execute(f'CREATE TRIGGER review_new_{field} AFTER INSERT ON players BEGIN {enqueue} END')
+        db.execute(f"""INSERT INTO profile_reviews(player_id,field,status,updated_at)
+            SELECT id, ?, {seed_status}, {timestamp} FROM players WHERE true ON CONFLICT(player_id,field) DO NOTHING""", (field,))
+        if field != 'avatar':
+            column = 'nickname' if field == 'username' else 'signature'
+            db.execute(f'DROP TRIGGER IF EXISTS review_change_{field}')
+            db.execute(f"""CREATE TRIGGER review_change_{field}
+                AFTER UPDATE OF {column} ON players WHEN OLD.{column} IS NOT NEW.{column}
+                BEGIN {enqueue} END""")
+        db.execute(f"""UPDATE profile_reviews SET status='approved', version=version+1
+            WHERE field=? AND status!='approved'
+            AND EXISTS (SELECT 1 FROM players p WHERE p.id=profile_reviews.player_id AND {automatic_condition('p')})""", (field,))
+    for event in ['INSERT', 'UPDATE', 'DELETE']:
+        row = 'OLD' if event == 'DELETE' else 'NEW'
+        status = 'approved' if event == 'DELETE' else 'pending'
+        db.execute(f'DROP TRIGGER IF EXISTS review_avatar_{event.lower()}')
+        db.execute(f"""CREATE TRIGGER review_avatar_{event.lower()} AFTER {event} ON avatars BEGIN
+            INSERT INTO profile_reviews(player_id,field,status,updated_at)
+            VALUES ({row}.player_id,'avatar','{status}',{timestamp})
+            ON CONFLICT(player_id,field) DO UPDATE SET version=version+1, status=excluded.status, updated_at=excluded.updated_at;
+            END""")
+
 
 class WebPasswordInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
@@ -313,6 +393,7 @@ def create_app():
             db.execute(WEB_DEVICE_ACCOUNTS_SQL)
             db.execute(FEEDBACK_SQL)
             db.execute(ADMIN_TASK_DELETIONS_SQL)
+            migrate_profile_reviews(db)
             migrate_web_appearance(db)
             migrate_web_passwords(db)
             migrate_web_notification_copy(db)
@@ -551,7 +632,24 @@ def create_app():
                 )
         return {'deleted': True}
 
+    def reviewed_avatar_upload(file: UploadFile = File(...), player=Depends(game.current_player)):
+        raw = file.file.read(game.MAX_UPLOAD_BYTES + 1)
+        if len(raw) > game.MAX_UPLOAD_BYTES:
+            raise HTTPException(413, '头像图片超过 2 MB 限制')
+        image = game.avatar_image(raw)
+        if len(image) > game.MAX_UPLOAD_BYTES:
+            raise HTTPException(413, '头像图片超过 2 MB 限制')
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            historical = db.execute('SELECT COALESCE(MAX(avatar_version),0) FROM profile_review_history WHERE player_id=?', (player['id'],)).fetchone()[0]
+            current = db.execute('SELECT version FROM avatars WHERE player_id=?', (player['id'],)).fetchone()
+            version = max(historical, current['version'] if current else 0) + 1
+            db.execute("""INSERT INTO avatars(player_id,image,version) VALUES (?,?,?)
+                ON CONFLICT(player_id) DO UPDATE SET image=excluded.image, version=excluded.version""", (player['id'],image,version))
+        return {'id': player['id'], 'avatar_url': game.avatar_url(player['id'],version)}
+
     route_overrides = {
+        ('/api/me/avatar', 'POST'): reviewed_avatar_upload,
         ('/api/tasks', 'GET'): personal_list_tasks,
         ('/api/tasks', 'POST'): personal_create_task,
         ('/api/tasks/{task_id}', 'GET'): personal_task_detail,
@@ -798,6 +896,105 @@ def create_app():
                     [(pid, body.title, body.content, timestamp, announcement_id) for pid in recipients])
                 recipient_count = len(recipients)
         return {'id': announcement_id, 'recipient_count': recipient_count}
+
+    def require_reviewer(player):
+        if player['id'] not in ADMIN_IDS:
+            raise HTTPException(403, '管理员可以审查用户资料')
+
+    def review_preview(row, historical=False):
+        item = dict(row)
+        image = item.pop('avatar_image', None)
+        if historical:
+            item['avatar_url'] = 'data:image/jpeg;base64,' + base64.b64encode(image).decode('ascii') if image else ''
+        else:
+            item['avatar_url'] = game.avatar_url(item['player_id'], item['avatar_version']) if item['avatar_version'] else ''
+            item['auto_approved'] = profile_review_is_automatic(item)
+        return item
+
+    @game.app.get('/api/admin/profile-reviews')
+    def profile_reviews(
+        view: Literal['pending', 'history', 'search'] = 'pending',
+        page: int = Query(default=1, ge=1, le=9007199254740991),
+        player_id: int | None = Query(default=None, gt=0, le=9007199254740991),
+        admin_id: int | None = Query(default=None, ge=1, le=5),
+        player=Depends(game.current_player),
+    ):
+        require_reviewer(player)
+        with game.database() as db:
+            db.execute('BEGIN')
+            counts = dict(db.execute('SELECT admin_id,COUNT(*) FROM profile_review_history GROUP BY admin_id').fetchall())
+            names = dict(db.execute('SELECT id,nickname FROM players WHERE id BETWEEN 1 AND 5').fetchall())
+            stats = [{'id': aid, 'nickname': names.get(aid, f'管理员 {aid}'), 'count': counts.get(aid, 0)} for aid in sorted(ADMIN_IDS)]
+            if view == 'history':
+                where = ' WHERE 1=1'
+                args = []
+                if player_id is not None:
+                    where += ' AND h.player_id=?'; args.append(player_id)
+                if admin_id is not None:
+                    where += ' AND h.admin_id=?'; args.append(admin_id)
+                total = db.execute('SELECT COUNT(*) FROM profile_review_history h' + where, args).fetchone()[0]
+                rows = db.execute("""SELECT h.*, a.nickname AS admin_name FROM profile_review_history h
+                    LEFT JOIN players a ON a.id=h.admin_id""" + where + ' ORDER BY h.id DESC LIMIT 10 OFFSET ?', [*args, (page-1)*10]).fetchall()
+            else:
+                if view == 'search' and player_id is None:
+                    raise HTTPException(422, '请输入需要审查的用户 ID')
+                where = " WHERE r.status='pending'" if view == 'pending' else ' WHERE r.player_id=?'
+                args = [] if view == 'pending' else [player_id]
+                total = db.execute('SELECT COUNT(*) FROM profile_reviews r' + where, args).fetchone()[0]
+                if view == 'search' and not total:
+                    raise HTTPException(404, '未找到该用户')
+                rows = db.execute("""SELECT r.*, p.nickname, p.signature,
+                    COALESCE(a.version,0) AS avatar_version FROM profile_reviews r
+                    JOIN players p ON p.id=r.player_id LEFT JOIN avatars a ON a.player_id=p.id""" + where +
+                    ' ORDER BY r.updated_at DESC,r.id DESC LIMIT 10 OFFSET ?', [*args,(page-1)*10]).fetchall()
+        return {'items': [review_preview(row, view == 'history') for row in rows], 'total_count': total, 'page_size': 10, 'stats': stats}
+
+    @game.app.post('/api/admin/profile-reviews/{review_id}')
+    def decide_profile_review(review_id: game.ResourceId, body: ProfileReviewInput, player=Depends(game.current_player)):
+        require_reviewer(player)
+        with game.database() as db:
+            db.execute('BEGIN IMMEDIATE')
+            item = db.execute("""SELECT r.*,p.nickname,p.signature,a.image AS avatar_image,
+                COALESCE(a.version,0) AS avatar_version FROM profile_reviews r
+                JOIN players p ON p.id=r.player_id LEFT JOIN avatars a ON a.player_id=p.id WHERE r.id=?""", (review_id,)).fetchone()
+            if item is None:
+                raise HTTPException(404, '审查条目不存在')
+            if item['version'] != body.version or (body.source == 'pending' and item['status'] != 'pending'):
+                raise HTTPException(409, '资料已更新或已被审查，请刷新后重试')
+            if profile_review_is_automatic(item):
+                raise HTTPException(409, '该项资料已自动通过，无需人工审查')
+            timestamp = game.now()
+            db.execute("""INSERT INTO profile_review_history(review_id,version,player_id,field,decision,reason,
+                admin_id,reviewed_at,nickname,signature,avatar_image,avatar_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (review_id,body.version,item['player_id'],item['field'],body.decision,body.reason if body.decision=='rejected' else '',
+                 player['id'],timestamp,item['nickname'],item['signature'],item['avatar_image'],item['avatar_version']))
+            if body.decision == 'rejected':
+                if item['field'] == 'avatar':
+                    db.execute('DELETE FROM avatars WHERE player_id=?', (item['player_id'],))
+                    action = '头像已恢复为默认头像'
+                elif item['field'] == 'signature':
+                    db.execute("UPDATE players SET signature='' WHERE id=?", (item['player_id'],))
+                    action = '个性签名已清除'
+                else:
+                    while True:
+                        nickname = '同学' + uuid4().hex[:8]
+                        try:
+                            check_content(nickname, '用户名')
+                        except ValueError:
+                            continue
+                        if not db.execute('SELECT 1 FROM players WHERE nickname=?', (nickname,)).fetchone() and not db.execute('SELECT 1 FROM web_accounts WHERE username=? COLLATE BINARY', (nickname,)).fetchone():
+                            break
+                    db.execute('UPDATE players SET nickname=? WHERE id=?', (nickname,item['player_id']))
+                    db.execute('UPDATE web_accounts SET username=? WHERE player_id=?', (nickname,item['player_id']))
+                    action = f'用户名已更改为「{nickname}」，您可以使用新用户名或用户 ID 登录'
+                label = PROFILE_REVIEW_LABELS[item['field']]
+                db.execute("""INSERT INTO notifications(recipient_id,kind,title,content,created_at,actor_id)
+                    VALUES (?,'profile_review_rejected','您的资料未通过审查',?,?,?)""",
+                    (item['player_id'], f'您的{label}未通过人工审查。原因：{body.reason}。{action}。如有疑问，可通过问题反馈联系项目开发团队。',timestamp,player['id']))
+            # 通过和驳回均推进版本，确保任意来源的重复决定只能成功一次。
+            status = 'approved' if item['field'] in ('avatar', 'signature') and body.decision == 'rejected' else body.decision
+            db.execute('UPDATE profile_reviews SET status=?,version=version+1 WHERE id=?', (status,review_id))
+        return {'reviewed': True, 'decision': body.decision}
 
     @game.app.get('/api/admin/records')
     def admin_records(

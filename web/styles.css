@@ -560,6 +560,41 @@ button:disabled { cursor: not-allowed; }
 .profile-navigation, .settings-list { padding-top: 0; padding-bottom: 0; }
 .page button.settings-submit { width: 100%; margin-top: 12px; }
 .admin-record-tabs { margin-bottom: 12px; }
+.admin-management-heading { flex-wrap: wrap; }
+.admin-management-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* 用户资料审查：并排统计和完整资料预览，手机端自动收拢。 */
+.review-intro { margin-bottom: 12px; }
+.review-search { margin-top: 12px; }
+.review-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.page .review-stat { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; min-width: 0; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); overflow-wrap: anywhere; }
+.page .review-stat.selected { border-color: var(--brand); background: var(--brand-soft); }
+.review-stat .count-value { font-size: 22px; }
+.review-stat > span { max-width: 100%; }
+.review-stat .meta { font-size: 11px; }
+.review-filter { margin-bottom: 12px; }
+.review-card-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+/* 资料类型独立配色，队列、搜索与历史保持一致；审查结果另行展示。 */
+.badge.review-kind-avatar { color: #006575; background: #e6f7fa; }
+.badge.review-kind-username { color: #942568; background: #fbeaf5; }
+.badge.review-kind-signature { color: #4a2c1a; background: #dfc3aa; }
+.review-profile { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.review-avatar { padding: 4px; border-radius: var(--control-radius); flex-shrink: 0; }
+.review-avatar .friend-avatar { display: flex; width: 64px; height: 64px; }
+.review-profile-text { flex: 1; min-width: 0; }
+.review-field { display: flex; flex-direction: column; gap: 3px; padding: 4px 8px; margin-bottom: 4px; border-radius: 8px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.review-target { background: var(--brand-soft); }
+.review-actions { display: flex; gap: 10px; margin-top: 14px; }
+.review-actions > button { flex: 1; min-height: 42px; }
+.review-history-result { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.review-decision { font-weight: 600; }
+.review-decision.approved { color: var(--brand); }
+.review-decision.rejected { color: var(--danger); }
+.review-history-reason { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-reason-label { display: block; margin: 16px 0 8px; }
+.review-reason-select, .review-custom-reason { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); font-size: 16px; }
+.review-custom-reason { min-height: 100px; margin-top: 10px; resize: vertical; }
+@media (max-width: 520px) { .review-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 .admin-record-total { margin-bottom: 10px; }
 .admin-record-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .admin-record-heading .field-label { min-width: 0; overflow-wrap: anywhere; }
